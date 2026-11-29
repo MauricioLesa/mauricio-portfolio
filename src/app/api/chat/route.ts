@@ -5,8 +5,7 @@ import { chat } from '@/server/assistant/chat';
 import { getAssistantDeps } from '@/server/assistant/deps';
 
 // T076: POST /api/chat. Validates, applies the limits, then streams ChatEvents as SSE.
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+// No runtime/dynamic exports: cacheComponents forbids them, and a POST handler always runs per request on Node.
 
 export async function POST(req: Request) {
   let body: unknown;
