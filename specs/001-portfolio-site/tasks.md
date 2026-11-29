@@ -136,6 +136,8 @@ infrastructure for the skeleton site.
 - [X] T030 [P] Create `src/app/not-found.tsx` and `src/app/error.tsx`, accessible error pages that link back to Home.
 
   Done 2026-11-29: both render inside the root layout with an `<h1>` and a link home. `error.tsx` has a retry button and never shows the error text. Tests: `tests/e2e/not-found.spec.ts` (404 status, link home, axe) and `tests/unit/app/error.test.ts`, because no route throws on purpose.
+
+  Added 2026-11-29: `src/proxy.ts` answers unknown case-study slugs with a real 404. With Cache Components, a `notFound()` after streaming had started returned a 200 that CloudFront would cache for a day. The proxy checks the slug against the content module's list (read once per process) and treats malformed percent-encoding as not found. Covered by the existing "returns 404 for an unknown slug" test in `tests/e2e/project-detail.smoke.spec.ts` and a malformed-URL case in `tests/e2e/not-found.spec.ts`.
 - [X] T031 In `infra/lib/portfolio-stack.ts`, create the DynamoDB table `Portfolio`: `PK` and `SK` strings, `PAY_PER_REQUEST`, TTL attribute `ttl`, point-in-time recovery off, `RemovalPolicy.RETAIN`. Expose it as a stack property for later tasks.
 - [X] T113 In `infra/lib/portfolio-stack.ts`, create the static assets S3 bucket: Block Public Access, SSE-S3, `enforceSSL`. Expose it as a stack property.
 - [X] T114 In `infra/lib/portfolio-stack.ts`, create the Lambda function and its URL:

@@ -19,6 +19,12 @@ test.describe('Not found', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
   });
 
+  test('answers 404, not 500, for a case-study URL with a malformed escape', async ({ request }) => {
+    for (const path of ['/projects/%E0%A4%A', '/projects/%']) {
+      expect((await request.get(path)).status(), path).toBe(404);
+    }
+  });
+
   test('has no serious accessibility violations', async ({ page }) => {
     await page.goto('/no-such-page');
     await expectNoA11yViolations(page);

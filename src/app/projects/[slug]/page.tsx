@@ -4,12 +4,11 @@ import { notFound } from "next/navigation";
 import { Mdx } from "@/components/Mdx";
 import { getProject, getProjectSlugs } from "@/server/content";
 
-// Every case study is prerendered at build time. With Cache Components on, `dynamicParams` isn't
-// available, so an unknown slug renders at request time and getProject() returning null sends a 404.
-// Reading `params` outside <Suspense> makes this page's shell URL-specific, which instant-navigation
-// validation flags in dev. Moving the content into <Suspense> would stream unknown slugs with a 200
-// status and a noindex tag instead of a real 404, so this route opts out of that validation. Every
-// known slug is still fully prerendered, so navigating to a case study stays fast.
+// Every case study is prerendered at build time, and src/proxy.ts answers unknown slugs with a 404
+// before they reach this page (with Cache Components on, `dynamicParams` isn't available). The
+// notFound() below is only a fallback. The page reads `params` outside <Suspense>, which makes its
+// shell URL-specific, so it opts out of instant-navigation validation: each known slug is still a
+// fully prerendered page, so navigating to a case study stays fast.
 export const instant = false;
 
 export async function generateStaticParams() {

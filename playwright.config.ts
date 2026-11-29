@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // When PLAYWRIGHT_BASE_URL is set, run against that deployed site and don't start a local server.
 const deployedUrl = process.env.PLAYWRIGHT_BASE_URL;
-// Next.js's default port; src/server/config.ts (LOCAL_SITE_URL) assumes it for absolute URLs in fake mode.
+// Next.js's default port; src/server/site-url.ts (LOCAL_SITE_URL) assumes it for absolute URLs in fake mode.
 const port = 3000;
 
 export default defineConfig({

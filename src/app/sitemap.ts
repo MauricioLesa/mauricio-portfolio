@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { connection } from 'next/server';
 import { NAV_ITEMS } from '@/components/nav-items';
-import { getSiteUrl } from '@/server/config';
+import { getSiteUrl } from '@/server/site-url';
 import { getProjects } from '@/server/content';
 
 // T048: every page in the menu and every case study. Rendered per request (then cached by
