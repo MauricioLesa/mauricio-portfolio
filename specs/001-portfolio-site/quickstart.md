@@ -44,7 +44,7 @@ The owner creates the one secret by hand, once. The agent never does this:
 
 ```bash
 npm install
-npm run content:check    # zod-validates all MDX content (fails on missing sections, ≠3 featured projects…)
+npm run content:check    # zod-validates all MDX content (fails on missing sections, 0 or more than 3 featured projects…)
 npm run index:build      # chunks the CV and case studies, embeds them with Titan, writes content/.generated/index.json
 npm run dev              # http://localhost:3000; the assistant calls Bedrock with your SSO session
 ```
@@ -85,7 +85,7 @@ npx cdk deploy --all --profile portfolio
 
 | # | Story | Steps | Expected |
 |---|---|---|---|
-| V1 | US1 | Open `/` on a 1366×768 viewport | One-liner, 3 featured projects, "Contact me" and "Download CV" are visible without scrolling |
+| V1 | US1 | Open `/` on a 1366×768 viewport | One-liner, every featured project (1 to 3), "Contact me" and "Download CV" are visible without scrolling |
 | V2 | US1 | Choose a featured project | Case study shows Problem, Architecture, Trade-offs and Results, in that order |
 | V3 | US1 | Open `/about` | Stack lists all 8 technologies; "Learning now" is present |
 | V4 | US1 | Activate "Contact me" | `mailto:` the public email; no other contact data anywhere in the page source |

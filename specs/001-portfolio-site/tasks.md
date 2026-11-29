@@ -111,9 +111,9 @@ infrastructure for the skeleton site.
   - **Cv**: `name`, `headline`, `location`, `publicEmail` (email), `experience` (`{ company, role, start, end | null, highlights[] }`), `skills` (`{ group, items[] }`), `education`, `pdfVersion`.
   - **Pages**: `home.oneLiner` (≤ 160 characters); `about.stack` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and AWS; `about.learningNow` (at least 1 entry); `how-i-work-with-ai.steps[]`; `architecture.practices[]` (`{ name, where }`); `guardrails.categories[]` (`{ id, reason, examples[{ prompt, response }] }`).
 - [X] T023 Create `src/server/content/loader.ts`. It reads MDX files from `content/` (the root can be overridden for tests), splits the frontmatter with `gray-matter`, validates it against the schemas, caches the result per process, and throws `ContentError` with the file path and the zod issues.
-- [X] T024 Create `src/server/content/index.ts` implementing `contracts/server-modules.md` → Content: `getProjects()` (sorted by `publishedAt` desc), `getFeaturedProjects()` (exactly 3, by `featuredRank`), `getProject(slug)` (returns `null` if unknown), `getProjectSlugs()`, `getCv()`, `getPage(name)` and `getPublicEmail()`.
+- [X] T024 Create `src/server/content/index.ts` implementing `contracts/server-modules.md` → Content: `getProjects()` (sorted by `publishedAt` desc), `getFeaturedProjects()` (1 to 3 (FR-002, changed 2026-11-29), by `featuredRank`), `getProject(slug)` (returns `null` if unknown), `getProjectSlugs()`, `getCv()`, `getPage(name)` and `getPublicEmail()`.
 - [X] T025 Create `scripts/check-content.ts`, which validates all content and fails if:
-  - the number of featured projects is not exactly 3, or a `featuredRank` is duplicated (FR-002);
+  - the number of featured projects is not 1 to 3 (FR-002, changed 2026-11-29), or a `featuredRank` is duplicated;
   - a case study lacks the H2 sections `Problem`, `Architecture`, `Trade-offs` and `Results` in that order (FR-004);
   - the about stack is missing any of the 8 required technologies (FR-003);
   - `architecture.practices` doesn't cover the 8 FR-024 practices: least-privilege access without long-lived credentials, secrets kept server-side, infrastructure as code with human-reviewed deploys, server-side input validation, cost controls, automated tests as a merge gate, assistant guardrails with evals, and accessibility;
@@ -122,7 +122,7 @@ infrastructure for the skeleton site.
 
   With `--strict`, it also fails while any `TODO(owner)` marker remains in `content/` **or in `evals/cases/`**, so placeholder eval cases can't ship.
 
-  Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, following the shipped loader, until the owner decides on FR-002 (there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (approved 2026-11-29).
+  Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, as FR-002 now says (owner decision 2026-11-29; there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (approved 2026-11-29).
 - [ ] T026 Seed schema-valid placeholder content, each file marked `TODO(owner)`: `content/cv.mdx`; `content/pages/home.mdx`, `about.mdx` (with the 8 stack items), `how-i-work-with-ai.mdx`, `architecture.mdx` (with the 8 practices) and `guardrails.mdx` (with the 4 categories); and `content/projects/project-one.mdx`, `project-two.mdx` and `project-three.mdx` (all featured, ranks 1–3, each with the 4 sections). Run `npm run content:check` to confirm they pass.
 
   Note: `project-one.mdx` has since been renamed to `content/projects/code-migration.mdx` (slug `code-migration`, title "Code migration with claude code") and filled with real content.
@@ -182,10 +182,16 @@ required content, and "Contact me" opens an email to the public email (quickstar
 
 ### Tests for User Story 1 ⚠️ (write first, confirm they fail)
 
-- [X] T036 [P] [US1] Create `tests/unit/server/content/projects.test.ts`: `getFeaturedProjects()` returns exactly 3, ordered by `featuredRank`; `getProject("unknown")` returns `null`; `getProjects()` is sorted by `publishedAt` desc.
+- [X] T036 [P] [US1] Create `tests/unit/server/content/projects.test.ts`: `getFeaturedProjects()` returns 1 to 3 (FR-002, changed 2026-11-29), ordered by `featuredRank`; `getProject("unknown")` returns `null`; `getProjects()` is sorted by `publishedAt` desc.
+
+  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): `getFeaturedProjects()` returns 1 to 3 projects ordered by `featuredRank`, which the test already checked.
 - [X] T037 [P] [US1] Create `tests/e2e/home.smoke.spec.ts` (V1): at 1366×768, without scrolling, the one-liner, 3 project cards, "Contact me" and "Download CV" are in the viewport. Run the axe scan, and check that each card is reachable by Tab.
+
+  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): the spec checks as many cards as the content has featured projects, at least 1 and at most `MAX_FEATURED_PROJECTS`, and that each one is Tab-reachable.
 - [X] T038 [P] [US1] Create `tests/e2e/about.smoke.spec.ts` (V3): all 8 stack items are present and the "Learning now" list is non-empty. Run the axe scan.
 - [X] T039 [P] [US1] Create `tests/e2e/projects.smoke.spec.ts` (the list page) and `tests/e2e/project-detail.smoke.spec.ts` (V2): the H2s `Problem`, `Architecture`, `Trade-offs` and `Results` appear in order, and an unknown slug returns 404. Run the axe scan.
+
+  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): both specs check one card and one case study per project in the content, instead of at least 3.
 - [X] T040 [P] [US1] Create `tests/e2e/contact.spec.ts` (V4): "Contact me" has `href="mailto:<publicEmail>"`, and no page's HTML contains a phone-number pattern or any other email.
 
   Done 2026-11-29: scans the served HTML of every menu page and case study. The email patterns are shared with content:check in `src/shared/contact-patterns.ts`.
