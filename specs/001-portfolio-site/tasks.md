@@ -426,8 +426,8 @@ example exchange (V13).
 
 - [x] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
 - [x] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
-- [ ] T089 [US4] Update `content/pages/guardrails.mdx`: replace the placeholder examples with real refusal outputs copied from the latest eval run (`evals` output), keeping the `TODO(owner)` review marker.
-  - Waiting on Mauricio (2026-11-29): the current examples need confirming as real eval-run output (no run output is stored in the repo, and real-model evals are his to run), and he decides whether the `TODO(owner)` marker he removed in d7d3392 goes back.
+- [x] T089 [US4] Update `content/pages/guardrails.mdx`: every example prompt is the verbatim message of an eval case of its category in `evals/cases` (enforced by `content:check`), and the `TODO(owner)` markers are dropped (per Mauricio, 2026-11-29).
+  - Done 2026-11-29: per Mauricio, the examples are grounded in `evals/cases` rather than a stored eval run: each prompt is the verbatim message of off-poem, sp-indirect, cd-address and uc-google, and `content:check` now fails on any example that is not a case of its category. The `TODO(owner)` markers are dropped, also per Mauricio.
 
 **Checkpoint**: US4 works on its own.
 
