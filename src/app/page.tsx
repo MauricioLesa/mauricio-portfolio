@@ -4,7 +4,7 @@ import { CvDownloadLink } from "@/components/CvDownloadLink";
 import { ProjectCard } from "@/components/ProjectCard";
 import { getCv, getFeaturedProjects, getPage } from "@/server/content";
 
-// Home (FR-002): the one-liner, the 3 featured projects, "Contact me" and "Download CV".
+// Home (FR-002): the one-liner, the 1 to 3 featured projects, "Contact me" and "Download CV".
 // Everything sits above the fold at 1366x768 (V1).
 export default async function Home() {
   const [cv, home, featured] = await Promise.all([getCv(), getPage("home"), getFeaturedProjects()]);

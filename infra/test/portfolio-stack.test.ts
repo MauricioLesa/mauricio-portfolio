@@ -30,7 +30,9 @@ beforeAll(() => {
 
   buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir, privateDir };
   template = synth();
-});
+  // A CDK synth takes about 5 s alone and can pass vitest's 10 s hook default when the whole suite
+  // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
+}, 60_000);
 
 function synth(extra: { reservedConcurrency?: number; privateDir?: string } = {}, app = new App()): Template {
   const stack = new PortfolioStack(app, 'TestStack', {
@@ -372,7 +374,8 @@ describe('PortfolioStack CV download', () => {
     const withCv = stagedAssetDirs(new App()).filter((dir) => existsSync(join(dir, 'cv.pdf')));
     expect(withCv).toHaveLength(1);
     expect(readdirSync(withCv[0]!)).toEqual(['cv.pdf']);
-  });
+    // A second full synth, so the same allowance as the beforeAll hook above.
+  }, 60_000);
 
   it('uploads the CV with its own handler, and the static-asset handler has no access to the CV bucket', () => {
     const handlers = deploymentHandlerRoles();

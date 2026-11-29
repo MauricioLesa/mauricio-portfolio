@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { NAV_ITEMS } from '../../src/components/nav-items';
 import { getProjectSlugs, getPublicEmail } from '../../src/server/content';
 import { findEmails, findPhoneNumber } from '../../src/shared/contact-patterns';
+import { caseStudyHref } from './helpers/paths';
 
 // T040 / V4 / FR-005: the public email is the only contact detail anywhere on the site.
 // The email and the page list come from the same content the site is built from.
@@ -14,7 +15,7 @@ test.describe('Contact', () => {
 
   test('no page contains a phone number or any email but the public one', async ({ page }) => {
     const email = (await getPublicEmail()).toLowerCase();
-    const paths = [...NAV_ITEMS.map((item) => item.href), ...(await getProjectSlugs()).map((slug) => `/projects/${slug}`)];
+    const paths = [...NAV_ITEMS.map((item) => item.href), ...(await getProjectSlugs()).map(caseStudyHref)];
 
     for (const path of paths) {
       const response = await page.goto(path);

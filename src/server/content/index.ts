@@ -16,7 +16,7 @@ export { ContentError } from './loader';
 export type { Cv, PageContent, PageName, Project, ProjectSummary } from './schemas';
 
 const PROJECTS_DIR = 'projects';
-/** At most this many projects are featured on Home (FR-002 says exactly 3; 1 to 3 until the owner decides). */
+/** At most this many projects are featured on Home (FR-002: 1 to 3, changed from exactly 3 on 2026-11-29). */
 export const MAX_FEATURED_PROJECTS = 3;
 
 /** The content functions from contracts/server-modules.md, bound to one content root. */

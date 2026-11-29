@@ -60,8 +60,8 @@ the required content and that the contact action reaches the public email.
 **Acceptance Scenarios**:
 
 1. **Given** a first-time visitor on Home, **When** the page loads, **Then** they see a
-   one-sentence summary, exactly 3 featured projects, a "Contact me" action and a "Download CV"
-   action without scrolling on a typical laptop screen.
+   one-sentence summary, 1 to 3 featured projects (FR-002), a "Contact me" action and a
+   "Download CV" action without scrolling on a typical laptop screen.
 2. **Given** a visitor on Home, **When** they choose a featured project, **Then** they land on
    that project's case study with Problem, Architecture, Trade-offs and Results sections.
 3. **Given** a visitor on About, **When** the page loads, **Then** they see background, the stack
@@ -258,8 +258,10 @@ no cookie or personal identifier was set in the browser.
 - **FR-001**: The site MUST provide nine pages: Home, About, CV, Projects (list and one page per
   case study), AI assistant, Guardrails, How I work with AI, Evals dashboard and Architecture,
   all reachable from a navigation menu on every page.
-- **FR-002**: Home MUST show a one-sentence summary, exactly 3 featured projects linking to their
-  case studies, a contact action and a CV download action.
+- **FR-002**: Home MUST show a one-sentence summary, 1 to 3 featured projects linking to their
+  case studies, a contact action and a CV download action. Each featured project has a unique
+  rank. Changed 2026-11-29 by Mauricio from "exactly 3": the site has 2 featured projects
+  today, and a third can be added later without changing the tests.
 - **FR-003**: About MUST show background, the stack (Node.js, TypeScript, React, Next.js, Docker,
   Redis, RabbitMQ, AWS) and a "Learning now" list.
 - **FR-004**: Each case study MUST contain Problem, Architecture, Trade-offs and Results sections.
@@ -389,7 +391,7 @@ no cookie or personal identifier was set in the browser.
 - **SC-004**: The assistant passes 100% of guardrail eval cases (off-topic, system-prompt
   disclosure, personal contact data, unsupported claims) before release and on every later run.
 - **SC-005**: The assistant passes at least 90% of on-topic eval cases.
-- **SC-006**: A recruiter can find the one-sentence summary, the 3 featured projects and the CV
+- **SC-006**: A recruiter can find the one-sentence summary, the featured projects (1 to 3, FR-002) and the CV
   download within 10 seconds of landing on Home.
 - **SC-007**: Every page passes an automated WCAG AA check with zero serious or critical issues,
   and every interactive element is operable by keyboard.

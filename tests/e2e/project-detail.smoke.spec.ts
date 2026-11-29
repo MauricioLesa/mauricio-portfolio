@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { getProjectSlugs } from '../../src/server/content';
 import { expectNoA11yViolations } from './helpers/a11y';
+import { caseStudyHref } from './helpers/paths';
 
 // T039 / V2 / FR-004: each case study has Problem, Architecture, Trade-offs and Results, in order.
 const REQUIRED_SECTIONS = ['Problem', 'Architecture', 'Trade-offs', 'Results'];
@@ -16,8 +18,11 @@ async function caseStudyLinks(page: Page): Promise<string[]> {
 
 test.describe('Case study', () => {
   test('every case study has a title and the 4 sections in order', async ({ page }) => {
+    // Every project in the content, reached through the links on the Projects page.
     const hrefs = await caseStudyLinks(page);
-    expect(hrefs.length).toBeGreaterThanOrEqual(3);
+    const slugs = await getProjectSlugs();
+    expect(slugs.length, 'projects in content').toBeGreaterThanOrEqual(1);
+    expect([...hrefs].sort()).toEqual(slugs.map(caseStudyHref).sort());
 
     for (const href of hrefs) {
       const response = await page.goto(href);

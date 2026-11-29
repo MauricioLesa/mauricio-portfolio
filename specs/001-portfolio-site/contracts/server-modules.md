@@ -11,7 +11,7 @@ The types come from the zod schemas in [data-model.md](../data-model.md).
 
 ```ts
 getProjects(): Promise<ProjectSummary[]>             // sorted by publishedAt desc
-getFeaturedProjects(): Promise<ProjectSummary[]>     // exactly 3, by featuredRank
+getFeaturedProjects(): Promise<ProjectSummary[]>     // 1 to 3 (FR-002, since 2026-11-29), by featuredRank
 getProject(slug: string): Promise<Project | null>    // includes MDX body source
 getProjectSlugs(): Promise<string[]>                 // for generateStaticParams
 getCv(): Promise<Cv>
