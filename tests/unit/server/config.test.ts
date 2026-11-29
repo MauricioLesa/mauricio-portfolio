@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, parseConfig, requireConfig } from '@/server/config';
+import { ConfigError, getSiteUrl, parseConfig, requireConfig } from '@/server/config';
 
 describe('parseConfig', () => {
   it('applies the defaults to an empty environment', () => {
@@ -53,5 +53,18 @@ describe('requireConfig', () => {
   it('returns a set value and names a missing one', () => {
     expect(requireConfig(parseConfig({ DYNAMO_TABLE_NAME: 'Portfolio' }), 'DYNAMO_TABLE_NAME')).toBe('Portfolio');
     expect(() => requireConfig(parseConfig({}), 'DYNAMO_TABLE_NAME')).toThrow('Set DYNAMO_TABLE_NAME');
+  });
+});
+
+describe('getSiteUrl', () => {
+  it('uses NEXT_PUBLIC_SITE_URL without a trailing slash', () => {
+    expect(getSiteUrl(parseConfig({ AWS_MODE: 'real', NEXT_PUBLIC_SITE_URL: 'https://d123.cloudfront.net/' }))).toBe(
+      'https://d123.cloudfront.net',
+    );
+  });
+
+  it('falls back to the local server in fake mode, and to nothing in real mode', () => {
+    expect(getSiteUrl(parseConfig({}))).toBe('http://localhost:3000');
+    expect(getSiteUrl(parseConfig({ AWS_MODE: 'real' }))).toBeUndefined();
   });
 });

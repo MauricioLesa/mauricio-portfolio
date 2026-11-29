@@ -133,7 +133,9 @@ infrastructure for the skeleton site.
   - `<html lang="en">`, a "Skip to content" link, `<header>` with `<nav aria-label="Main">`, `<main id="main">`, and a `<footer>` with the public email from `getPublicEmail()`.
   - CSS colour tokens with AA contrast, and a visible `:focus-visible` outline.
 - [X] T029 [P] Create `src/components/nav-items.ts`, the ordered list of the 9 pages with `{ href, label }`, so a future 10th page is a one-line change. Create `src/components/Nav.tsx`, a server component whose mobile menu uses `<details>`/`<summary>` so it works without JavaScript. It sets `aria-current="page"` on the current page.
-- [ ] T030 [P] Create `src/app/not-found.tsx` and `src/app/error.tsx`, accessible error pages that link back to Home.
+- [X] T030 [P] Create `src/app/not-found.tsx` and `src/app/error.tsx`, accessible error pages that link back to Home.
+
+  Done 2026-11-29: both render inside the root layout with an `<h1>` and a link home. `error.tsx` has a retry button and never shows the error text. Tests: `tests/e2e/not-found.spec.ts` (404 status, link home, axe) and `tests/unit/app/error.test.ts`, because no route throws on purpose.
 - [X] T031 In `infra/lib/portfolio-stack.ts`, create the DynamoDB table `Portfolio`: `PK` and `SK` strings, `PAY_PER_REQUEST`, TTL attribute `ttl`, point-in-time recovery off, `RemovalPolicy.RETAIN`. Expose it as a stack property for later tasks.
 - [X] T113 In `infra/lib/portfolio-stack.ts`, create the static assets S3 bucket: Block Public Access, SSE-S3, `enforceSSL`. Expose it as a stack property.
 - [X] T114 In `infra/lib/portfolio-stack.ts`, create the Lambda function and its URL:
@@ -182,7 +184,9 @@ required content, and "Contact me" opens an email to the public email (quickstar
 - [X] T037 [P] [US1] Create `tests/e2e/home.smoke.spec.ts` (V1): at 1366×768, without scrolling, the one-liner, 3 project cards, "Contact me" and "Download CV" are in the viewport. Run the axe scan, and check that each card is reachable by Tab.
 - [X] T038 [P] [US1] Create `tests/e2e/about.smoke.spec.ts` (V3): all 8 stack items are present and the "Learning now" list is non-empty. Run the axe scan.
 - [X] T039 [P] [US1] Create `tests/e2e/projects.smoke.spec.ts` (the list page) and `tests/e2e/project-detail.smoke.spec.ts` (V2): the H2s `Problem`, `Architecture`, `Trade-offs` and `Results` appear in order, and an unknown slug returns 404. Run the axe scan.
-- [ ] T040 [P] [US1] Create `tests/e2e/contact.spec.ts` (V4): "Contact me" has `href="mailto:<publicEmail>"`, and no page's HTML contains a phone-number pattern or any other email.
+- [X] T040 [P] [US1] Create `tests/e2e/contact.spec.ts` (V4): "Contact me" has `href="mailto:<publicEmail>"`, and no page's HTML contains a phone-number pattern or any other email.
+
+  Done 2026-11-29: scans the served HTML of every menu page and case study. The email patterns are shared with content:check in `src/shared/contact-patterns.ts`.
 
 ### Implementation for User Story 1
 
@@ -193,7 +197,9 @@ required content, and "Contact me" opens an email to the public email (quickstar
 - [X] T045 [US1] Create `src/app/about/page.tsx`: background (MDX body), the stack list and the "Learning now" list from `getPage("about")`.
 - [X] T046 [US1] Create `src/app/projects/page.tsx`: every project from `getProjects()` as a list of `ProjectCard`s.
 - [X] T047 [US1] Create `src/app/projects/[slug]/page.tsx`: `generateStaticParams` from `getProjectSlugs()`, `notFound()` when `getProject()` returns `null`, `generateMetadata`, and the body rendered with `Mdx`.
-- [ ] T048 [US1] Add `headers()` in `next.config.ts`: content pages get `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, and `/api/:path*` gets `Cache-Control: no-store`. Add `src/app/robots.ts` with `Disallow: /api/`, and `src/app/sitemap.ts` listing all pages and project slugs.
+- [X] T048 [US1] Add `headers()` in `next.config.ts`: content pages get `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, and `/api/:path*` gets `Cache-Control: no-store`. Add `src/app/robots.ts` with `Disallow: /api/`, and `src/app/sitemap.ts` listing all pages and project slugs.
+
+  Done 2026-11-29: the catch-all skips `/_next/*`, where Next.js keeps its own immutable caching. `robots.ts` and `sitemap.ts` render per request, because the site URL (`NEXT_PUBLIC_SITE_URL`, set by CDK only with `-c siteUrl=…`) is a Lambda setting unknown at build time. Without it, robots.txt has no Sitemap line and the sitemap is empty. The sitemap lists every menu entry from `nav-items.ts`, including pages other epics haven't built yet. Tested in `tests/e2e/seo-and-caching.spec.ts`.
 
 **Checkpoint**: US1 works and is tested on its own. This is the MVP portfolio.
 

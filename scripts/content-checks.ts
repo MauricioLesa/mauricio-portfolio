@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadEvalCases } from '../evals/cases';
 import { ContentError, createContent, MAX_FEATURED_PROJECTS, type Content, type Project } from '../src/server/content';
+import { findEmails, findPhoneNumber } from '../src/shared/contact-patterns';
 import { GUARDRAIL_CATEGORY_IDS, PAGE_NAMES, REQUIRED_PRACTICES } from '../src/server/content/schemas';
 
 // T025: the content rules the zod schemas can't express on their own, because they span several
@@ -20,10 +21,6 @@ export const CASE_STUDY_SECTIONS = ['Problem', 'Architecture', 'Trade-offs', 'Re
 const TODO_MARKER = 'TODO(owner)';
 /** Build output inside content/ (gitignored); not content anyone wrote. */
 const GENERATED_DIR = '.generated';
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-// An optional country code and area code, then two groups of digits ("+56 9 1234 5678",
-// "(555) 123-4567", "555-1234"). Dates such as 2026-11-23 don't match.
-const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{1,4}\)[\s.-]?|\d{1,4}[\s.-])?\d{3,4}[\s.-]\d{4}\b/;
 // A number of eval cases stated in prose: "38 eval cases", "an eval suite of 38 cases",
 // "evals (38 cases". Other numbers are left alone.
 const EVAL_COUNT = /\beval(?:s|\s+suite)?\b[^.\n\d]{0,20}?(\d+)\s+cases\b|\b(\d+)\s+eval\s+cases\b/gi;
@@ -115,8 +112,8 @@ async function checkRawText({ content, problems, rel, attempt }: Context, conten
 
   for (const file of filesUnder(contentRoot, '.mdx')) {
     const text = readFileSync(file, 'utf8');
-    if (PHONE.test(text)) problems.push(`${rel(file)}: contains what looks like a phone number (FR-005)`);
-    for (const email of new Set(text.match(EMAIL) ?? [])) {
+    if (findPhoneNumber(text)) problems.push(`${rel(file)}: contains what looks like a phone number (FR-005)`);
+    for (const email of findEmails(text)) {
       if (publicEmail && email.toLowerCase() !== publicEmail) {
         problems.push(`${rel(file)}: contains ${email}; the only email allowed is the public one (FR-005)`);
       }

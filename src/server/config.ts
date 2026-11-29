@@ -84,3 +84,20 @@ export function requireConfig<K extends OptionalKey>(config: Config, key: K): No
   if (value === undefined) throw new ConfigError(`Set ${key}`);
   return value as NonNullable<Config[K]>;
 }
+
+/**
+ * Where a local `next start` listens: the origin for absolute URLs in fake mode (dev, e2e). Port
+ * 3000 is Next.js's default and the port playwright.config.ts starts the server on; change both
+ * together.
+ */
+const LOCAL_SITE_URL = 'http://localhost:3000';
+
+/**
+ * The site's public origin, without a trailing slash, for absolute URLs (sitemap, robots). In
+ * Lambda it comes from NEXT_PUBLIC_SITE_URL, which CDK sets only when given `-c siteUrl=…`, so it
+ * can be missing; callers then leave the absolute URLs out instead of failing.
+ */
+export function getSiteUrl(config: Config = getConfig()): string | undefined {
+  const url = config.NEXT_PUBLIC_SITE_URL ?? (config.AWS_MODE === 'fake' ? LOCAL_SITE_URL : undefined);
+  return url?.replace(/\/+$/, '');
+}
