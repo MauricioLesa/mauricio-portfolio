@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as link } from '@/app/api/cv/link/route';
 import { GET as file } from '@/app/api/cv/file/[grantId]/route';
 import { FAKE_CV_URL } from '@/server/cv/presign';
+import { CV_PAGES } from '@/shared/cv';
 
 // AWS_MODE=fake (vitest.config.ts): memory counters and grants, the fake secret, and the
 // test-fixture URL instead of S3. Each test uses its own viewer IP, so their rate limits don't mix.
@@ -35,7 +36,7 @@ describe('GET /api/cv/link', () => {
     for (let i = 0; i < 10; i++) expect((await linkFrom('203.0.113.2')).status).toBe(303);
     const limited = await linkFrom('203.0.113.2');
     expect(limited.status).toBe(303);
-    expect(limited.headers.get('location')).toBe('/cv/too-many-requests');
+    expect(limited.headers.get('location')).toBe(CV_PAGES.tooManyRequests);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(limited.headers.get('cache-control')).toBe('no-store');
   });
@@ -59,14 +60,14 @@ describe('GET /api/cv/file/{grantId}', () => {
     vi.setSystemTime(new Date('2026-11-29T14:05:01Z'));
     const res = await fileFor(grantId);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('/cv/link-expired');
+    expect(res.headers.get('location')).toBe(CV_PAGES.linkExpired);
   });
 
   it('answers 302 to /cv/link-expired for unknown and malformed IDs', async () => {
     for (const grantId of ['0'.repeat(32), 'A'.repeat(32), 'abc', '<script>', '0'.repeat(33)]) {
       const res = await fileFor(grantId);
       expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe('/cv/link-expired');
+      expect(res.headers.get('location')).toBe(CV_PAGES.linkExpired);
     }
   });
 });

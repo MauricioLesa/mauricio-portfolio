@@ -3,6 +3,7 @@ import { redirectTo, unavailable } from '@/app/api/cv/responses';
 import { issueCvLink } from '@/server/cv/cvLink';
 import { visitorHashFrom } from '@/server/limits/visitor';
 import { log } from '@/server/log';
+import { CV_PAGES } from '@/shared/cv';
 
 // T053: GET /api/cv/link, the target of "Download CV". A plain link and redirects, so the
 // download works without JavaScript. Reading the request headers makes it run per request.
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
 
   if (!result.ok) {
     log.info('cv.rate_limited');
-    return redirectTo('/cv/too-many-requests', 303, { 'Retry-After': String(result.retryAfterSeconds) });
+    return redirectTo(CV_PAGES.tooManyRequests, 303, { 'Retry-After': String(result.retryAfterSeconds) });
   }
   return redirectTo(`/api/cv/file/${result.grantId}`, 303);
 }

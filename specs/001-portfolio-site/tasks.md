@@ -260,7 +260,8 @@ be fetched directly (V5–V7).
   - `resolveCvGrant` returns `expired` at `now + 5 min + 1 s` (checked against `expiresAt`, not TTL), `not_found` for unknown IDs, and `ok` with a URL otherwise.
 
   Done 2026-11-29 with `memoryCvGrants()` and `memoryCounters()` (the Store, T015–T018, is not built yet) and an injected clock.
-- [ ] T050 [P] [US2] Create `tests/e2e/cv.smoke.spec.ts`: the CV page renders its experience, skills and education; following "Download CV" in fake mode ends in a PDF response; an expired grant ends on `/cv/link-expired`, which shows a "request a new link" action; 11 requests in an hour end on `/cv/too-many-requests`, which shows "try again later" and the "Contact me" link; `/cv` with any query string (for example `?link=<script>`) renders exactly like `/cv`. Run the axe scan on all three pages.
+- [X] T050 [P] [US2] Create `tests/e2e/cv.smoke.spec.ts`: the CV page renders its experience, skills and education; following "Download CV" in fake mode ends in a PDF response; an expired grant ends on `/cv/link-expired`, which shows a "request a new link" action; 11 requests in an hour end on `/cv/too-many-requests`, which shows "try again later" and the "Contact me" link; `/cv` with any query string (for example `?link=<script>`) renders exactly like `/cv`. Run the axe scan on all three pages.
+  Done 2026-11-29. The "expired grant" case uses an unknown, well-formed grant ID (same path to `/cv/link-expired`); real expiry is unit-tested with a fake clock. Each test sends its own `X-Forwarded-For` (trusted in fake mode only, salted per run) so tests don't share the hourly limit, and the download group skips against a non-local `PLAYWRIGHT_BASE_URL`.
 
 ### Implementation for User Story 2
 
@@ -268,12 +269,12 @@ be fetched directly (V5–V7).
   Done 2026-11-29, with one deviation: the fixture is a tiny one-page PDF built in code (`src/server/cv/fakePdf.ts`, "Test CV fixture - not a real CV") instead of `tests/fixtures/cv.pdf`, because the T004 lint rule forbids `fs` in app code outside the content module. The route calls `connection()` so it is never prerendered (with Cache Components, a fake-mode build would otherwise bake the fixture in), and returns 404 unless `AWS_MODE=fake`.
 - [X] T052 [US2] Create `src/server/cv/cvLink.ts`, implementing `issueCvLink(visitorHash)` and `resolveCvGrant(grantId)` as specified in `contracts/server-modules.md`. Use `checkAndCountRate("cv", …)`, `crypto.randomBytes(16).toString("hex")` for the ID, and the key layout from data-model.md.
   Done 2026-11-29. Grants live in a small `CvGrants` store (`src/server/cv/grants.ts`, memory and DynamoDB, the stored item parsed with zod) until the Store layer (T015–T018) replaces it. Both functions take optional `CvDeps` for tests.
-- [ ] T053 [US2] Create `src/app/api/cv/link/route.ts`: a GET that computes `visitorHash(clientIpFrom(headers))`, calls `issueCvLink`, and responds `303` to `/api/cv/file/{grantId}`, or `303` to `/cv/too-many-requests` when rate-limited. Set `Cache-Control: no-store`.
-  Note 2026-11-29 (code built in M2; ticked once the T120 pages exist): `Location` headers are relative, which keeps the viewer on the CloudFront host; if the visitor-hash secret (SSM) or the table (DynamoDB) fails, the route answers a plain-text `503`, never a link without a rate limit.
-- [ ] T054 [US2] Create `src/app/api/cv/file/[grantId]/route.ts`: a GET that validates `grantId` with zod `/^[0-9a-f]{32}$/` and calls `resolveCvGrant`. It responds `302` to the presigned URL, or `302` to `/cv/link-expired` for invalid, unknown or expired grants.
-  Note 2026-11-29 (code built in M2; ticked once the T120 pages exist): the zod check in the route is the only grant-ID validation; a DynamoDB or presigning failure also ends on `/cv/link-expired`.
+- [X] T053 [US2] Create `src/app/api/cv/link/route.ts`: a GET that computes `visitorHash(clientIpFrom(headers))`, calls `issueCvLink`, and responds `303` to `/api/cv/file/{grantId}`, or `303` to `/cv/too-many-requests` when rate-limited. Set `Cache-Control: no-store`.
+  Note 2026-11-29 (done with the T120 pages): `Location` headers are relative, which keeps the viewer on the CloudFront host; if the visitor-hash secret (SSM) or the table (DynamoDB) fails, the route answers a plain-text `503`, never a link without a rate limit.
+- [X] T054 [US2] Create `src/app/api/cv/file/[grantId]/route.ts`: a GET that validates `grantId` with zod `/^[0-9a-f]{32}$/` and calls `resolveCvGrant`. It responds `302` to the presigned URL, or `302` to `/cv/link-expired` for invalid, unknown or expired grants.
+  Note 2026-11-29 (done with the T120 pages): the zod check in the route is the only grant-ID validation; a DynamoDB or presigning failure also ends on `/cv/link-expired`.
 - [X] T055 [US2] Create `src/app/cv/page.tsx`: the HTML CV from `getCv()` and `CvDownloadLink`. It reads no query parameters (analysis C1), so it is fully static and cached like the other content pages (T048).
-- [ ] T120 [P] [US2] Create two static status pages, outside the nav:
+- [X] T120 [P] [US2] Create two static status pages, outside the nav:
   - `src/app/cv/link-expired/page.tsx`: "This download link has expired." with a `CvDownloadLink` to request a new one (FR-010).
   - `src/app/cv/too-many-requests/page.tsx`: "You've requested the CV several times in the last hour. Please try again later." with `ContactLink` and a link back to `/cv` (FR-032).
 

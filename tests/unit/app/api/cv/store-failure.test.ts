@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { CV_PAGES } from '@/shared/cv';
 
 // Its own file because the grant store is mocked to fail here (vi.mock is per file): what the
 // routes answer when DynamoDB is down.
@@ -27,6 +28,6 @@ describe('CV routes when the grant store fails', () => {
       params: Promise.resolve({ grantId }),
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('/cv/link-expired');
+    expect(res.headers.get('location')).toBe(CV_PAGES.linkExpired);
   });
 });
