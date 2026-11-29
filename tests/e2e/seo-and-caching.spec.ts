@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { NAV_ITEMS } from '../../src/components/nav-items';
 import { getProjectSlugs } from '../../src/server/content';
 import { API_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from '../../src/shared/cache';
+import { caseStudyHref } from './helpers/paths';
 
 // T048: CloudFront caches what the origin's Cache-Control allows, so these headers are the cache
 // policy. Plus robots.txt and the sitemap.
@@ -24,7 +25,7 @@ test.describe('Caching headers', () => {
   test('pages may be cached for a day and served stale for a week', async ({ request }) => {
     const pages = NAV_ITEMS.map((item) => item.href).filter((href) => !NOT_BUILT_YET.has(href) && !OWN_POLICY.has(href));
     const slugs = await getProjectSlugs();
-    for (const path of [...pages, ...slugs.map((slug) => `/projects/${slug}`)]) {
+    for (const path of [...pages, ...slugs.map(caseStudyHref)]) {
       const response = await request.get(path);
       expect(response.status(), path).toBe(200);
       expect(response.headers()['cache-control'], path).toBe(PAGE_CACHE_CONTROL);
@@ -64,6 +65,6 @@ test.describe('Crawlers', () => {
     const body = await (await request.get('/sitemap.xml')).text();
     const paths = [...body.matchAll(/<loc>https?:\/\/[^/<]+([^<]*)<\/loc>/g)].map((m) => m[1] || '/');
     const slugs = await getProjectSlugs();
-    expect(paths.sort()).toEqual([...NAV_ITEMS.map((i) => i.href), ...slugs.map((s) => `/projects/${s}`)].sort());
+    expect([...paths].sort()).toEqual([...NAV_ITEMS.map((i) => i.href), ...slugs.map(caseStudyHref)].sort());
   });
 });
