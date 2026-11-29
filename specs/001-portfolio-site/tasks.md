@@ -424,9 +424,10 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 **Independent Test**: `/guardrails` lists the 4 categories, each with a reason and at least 1
 example exchange (V13).
 
-- [ ] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
-- [ ] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
+- [x] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
+- [x] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
 - [ ] T089 [US4] Update `content/pages/guardrails.mdx`: replace the placeholder examples with real refusal outputs copied from the latest eval run (`evals` output), keeping the `TODO(owner)` review marker.
+  - Waiting on Mauricio (2026-11-29): the current examples need confirming as real eval-run output (no run output is stored in the repo, and real-model evals are his to run), and he decides whether the `TODO(owner)` marker he removed in d7d3392 goes back.
 
 **Checkpoint**: US4 works on its own.
 
