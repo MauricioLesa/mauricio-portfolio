@@ -95,7 +95,7 @@ infrastructure for the skeleton site.
   - Parse once, lazily, and throw a clear error listing any missing or invalid keys.
   - Test in `tests/unit/server/config.test.ts`.
 
-  Done 2026-11-29, following the shipped code where it differs: `AWS_MODE` defaults to `fake` (as shipped; CDK sets `real`), the spend caps have no default and are required by `limits.ts` with a real provider, `CHAT_*`/`ANTHROPIC_*` are added for the Anthropic provider while `BEDROCK_*` stay optional for T074/T084, and `EVAL_MAX_COST_USD` defaults to 0.5 (the eval runner's own default, stricter than the spec's 1). `DEMO_SECRET` stays as the interim visitor-hash salt until T020. Some variables are read only by tasks not built yet. `evals/run.ts` still reads `EVAL_MAX_COST_USD` itself with its own duplicate 0.5 default; T085 (epic us3-assistant-full) should switch it to `getConfig()`.
+  Done 2026-11-29, following the shipped code where it differs: `AWS_MODE` defaults to `fake` (as shipped; CDK sets `real`), the spend caps have no default and are required by `limits.ts` with a real provider, `CHAT_*`/`ANTHROPIC_*` are added for the Anthropic provider while `BEDROCK_*` stay optional for T074/T084, and `EVAL_MAX_COST_USD` defaults to 0.5 (the eval runner's own default, stricter than the spec's 1). `DEMO_SECRET` was the interim visitor-hash salt until T020, which removed it. Some variables are read only by tasks not built yet. `evals/run.ts` still reads `EVAL_MAX_COST_USD` itself with its own duplicate 0.5 default; T085 (epic us3-assistant-full) should switch it to `getConfig()`.
 - [X] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
 
   Done 2026-11-29: `chat()` logs through it by default. Calling `log.aiCall` once per model call is part of T075 (epic us3-assistant-full).
@@ -235,16 +235,21 @@ be fetched directly (V5–V7).
 
 ### Shared limits (first used here; US3 reuses them)
 
-- [ ] T019 [P] [US2] Create `src/server/secrets.ts` with `getVisitorHashSecret()`. It reads the SSM SecureString named by `VISITOR_HASH_SECRET_PARAM` (`WithDecryption: true`) once per process and caches it. In fake mode it returns a fixed test value. Extend `getDeps()` in `src/server/deps.ts` with `secrets`. Test in `tests/unit/server/secrets.test.ts` with a fake SSM client.
-- [ ] T020 [US2] Create `src/server/limits/visitor.ts`:
+- [X] T019 [P] [US2] Create `src/server/secrets.ts` with `getVisitorHashSecret()`. It reads the SSM SecureString named by `VISITOR_HASH_SECRET_PARAM` (`WithDecryption: true`) once per process and caches it. In fake mode it returns a fixed test value. Extend `getDeps()` in `src/server/deps.ts` with `secrets`. Test in `tests/unit/server/secrets.test.ts` with a fake SSM client.
+  Done 2026-11-29 without `src/server/deps.ts`, which is T018 (epic us3-assistant-full): `secrets.ts` has its own process-wide `getSecrets()` for now, and moves into `getDeps()` when T018 lands. A failed SSM read is not cached, so the next request retries. `readSecureParameter()` is shared with `getModel.ts` (the Anthropic key). If the secret can't be read, `/api/chat` answers 503 `assistant_unavailable`.
+- [X] T020 [US2] Create `src/server/limits/visitor.ts`:
   - `clientIpFrom(headers)` parses `CloudFront-Viewer-Address` (`ip:port`, including bracketed IPv6) and falls back to the first `x-forwarded-for` entry, or `127.0.0.1` in dev.
   - `visitorHash(clientIp, now)` is hex `HMAC-SHA256(secret, clientIp + "|" + yyyy-mm-dd UTC)`.
   - Test in `tests/unit/server/limits/visitor.test.ts`: hashes change daily, and IPv6 is parsed.
-- [ ] T021 [US2] Create `src/server/limits/rateLimit.ts`, implementing `checkAndCountRate(kind: "chat" | "cv", visitorHash)`:
+
+  Done 2026-11-29, with two deviations. (1) Security tightening: `x-forwarded-for` is read only in fake mode (local dev). CloudFront appends to the viewer's own header, so its first entry is client-controlled; in `AWS_MODE=real` a request without `CloudFront-Viewer-Address` falls back to `127.0.0.1` (fail closed: one shared bucket) instead. (2) `visitorHash(clientIp, now, secret)` takes the secret as an argument and stays pure; the async `visitorHashFrom(headers)` reads it. The chat route now uses it, replacing the interim `DEMO_SECRET` salt (removed from config and `.env.example`).
+- [X] T021 [US2] Create `src/server/limits/rateLimit.ts`, implementing `checkAndCountRate(kind: "chat" | "cv", visitorHash)`:
   - A fixed one-hour UTC window, with an atomic `ADD count 1` on `RATE#<kind>#<visitorHash>` / `W#<yyyy-mm-ddThh>` and `ttl` = window start + 2 h.
   - The limit comes from config (chat 20, cv 10).
   - Returns `{ allowed, retryAfterSeconds }`.
   - Test in `tests/unit/server/limits/rateLimit.test.ts`: the 20th chat request is allowed, the 21st is denied, `retryAfterSeconds` is the time to the next hour, and the count resets in the next window.
+
+  Done 2026-11-29 on the existing `Counters` (no Store yet): `checkAndCountRate(counters, kind, visitorHash, { limitPerHour, now })`, the counter attribute stays `value` as shipped, and `Counters.add` now takes an absolute expiry (`expiresAtEpochSec`) so the window start sets the TTL. The chat limit (`checkLimits`) counts through it, so chat keys moved to `RATE#chat#…` / `W#…`.
 
 ### Tests for User Story 2 ⚠️
 
