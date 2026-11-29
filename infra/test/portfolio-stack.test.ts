@@ -26,7 +26,9 @@ beforeAll(() => {
 
   buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir };
   template = synth();
-});
+  // A CDK synth takes about 5 s alone and can pass vitest's 10 s hook default when the whole suite
+  // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
+}, 60_000);
 
 function synth(extra: { reservedConcurrency?: number } = {}): Template {
   const stack = new PortfolioStack(new App(), 'TestStack', {
