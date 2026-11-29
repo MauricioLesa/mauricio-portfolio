@@ -11,7 +11,7 @@ practices:
   - name: Cost controls
     where: A per-visitor hourly rate limit, daily and monthly spend caps on the assistant kept in DynamoDB atomic counters, a hard monthly limit at the model provider, and an AWS budget alert.
   - name: Automated tests as a merge gate
-    where: GitHub Actions runs lint, type checks, unit tests and the build on every pull request, plus a type check of the CDK app.
+    where: GitHub Actions runs lint, type checks, unit tests, a content check, the build and the end-to-end browser tests (with accessibility scans) on every pull request, plus a type check of the CDK app.
   - name: Assistant guardrails with evals
     where: A system prompt with strict rules, a streaming output filter with a canary, and an eval suite of 38 cases that I run before each deploy.
   - name: Accessibility
@@ -20,6 +20,6 @@ practices:
 
 The site is a Next.js app running on AWS Lambda behind CloudFront. Static files (scripts, styles, images) are served from a private S3 bucket that only CloudFront can read. Pages and the API run in one Lambda function, reached through a function URL that only CloudFront can call, because CloudFront signs every request with Origin Access Control.
 
-The "Ask about Mauricio" assistant runs inside the same Lambda. It calls a Claude model with three read-only tools that look up my projects and profile, and streams the answer back to the browser with Server-Sent Events. Before each answer it checks the rate limit and spend caps in DynamoDB; after it, it records the real cost.
+The "Ask about Mauricio" assistant runs inside the same Lambda. It calls a Claude model with three read-only tools that look up my projects and profile, and streams the answer back to the browser with Server-Sent Events. Before each answer it checks the rate limit and spend caps in DynamoDB; after it, it records the real cost. The model API key lives in SSM Parameter Store, and an AWS budget emails me when monthly spend passes $5 and $8.
 
 Everything is defined in AWS CDK, so the whole stack can be rebuilt from the repository.
