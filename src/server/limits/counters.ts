@@ -1,6 +1,7 @@
 import 'server-only';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { getConfig } from '../config';
+import { getDocumentClient, getTableName } from '../dynamo';
 
 // Atomic counters for the spend cap (T071) and the rate limits (T021). One UpdateItem with ADD per
 // increment, so two Lambda instances can't lose an update. Each item expires through its TTL.
@@ -14,7 +15,19 @@ export interface Counters {
   add(pk: string, sk: string, amount: number, expiresAtEpochSec: number): Promise<number>;
 }
 
-export function dynamoCounters(tableName: string, client = DynamoDBDocumentClient.from(new DynamoDBClient({}))): Counters {
+let counters: Counters | undefined;
+
+/**
+ * The process-wide counters: DynamoDB when AWS_MODE=real, in memory otherwise. Shared by the
+ * chat and CV limits, so in fake mode both count in the same place, as they do in the table.
+ * This mode switch (also in cv/grants.ts) moves into getDeps() when T018 lands.
+ */
+export function getCounters(): Counters {
+  counters ??= getConfig().AWS_MODE === 'real' ? dynamoCounters(getTableName()) : memoryCounters();
+  return counters;
+}
+
+export function dynamoCounters(tableName: string, client: DynamoDBDocumentClient = getDocumentClient()): Counters {
   return {
     async get(pk, sk) {
       const out = await client.send(new GetCommand({ TableName: tableName, Key: { PK: pk, SK: sk } }));

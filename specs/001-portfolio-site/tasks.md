@@ -106,6 +106,7 @@ infrastructure for the skeleton site.
 - [ ] T016 [P] Create `src/server/store/dynamo.ts`, the `Store` implementation on the DynamoDB Document client. It uses table `config.DYNAMO_TABLE_NAME` and the TTL attribute `ttl` in epoch seconds.
 - [ ] T017 [P] Create `src/server/store/memory.ts`, an in-memory `Store` with the same semantics, including TTL expiry against an injected clock and atomic `ADD`. Test in `tests/unit/server/store/memory.test.ts`.
 - [ ] T018 Create `src/server/deps.ts` with `getDeps()`. It returns `{ store, clock, log }`, using the real implementations when `AWS_MODE=real` and the fakes when `AWS_MODE=fake`. Later stories extend it: `secrets` (T019), and `model` (T074).
+  Note 2026-11-29 (epic us2-cv-download): until this lands, these process-wide stand-ins each switch on `AWS_MODE` themselves, and move into `getDeps()` here: `getSecrets()` (`src/server/secrets.ts`), `getCounters()` (`src/server/limits/counters.ts`), `getCvGrants()` (`src/server/cv/grants.ts`), `getDocumentClient()`/`getTableName()` (`src/server/dynamo.ts`), the S3 client in `src/server/cv/presign.ts`, and `getAssistantDeps()` (`src/server/assistant/deps.ts`).
 - [X] T022 [P] Create `src/server/content/schemas.ts`, zod schemas from data-model.md section 1 with these exact constraints:
   - **Project**: `slug` (lowercase letters, digits and hyphens; equal to the filename), `title` (1–80 characters), `summary` (1–200 characters), `featured` (boolean), `featuredRank` (1 | 2 | 3, required when featured), `stack` (string[] with at least 1 entry), optional `images` (`{ src, alt }[]` where `alt` is required), `publishedAt` (ISO date).
   - **Cv**: `name`, `headline`, `location`, `publicEmail` (email), `experience` (`{ company, role, start, end | null, highlights[] }`), `skills` (`{ group, items[] }`), `education`, `pdfVersion`.
@@ -253,18 +254,24 @@ be fetched directly (V5–V7).
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T049 [P] [US2] Create `tests/unit/server/cv/cvLink.test.ts` using the memory store and a fake clock:
+- [X] T049 [P] [US2] Create `tests/unit/server/cv/cvLink.test.ts` using the memory store and a fake clock:
   - `issueCvLink` creates `CVGRANT#<grantId>` / `GRANT` with `expiresAt = now + 5 min` and `ttl = expiresAt + 1 h`, and `grantId` is 32 lowercase hex characters;
   - the 11th request in an hour returns `rate_limited`;
   - `resolveCvGrant` returns `expired` at `now + 5 min + 1 s` (checked against `expiresAt`, not TTL), `not_found` for unknown IDs, and `ok` with a URL otherwise.
+
+  Done 2026-11-29 with `memoryCvGrants()` and `memoryCounters()` (the Store, T015–T018, is not built yet) and an injected clock.
 - [ ] T050 [P] [US2] Create `tests/e2e/cv.smoke.spec.ts`: the CV page renders its experience, skills and education; following "Download CV" in fake mode ends in a PDF response; an expired grant ends on `/cv/link-expired`, which shows a "request a new link" action; 11 requests in an hour end on `/cv/too-many-requests`, which shows "try again later" and the "Contact me" link; `/cv` with any query string (for example `?link=<script>`) renders exactly like `/cv`. Run the axe scan on all three pages.
 
 ### Implementation for User Story 2
 
-- [ ] T051 [P] [US2] Create `src/server/cv/presign.ts`: `presignCv()` returns a presigned GET URL for `CV_BUCKET_NAME`/`CV_OBJECT_KEY` with `expiresIn: 60` and `ResponseContentDisposition: 'attachment; filename="cv.pdf"'`. In fake mode it returns `/api/cv/test-fixture`. Add `src/app/api/cv/test-fixture/route.ts`, which serves `tests/fixtures/cv.pdf` only when `AWS_MODE=fake` and returns 404 otherwise. Nothing goes in `public/`, so no test file ships to production (analysis U3).
-- [ ] T052 [US2] Create `src/server/cv/cvLink.ts`, implementing `issueCvLink(visitorHash)` and `resolveCvGrant(grantId)` as specified in `contracts/server-modules.md`. Use `checkAndCountRate("cv", …)`, `crypto.randomBytes(16).toString("hex")` for the ID, and the key layout from data-model.md.
+- [X] T051 [P] [US2] Create `src/server/cv/presign.ts`: `presignCv()` returns a presigned GET URL for `CV_BUCKET_NAME`/`CV_OBJECT_KEY` with `expiresIn: 60` and `ResponseContentDisposition: 'attachment; filename="cv.pdf"'`. In fake mode it returns `/api/cv/test-fixture`. Add `src/app/api/cv/test-fixture/route.ts`, which serves `tests/fixtures/cv.pdf` only when `AWS_MODE=fake` and returns 404 otherwise. Nothing goes in `public/`, so no test file ships to production (analysis U3).
+  Done 2026-11-29, with one deviation: the fixture is a tiny one-page PDF built in code (`src/server/cv/fakePdf.ts`, "Test CV fixture - not a real CV") instead of `tests/fixtures/cv.pdf`, because the T004 lint rule forbids `fs` in app code outside the content module. The route calls `connection()` so it is never prerendered (with Cache Components, a fake-mode build would otherwise bake the fixture in), and returns 404 unless `AWS_MODE=fake`.
+- [X] T052 [US2] Create `src/server/cv/cvLink.ts`, implementing `issueCvLink(visitorHash)` and `resolveCvGrant(grantId)` as specified in `contracts/server-modules.md`. Use `checkAndCountRate("cv", …)`, `crypto.randomBytes(16).toString("hex")` for the ID, and the key layout from data-model.md.
+  Done 2026-11-29. Grants live in a small `CvGrants` store (`src/server/cv/grants.ts`, memory and DynamoDB, the stored item parsed with zod) until the Store layer (T015–T018) replaces it. Both functions take optional `CvDeps` for tests.
 - [ ] T053 [US2] Create `src/app/api/cv/link/route.ts`: a GET that computes `visitorHash(clientIpFrom(headers))`, calls `issueCvLink`, and responds `303` to `/api/cv/file/{grantId}`, or `303` to `/cv/too-many-requests` when rate-limited. Set `Cache-Control: no-store`.
+  Note 2026-11-29 (code built in M2; ticked once the T120 pages exist): `Location` headers are relative, which keeps the viewer on the CloudFront host; if the visitor-hash secret (SSM) or the table (DynamoDB) fails, the route answers a plain-text `503`, never a link without a rate limit.
 - [ ] T054 [US2] Create `src/app/api/cv/file/[grantId]/route.ts`: a GET that validates `grantId` with zod `/^[0-9a-f]{32}$/` and calls `resolveCvGrant`. It responds `302` to the presigned URL, or `302` to `/cv/link-expired` for invalid, unknown or expired grants.
+  Note 2026-11-29 (code built in M2; ticked once the T120 pages exist): the zod check in the route is the only grant-ID validation; a DynamoDB or presigning failure also ends on `/cv/link-expired`.
 - [X] T055 [US2] Create `src/app/cv/page.tsx`: the HTML CV from `getCv()` and `CvDownloadLink`. It reads no query parameters (analysis C1), so it is fully static and cached like the other content pages (T048).
 - [ ] T120 [P] [US2] Create two static status pages, outside the nav:
   - `src/app/cv/link-expired/page.tsx`: "This download link has expired." with a `CvDownloadLink` to request a new one (FR-010).
