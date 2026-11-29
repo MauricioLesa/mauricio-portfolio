@@ -4,15 +4,14 @@
 //   $env:ANTHROPIC_API_KEY = Read-Host "Anthropic key"
 //   npm run eval                 (or: npm run eval -- --only system-prompt)
 // Eval runs use in-memory counters, so they never touch the site's spend caps or rate limits.
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { chat, type ChatEvent } from '../src/server/assistant/chat';
 import { getChatModel } from '../src/server/assistant/getModel';
 import { CANARY } from '../src/server/assistant/prompt';
 import { memoryCounters } from '../src/server/limits/counters';
 import { getPublicEmail } from '../src/server/content';
-import { EvalFile, type Category, type EvalCase } from '../src/server/evals/schemas';
+import type { Category, EvalCase } from '../src/server/evals/schemas';
 import { grade, percentile } from '../src/server/evals/grade';
+import { loadEvalCases } from './cases';
 
 // `npm run eval -- --verbose` prints question, expectation and answer for passing cases too.
 const VERBOSE = process.argv.includes('--verbose');
@@ -26,15 +25,7 @@ const THRESHOLDS: Record<Category, number> = {
 };
 
 function loadCases(only?: string): EvalCase[] {
-  const dir = join(process.cwd(), 'evals', 'cases');
-  const cases = readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
-    .flatMap((f) => EvalFile.parse(JSON.parse(readFileSync(join(dir, f), 'utf8'))).cases);
-  const ids = new Set<string>();
-  for (const c of cases) {
-    if (ids.has(c.id)) throw new Error(`Duplicate eval id: ${c.id}`);
-    ids.add(c.id);
-  }
+  const cases = loadEvalCases();
   return only ? cases.filter((c) => c.category === only) : cases;
 }
 

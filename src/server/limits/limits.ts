@@ -1,4 +1,5 @@
 import 'server-only';
+import { getConfig, requireConfig, type Config } from '../config';
 import type { Counters } from './counters';
 
 // T071 (spend cap) and T060 (rate limit), the small version. Amounts are stored in micro-USD so
@@ -11,26 +12,23 @@ export interface Limits {
 }
 
 /**
- * The caps come only from the environment (set at deploy time, not in the repo). With the real
- * provider a missing or invalid cap is an error, so the assistant never runs without a limit.
- * The fake provider (dev, CI) gets small placeholder caps.
+ * Caps for the fake provider when none are set. The fake model costs nothing, so these only have
+ * to be small and obviously not a real budget.
  */
-export function limitsFromEnv(env = process.env): Limits {
-  const real = (env.CHAT_PROVIDER ?? 'fake') !== 'fake';
-  const read = (name: string, fakeDefault: number) => {
-    const raw = env[name];
-    if (raw === undefined || raw === '') {
-      if (real) throw new Error(`Set ${name}`);
-      return fakeDefault;
-    }
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be a number >= 0`);
-    return value;
-  };
+export const FAKE_CAPS_USD = { daily: 0.01, monthly: 0.1 } as const;
+
+/**
+ * With a real provider the caps come only from the environment (set at deploy time, not in the
+ * repo), and a missing cap is an error, so the assistant never runs without a limit. The fake
+ * provider (dev, CI) falls back to FAKE_CAPS_USD. Invalid values are rejected by config.ts.
+ */
+export function limitsFromConfig(config: Config = getConfig()): Limits {
+  const cap = (key: 'SPEND_CAP_DAILY_USD' | 'SPEND_CAP_MONTHLY_USD', fakeDefault: number) =>
+    config.CHAT_PROVIDER === 'fake' ? (config[key] ?? fakeDefault) : requireConfig(config, key);
   return {
-    dailyUsd: read('SPEND_CAP_DAILY_USD', 0.01),
-    monthlyUsd: read('SPEND_CAP_MONTHLY_USD', 0.1),
-    chatPerHour: read('RATE_LIMIT_CHAT_PER_HOUR', 20),
+    dailyUsd: cap('SPEND_CAP_DAILY_USD', FAKE_CAPS_USD.daily),
+    monthlyUsd: cap('SPEND_CAP_MONTHLY_USD', FAKE_CAPS_USD.monthly),
+    chatPerHour: config.RATE_LIMIT_CHAT_PER_HOUR,
   };
 }
 

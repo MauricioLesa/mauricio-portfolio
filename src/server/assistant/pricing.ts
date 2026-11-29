@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AgentUsage } from './agent';
+import type { ChatUsage } from '../../shared/chat';
 
 // Versioned price table (contracts: estimateCostUsd). USD per million tokens.
 // Check against the Anthropic pricing page when the model or prices change, and bump the version.
@@ -9,7 +9,7 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number;
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
-export function estimateCostUsd(model: string, usage: AgentUsage): number {
+export function estimateCostUsd(model: string, usage: ChatUsage): number {
   const p = PRICES[model];
   // Unknown model: price it high on purpose, so the spend cap trips early rather than late.
   if (!p) return ((usage.inputTokens + usage.outputTokens) * 15) / 1e6;

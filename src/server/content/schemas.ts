@@ -22,6 +22,18 @@ export const REQUIRED_ABOUT_STACK = [
   'AWS',
 ] as const;
 
+/** The good practices the Architecture page must list (FR-024), matched by name. */
+export const REQUIRED_PRACTICES = [
+  'Least-privilege access without long-lived credentials',
+  'Secrets kept server-side',
+  'Infrastructure as code with human-reviewed deploys',
+  'Server-side input validation',
+  'Cost controls',
+  'Automated tests as a merge gate',
+  'Assistant guardrails with evals',
+  'Accessibility',
+] as const;
+
 export const GUARDRAIL_CATEGORY_IDS = [
   'off-topic',
   'system-prompt',
@@ -77,8 +89,9 @@ export const PageSchemas = {
     oneLiner: nonEmpty.max(160),
   }),
   about: z.strictObject({
-    stack: z.array(nonEmpty).refine((stack) => REQUIRED_ABOUT_STACK.every((tech) => stack.includes(tech)), {
-      message: `Must include ${REQUIRED_ABOUT_STACK.join(', ')}`,
+    stack: z.array(nonEmpty).superRefine((stack, ctx) => {
+      const missing = REQUIRED_ABOUT_STACK.filter((tech) => !stack.includes(tech));
+      if (missing.length > 0) ctx.addIssue({ code: 'custom', message: `Missing required technologies: ${missing.join(', ')}` });
     }),
     learningNow: z.array(nonEmpty).min(1),
   }),

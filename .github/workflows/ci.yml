@@ -1,39 +1,47 @@
 name: CI
 
+# T010: the merge gate (constitution Principle I). No AWS credentials: everything runs in fake mode.
 on:
   push:
     branches: [main]
   pull_request:
 
+# Read-only token: the job only checks out code and uploads an artifact.
+permissions:
+  contents: read
+
 jobs:
   app:
-    name: App (lint, types, tests, build)
+    name: Lint, types, content, unit and e2e tests
     runs-on: ubuntu-latest
+    env:
+      AWS_MODE: fake
+      CHAT_PROVIDER: fake
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
       - run: npm ci
+      # infra/ has its own dependencies: its type check and CDK assertion tests need them.
+      - run: npm ci --prefix infra
       - run: npm run lint
-      - run: npx tsc --noEmit
+      # Generates the route types (PageProps, LayoutProps) before tsc, for the app and infra/.
+      - run: npm run typecheck
+      - run: npm run content:check
       - run: npm test
-      - run: npm run build
-
-  # Delete this job if infra/ has no package.json of its own.
-  infra:
-    name: Infra (CDK type check)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: infra
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - run: npx playwright install --with-deps chromium
+      # Playwright builds the app and starts it (playwright.config.ts webServer).
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: infra/package-lock.json
-      - run: npm ci
-      - run: npx tsc --noEmit
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

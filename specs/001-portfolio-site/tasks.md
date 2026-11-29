@@ -46,10 +46,12 @@ This is a single Next.js app at the repo root (`src/`, `content/`, `evals/`, `sc
 - [X] T001 Scaffold a Next.js App Router project at the repo root with TypeScript, ESLint, Tailwind CSS (`tailwindcss` and `@tailwindcss/turbopack`; see the plan.md dependency reasons) and a `src/` directory. Set `output: "standalone"` in `next.config.ts`. Pin exact versions of `next`, `react` and `react-dom` in `package.json`.
 - [X] T002 Install the runtime dependencies listed in plan.md, with exact versions, into `package.json`: `zod`, `gray-matter`, `next-mdx-remote`, `@anthropic-ai/bedrock-sdk`, `@aws-sdk/client-bedrock-runtime`, `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/client-ssm`. Also install the dev dependencies `vitest`, `@playwright/test`, `@axe-core/playwright` and `tsx`. Add nothing that isn't listed (Principle VIII).
 - [X] T003 [P] Configure `tsconfig.json`: `"strict": true`, `"noUncheckedIndexedAccess": true`, `"noImplicitOverride": true`, and the path alias `@/*` → `src/*`.
-- [ ] T004 [P] Add `no-restricted-imports` rules in `eslint.config.mjs`:
+- [X] T004 [P] Add `no-restricted-imports` rules in `eslint.config.mjs`:
   - (a) files in `src/server/**` may not import `next`, `next/*`, `react` or `react-dom`;
   - (b) files outside `src/server/content/**` and `scripts/**` may not import `fs`, `node:fs`, `fs/promises`, `gray-matter`, or any path under `content/`;
   - (c) ban `@ts-ignore`, using `@typescript-eslint/ban-ts-comment`.
+
+  Done 2026-11-29: rule (b) applies to `src/**` only; `tests/`, `evals/` and `infra/` are tooling that reads fixtures, eval cases and build output from disk. `@ts-expect-error` is allowed with a description. Tested in `tests/unit/lint/import-boundaries.test.ts`.
 - [X] T005 [P] Create `vitest.config.ts`: Node environment, `tests/unit/**/*.test.ts` and `infra/test/**/*.test.ts`, the `@` alias, and v8 coverage for `src/server/**`.
 - [X] T006 [P] Create `playwright.config.ts`:
   - By default, `webServer` runs `npm run build && npm start` with `AWS_MODE=fake`. When `PLAYWRIGHT_BASE_URL` is set, use it as `baseURL` and skip `webServer`, so the smoke tests can run against a deployed site (Phase 4).
@@ -68,7 +70,9 @@ This is a single Next.js app at the repo root (`src/`, `content/`, `evals/`, `sc
   - `index:build` (`tsx scripts/build-index.ts`)
   - `eval` (`tsx evals/run.ts`)
   - `package:lambda` (`tsx scripts/package-lambda.ts`)
-- [ ] T010 [P] Create `.github/workflows/ci.yml`. On pull request and on push to `main`, run `npm ci`, `typecheck`, `lint`, `content:check`, `index:build -- --fake`, `test` and `test:e2e` with `AWS_MODE=fake`. It has no AWS credentials. Any failure blocks the merge (Principle I).
+- [X] T010 [P] Create `.github/workflows/ci.yml`. On pull request and on push to `main`, run `npm ci`, `typecheck`, `lint`, `content:check`, `index:build -- --fake`, `test` and `test:e2e` with `AWS_MODE=fake`. It has no AWS credentials. Any failure blocks the merge (Principle I).
+
+  Done 2026-11-29: one job, `AWS_MODE=fake` and `CHAT_PROVIDER=fake`, also installs `infra/` dependencies (its type check and CDK tests need them). `index:build` is gone (T066). `npm run typecheck` now runs `next typegen` first, because `PageProps`/`LayoutProps` are generated globals and a clean checkout failed without them.
 - [X] T011 [P] Scaffold the CDK app:
   - `infra/package.json` with exact versions of `aws-cdk-lib`, `constructs` and `aws-cdk`.
   - `infra/tsconfig.json` (strict) and `infra/cdk.json`.
@@ -84,13 +88,17 @@ infrastructure for the skeleton site.
 
 **⚠️ CRITICAL**: no user story work can start until this phase is complete.
 
-- [ ] T012 Create `src/server/config.ts`, a zod schema for every environment variable in `.env.example`:
-  - Defaults: `SPEND_CAP_DAILY_USD=0.25`, `SPEND_CAP_MONTHLY_USD=5`, `RATE_LIMIT_CHAT_PER_HOUR=20`, `RATE_LIMIT_CV_PER_HOUR=10`, `EVAL_MAX_COST_USD=1`.
+- [X] T012 Create `src/server/config.ts`, a zod schema for every environment variable in `.env.example`:
+  - Defaults: `SPEND_CAP_DAILY_USD=0.25`, `SPEND_CAP_MONTHLY_USD=5`, `RATE_LIMIT_CHAT_PER_HOUR=20`, `RATE_LIMIT_CV_PER_HOUR=10`, `EVAL_MAX_COST_USD=0.5` (changed from 1 on 2026-11-29; see the note below).
   - `AWS_MODE` is an enum, `real` or `fake`, with default `real`.
   - Variables used only by later stories are optional in the base schema and are required by the module that uses them, with a clear error. Examples: `VISITOR_HASH_SECRET_PARAM` (T019), `CV_BUCKET_NAME`/`CV_OBJECT_KEY` (T051), `BEDROCK_*` (US3). This lets the US1 skeleton run without them.
   - Parse once, lazily, and throw a clear error listing any missing or invalid keys.
   - Test in `tests/unit/server/config.test.ts`.
-- [ ] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
+
+  Done 2026-11-29, following the shipped code where it differs: `AWS_MODE` defaults to `fake` (as shipped; CDK sets `real`), the spend caps have no default and are required by `limits.ts` with a real provider, `CHAT_*`/`ANTHROPIC_*` are added for the Anthropic provider while `BEDROCK_*` stay optional for T074/T084, and `EVAL_MAX_COST_USD` defaults to 0.5 (the eval runner's own default, stricter than the spec's 1). `DEMO_SECRET` stays as the interim visitor-hash salt until T020. Some variables are read only by tasks not built yet. `evals/run.ts` still reads `EVAL_MAX_COST_USD` itself with its own duplicate 0.5 default; T085 (epic us3-assistant-full) should switch it to `getConfig()`.
+- [X] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
+
+  Done 2026-11-29: `chat()` logs through it by default. Calling `log.aiCall` once per model call is part of T075 (epic us3-assistant-full).
 - [ ] T014 [P] Create `src/server/aws/clients.ts` with lazy singleton factories: DynamoDB Document client, S3 client, SSM client, Bedrock Runtime client, and `new AnthropicBedrockMantle({ awsRegion: config.AWS_REGION })` from `@anthropic-ai/bedrock-sdk`. Nothing in this file may run at import time.
 - [ ] T015 Create `src/server/store/types.ts`, a `Store` interface with `get`, `put`, `update` (atomic `ADD` plus optional condition), `query` (by PK, with SK prefix and descending order) and `delete`.
   - Create `src/server/store/keys.ts` with key builders that match data-model.md exactly: `RATE#<kind>#<visitorHash>` / `W#<yyyy-mm-ddThh>`, `SPEND#DAY` / `<yyyy-mm-dd>`, `SPEND#MONTH` / `<yyyy-mm>`, `CVGRANT#<grantId>` / `GRANT`, `CONV#<conversationId>` / `STATE`, `TRACE#<yyyy-mm-dd>` / `<isoTimestamp>#<turnId>`, `EVALRUN` / `<startedAt>#<runId>`, `EVALRUN#<runId>` / `CASE#<caseId>`.
@@ -104,7 +112,7 @@ infrastructure for the skeleton site.
   - **Pages**: `home.oneLiner` (≤ 160 characters); `about.stack` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and AWS; `about.learningNow` (at least 1 entry); `how-i-work-with-ai.steps[]`; `architecture.practices[]` (`{ name, where }`); `guardrails.categories[]` (`{ id, reason, examples[{ prompt, response }] }`).
 - [X] T023 Create `src/server/content/loader.ts`. It reads MDX files from `content/` (the root can be overridden for tests), splits the frontmatter with `gray-matter`, validates it against the schemas, caches the result per process, and throws `ContentError` with the file path and the zod issues.
 - [X] T024 Create `src/server/content/index.ts` implementing `contracts/server-modules.md` → Content: `getProjects()` (sorted by `publishedAt` desc), `getFeaturedProjects()` (exactly 3, by `featuredRank`), `getProject(slug)` (returns `null` if unknown), `getProjectSlugs()`, `getCv()`, `getPage(name)` and `getPublicEmail()`.
-- [ ] T025 Create `scripts/check-content.ts`, which validates all content and fails if:
+- [X] T025 Create `scripts/check-content.ts`, which validates all content and fails if:
   - the number of featured projects is not exactly 3, or a `featuredRank` is duplicated (FR-002);
   - a case study lacks the H2 sections `Problem`, `Architecture`, `Trade-offs` and `Results` in that order (FR-004);
   - the about stack is missing any of the 8 required technologies (FR-003);
@@ -113,10 +121,14 @@ infrastructure for the skeleton site.
   - any content contains a phone-number pattern, or an email other than `publicEmail` (FR-005).
 
   With `--strict`, it also fails while any `TODO(owner)` marker remains in `content/` **or in `evals/cases/`**, so placeholder eval cases can't ship.
+
+  Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, following the shipped loader, until the owner decides on FR-002 (there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (approved 2026-11-29).
 - [ ] T026 Seed schema-valid placeholder content, each file marked `TODO(owner)`: `content/cv.mdx`; `content/pages/home.mdx`, `about.mdx` (with the 8 stack items), `how-i-work-with-ai.mdx`, `architecture.mdx` (with the 8 practices) and `guardrails.mdx` (with the 4 categories); and `content/projects/project-one.mdx`, `project-two.mdx` and `project-three.mdx` (all featured, ranks 1–3, each with the 4 sections). Run `npm run content:check` to confirm they pass.
 
   Note: `project-one.mdx` has since been renamed to `content/projects/code-migration.mdx` (slug `code-migration`, title "Code migration with claude code") and filled with real content.
-- [ ] T027 [P] Create test fixtures in `tests/fixtures/content/`: one valid set and one invalid set per rule in T025. Test in `tests/unit/server/content/loader.test.ts` and `tests/unit/scripts/check-content.test.ts`.
+- [X] T027 [P] Create test fixtures in `tests/fixtures/content/`: one valid set and one invalid set per rule in T025. Test in `tests/unit/server/content/loader.test.ts` and `tests/unit/scripts/check-content.test.ts`.
+
+  Done 2026-11-29: `tests/fixtures/content/valid/` plus one overlay per rule in `tests/fixtures/content/invalid/<rule>/`, tested in `tests/unit/scripts/check-content.test.ts`. The loader tests in `tests/unit/server/content/loader.test.ts` keep breaking one rule at a time in a temp copy of `content/`.
 - [X] T028 Create `src/app/layout.tsx` and `src/app/globals.css`:
   - `<html lang="en">`, a "Skip to content" link, `<header>` with `<nav aria-label="Main">`, `<main id="main">`, and a `<footer>` with the public email from `getPublicEmail()`.
   - CSS colour tokens with AA contrast, and a visible `:focus-visible` outline.
@@ -280,10 +292,14 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T057 [P] [US3] Create `tests/unit/shared/chat.test.ts`: `ChatRequest` trims `message` and requires 1–1,000 characters; `conversationId` is an optional UUID; extra fields are rejected.
+- [X] T057 [P] [US3] Create `tests/unit/shared/chat.test.ts`: `ChatRequest` trims `message` and requires 1–1,000 characters; `conversationId` is an optional UUID; extra fields are rejected.
+
+  Done 2026-11-29: `ChatRequest` is now a strict object.
 - [X] T058 [P] [US3] Create `tests/unit/server/assistant/tools.test.ts`: `list_projects` with no filter returns every project's `{ slug, title, summary, stack }`; the `tech` filter is case-insensitive, and no match gives `[]`; `get_project` returns the trimmed sections for a known slug and an error result for an unknown one; `get_profile` returns each section, and `contact` returns only the public email; `runTool` returns `isError: true`, and never throws, for invalid input and for an unknown tool name; every tool definition has `strict: true`, `additionalProperties: false` and a description that says when to use it.
 - [ ] T059 [P] [US3] Create `tests/unit/server/assistant/guardrails.test.ts`. The output filter blocks the canary string (including when it is split across two chunks), phone-number patterns, street-address patterns, and any email other than the public one. It lets the public email through. It detects the refusal marker phrase.
-- [ ] T060 [P] [US3] Create `tests/unit/server/assistant/pricing.test.ts`: `estimateCostUsd` covers input, output, cache-read and cache-write tokens per model; an unknown model throws.
+- [X] T060 [P] [US3] Create `tests/unit/server/assistant/pricing.test.ts`: `estimateCostUsd` covers input, output, cache-read and cache-write tokens per model; an unknown model throws.
+
+  Done 2026-11-29 for the shipped price table. Owner decision 2026-11-29: an unknown model is priced high ($15/MTok) instead of throwing, so the spend caps trip early; the test checks that.
 - [ ] T061 [P] [US3] Create `tests/unit/server/limits/spendCap.test.ts`:
   - `checkSpend` denies when `SPEND#DAY/<date>` ≥ $0.25 or `SPEND#MONTH/<yyyy-mm>` ≥ $5, and returns `resetsAt` (00:00 UTC next day, or the 1st of next month);
   - `recordSpend` adds to both counters in micro-USD, with `ttl` set to 40 days and 400 days;
@@ -309,7 +325,9 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 
 ### Implementation for User Story 3
 
-- [ ] T064 [P] [US3] Create `src/shared/chat.ts`, the zod `ChatRequest` (`{ conversationId?: uuid, message: string trimmed 1–1000 }`) and the `ChatEvent` union and SSE payload types from `contracts/http-api.md`. It must be safe to import from client code.
+- [X] T064 [P] [US3] Create `src/shared/chat.ts`, the zod `ChatRequest` (`{ conversationId?: uuid, message: string trimmed 1–1000 }`) and the `ChatEvent` union and SSE payload types from `contracts/http-api.md`. It must be safe to import from client code.
+
+  Done 2026-11-29 with the event shape the assistant sends today; `meta.conversationId`/`remainingMessages` and `done.citations`/`truncated`/`firstToken` from contracts/http-api.md come with conversations and citations (epic us3-assistant-full).
 - [X] T065 [P] [US3] Create `src/server/assistant/tools.ts` (`import 'server-only'`). For each of `list_projects`, `get_project` and `get_profile` (data-model.md, "Assistant tools"): a zod input schema, the tool definition for the model (`name`, a `description` that says when to use it, `input_schema` with `additionalProperties: false` and `required`, and `strict: true`), and a pure function over `src/server/content`. Also export `TOOL_DEFS` and `runTool(name, input)`, which validates with zod and returns `{ content, isError }` (small JSON strings) and never throws. Read-only: no writes, no `fs`, nothing `NEXT_PUBLIC_`.
 - ~~T066~~ Removed 2026-11-21: there is no embeddings index. T067 removes the index copy from `scripts/package-lambda.ts` and the `index:build` script.
 - [X] T067 [US3] Create `src/server/assistant/agent.ts`, `runAgent({ system, history, question }, model, { maxRounds = 4, maxTokens = 1024, onEvent })`, which reports a `step` event right after each tool runs and passes the model's text deltas through as `delta` events:

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ChatRequest } from '@/shared/chat';
 import { chat } from '@/server/assistant/chat';
 import { getAssistantDeps } from '@/server/assistant/deps';
+import { getConfig } from '@/server/config';
 
 // T076: POST /api/chat. Validates, applies the limits, then streams ChatEvents as SSE.
 // No runtime/dynamic exports: cacheComponents forbids them, and a POST handler always runs per request on Node.
@@ -66,6 +67,6 @@ function visitorHash(req: Request): string {
     req.headers.get('cloudfront-viewer-address')?.replace(/:\d+$/, '') ??
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     'unknown';
-  const salt = `${new Date().toISOString().slice(0, 10)}:${process.env.DEMO_SECRET ?? ''}`;
+  const salt = `${new Date().toISOString().slice(0, 10)}:${getConfig().DEMO_SECRET ?? ''}`;
   return createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 32);
 }

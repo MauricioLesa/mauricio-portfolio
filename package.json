@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p infra",
+    "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p infra",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
