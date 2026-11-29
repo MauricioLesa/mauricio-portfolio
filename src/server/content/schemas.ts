@@ -22,6 +22,9 @@ export const REQUIRED_ABOUT_STACK = [
   'AWS',
 ] as const;
 
+/** The spec-driven workflow "How I work with AI" must show, in this order (FR-023, US5 scenario 1). */
+export const REQUIRED_WORKFLOW_STEPS = ['Spec', 'Plan', 'Tasks', 'Implement', 'Review'] as const;
+
 /** The good practices the Architecture page must list (FR-024), matched by name. */
 export const REQUIRED_PRACTICES = [
   'Least-privilege access without long-lived credentials',
@@ -96,7 +99,12 @@ export const PageSchemas = {
     learningNow: z.array(nonEmpty).min(1),
   }),
   'how-i-work-with-ai': z.strictObject({
-    steps: z.array(nonEmpty).min(1),
+    steps: z.array(nonEmpty).refine(
+      (steps) =>
+        steps.length === REQUIRED_WORKFLOW_STEPS.length &&
+        steps.every((step, i) => step.toLowerCase() === REQUIRED_WORKFLOW_STEPS[i]?.toLowerCase()),
+      { message: `Must be, in order: ${REQUIRED_WORKFLOW_STEPS.join(', ')}` },
+    ),
   }),
   architecture: z.strictObject({
     practices: z.array(z.strictObject({ name: nonEmpty, where: nonEmpty })).min(1),
