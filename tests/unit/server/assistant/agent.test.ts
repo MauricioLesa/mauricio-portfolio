@@ -112,6 +112,14 @@ describe('runAgent', () => {
     expect(result).toMatchObject({ outcome: 'incomplete', answer: INCOMPLETE_ANSWER, truncated: true, steps: [] });
   });
 
+  it('gives up without another model call when stop_reason is tool_use but there is no tool_use block', async () => {
+    // A user message with no tool_result blocks would be rejected by the API on the next call.
+    const model = new FakeChatModel([fakeMessage([text('Let me check.')], 'tool_use')]);
+    const result = await runAgent(ask('Odd reply'), model);
+    expect(result).toMatchObject({ outcome: 'incomplete', answer: INCOMPLETE_ANSWER, rounds: 0, modelCalls: 1, steps: [] });
+    expect(model.requests).toHaveLength(1);
+  });
+
   it('sends thinking blocks back unchanged', async () => {
     const first = fakeMessage([thinking('Need the project list.'), toolUse('toolu_1', 'list_projects', {})], 'tool_use');
     const model = new FakeChatModel([first, fakeMessage([text('Ok.')], 'end_turn')]);

@@ -126,6 +126,8 @@ export async function runAgent(input: RunAgentInput, model: ChatModel, options: 
           ? finish('answered', answer + SHORTENED_SUFFIX, true)
           : finish('incomplete', INCOMPLETE_ANSWER, true);
       case 'tool_use':
+        // No tool_use block to answer: an empty tool_result message would fail the next call.
+        if (toolCalls.length === 0) return finish('incomplete', INCOMPLETE_ANSWER);
         break;
       default:
         // pause_turn, model_context_window_exceeded, null: not expected with three small tools.
