@@ -9,3 +9,6 @@ export const PAGE_CACHE_CONTROL = `public, s-maxage=${DAY_S}, stale-while-revali
 
 /** API responses depend on the request (limits, streaming answers), so they are never cached. */
 export const API_CACHE_CONTROL = 'no-store';
+
+/** The Evals page (T100) shows the latest recorded run, so the CDN keeps it for 5 minutes only. */
+export const EVALS_CACHE_CONTROL = 'public, s-maxage=300';

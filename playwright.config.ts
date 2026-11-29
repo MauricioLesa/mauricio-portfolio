@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { BASE_URL_OVERRIDE, SEEDED_PORT } from './tests/e2e/helpers/servers';
 
-// When PLAYWRIGHT_BASE_URL is set, run against that deployed site and don't start a local server.
-const deployedUrl = process.env.PLAYWRIGHT_BASE_URL;
+// When PLAYWRIGHT_BASE_URL is set (BASE_URL_OVERRIDE), run against that site and start no server.
+
 // Next.js's default port; src/server/site-url.ts (LOCAL_SITE_URL) assumes it for absolute URLs in fake mode.
 const port = 3000;
 
@@ -12,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: deployedUrl ?? `http://localhost:${port}`,
+    baseURL: BASE_URL_OVERRIDE ?? `http://localhost:${port}`,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -22,14 +23,25 @@ export default defineConfig({
     },
     { name: 'mobile-pixel-7', use: { ...devices['Pixel 7'] } },
   ],
-  webServer: deployedUrl
+  webServer: BASE_URL_OVERRIDE
     ? undefined
-    : {
-        command: 'npm run build && npm start',
-        url: `http://localhost:${port}`,
-        // Fake mode end to end: in-memory stores and the scripted model, so e2e never calls AWS or a paid model.
-        env: { AWS_MODE: 'fake', CHAT_PROVIDER: 'fake' },
-        reuseExistingServer: !process.env.CI,
-        timeout: 240_000,
-      },
+    : [
+        {
+          command: 'npm run build && npm start',
+          url: `http://localhost:${port}`,
+          // Fake mode end to end: in-memory stores and the scripted model, so e2e never calls AWS or a paid model.
+          env: { AWS_MODE: 'fake', CHAT_PROVIDER: 'fake' },
+          reuseExistingServer: !process.env.CI,
+          timeout: 240_000,
+        },
+        // The sample eval runs for evals.smoke.spec.ts (tests/e2e/helpers/servers.ts). Playwright
+        // starts web servers in order, so this one starts after the build above exists.
+        {
+          command: `npm start -- -p ${SEEDED_PORT}`,
+          url: `http://localhost:${SEEDED_PORT}`,
+          env: { AWS_MODE: 'fake', CHAT_PROVIDER: 'fake', SEED_EVALS: '1' },
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+      ],
 });

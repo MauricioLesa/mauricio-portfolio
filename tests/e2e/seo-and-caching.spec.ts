@@ -1,28 +1,40 @@
 import { expect, test } from '@playwright/test';
 import { NAV_ITEMS } from '../../src/components/nav-items';
 import { getProjectSlugs } from '../../src/server/content';
-import { API_CACHE_CONTROL, PAGE_CACHE_CONTROL } from '../../src/shared/cache';
+import { API_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from '../../src/shared/cache';
 
 // T048: CloudFront caches what the origin's Cache-Control allows, so these headers are the cache
 // policy. Plus robots.txt and the sitemap.
 
 /** Menu pages other epics build; until they merge these URLs are 404s. Remove each one as it lands. */
-const NOT_BUILT_YET = new Set(['/guardrails', '/how-i-work-with-ai', '/evals', '/architecture']);
+const NOT_BUILT_YET = new Set(['/guardrails', '/how-i-work-with-ai', '/architecture']);
+/** Menu pages with their own policy, each checked by its own test below. */
+const OWN_POLICY = new Set(['/evals']);
 
 test.describe('Caching headers', () => {
-  test('the page policy is the one T048 specifies', () => {
+  test('the page and API policies are the ones T048 specifies', () => {
     expect(PAGE_CACHE_CONTROL).toBe('public, s-maxage=86400, stale-while-revalidate=604800');
     expect(API_CACHE_CONTROL).toBe('no-store');
   });
 
+  test('the Evals policy is the one T100 specifies', () => {
+    expect(EVALS_CACHE_CONTROL).toBe('public, s-maxage=300');
+  });
+
   test('pages may be cached for a day and served stale for a week', async ({ request }) => {
-    const pages = NAV_ITEMS.map((item) => item.href).filter((href) => !NOT_BUILT_YET.has(href));
+    const pages = NAV_ITEMS.map((item) => item.href).filter((href) => !NOT_BUILT_YET.has(href) && !OWN_POLICY.has(href));
     const slugs = await getProjectSlugs();
     for (const path of [...pages, ...slugs.map((slug) => `/projects/${slug}`)]) {
       const response = await request.get(path);
       expect(response.status(), path).toBe(200);
       expect(response.headers()['cache-control'], path).toBe(PAGE_CACHE_CONTROL);
     }
+  });
+
+  test('the Evals page is cached for 5 minutes only, so a new run shows soon', async ({ request }) => {
+    const response = await request.get('/evals');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe(EVALS_CACHE_CONTROL);
   });
 
   test('the API is never cached', async ({ request }) => {
