@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
@@ -11,7 +11,7 @@ type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
 
 let workDir: string;
 let template: Template;
-let buildDirs: { lambdaCodePath: string; nextStaticDir: string; publicDir: string };
+let buildDirs: { lambdaCodePath: string; nextStaticDir: string; publicDir: string; privateDir: string };
 
 beforeAll(() => {
   // Stand-ins for the build output, so the tests don't need `next build` or `package:lambda`.
@@ -19,17 +19,21 @@ beforeAll(() => {
   const lambdaDir = join(workDir, 'lambda');
   const nextStatic = join(workDir, 'static');
   const publicDir = join(workDir, 'public');
-  for (const dir of [lambdaDir, nextStatic, publicDir]) mkdirSync(dir);
+  // A stand-in for the gitignored private/ folder: the CV, plus a file that must not be uploaded.
+  const privateDir = join(workDir, 'private');
+  for (const dir of [lambdaDir, nextStatic, publicDir, privateDir]) mkdirSync(dir);
   writeFileSync(join(lambdaDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n');
   writeFileSync(join(nextStatic, 'app.js'), '');
   writeFileSync(join(publicDir, 'favicon.svg'), '');
+  writeFileSync(join(privateDir, 'cv.pdf'), '%PDF-1.4 test');
+  writeFileSync(join(privateDir, 'notes.txt'), 'not for upload');
 
-  buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir };
+  buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir, privateDir };
   template = synth();
 });
 
-function synth(extra: { reservedConcurrency?: number } = {}): Template {
-  const stack = new PortfolioStack(new App(), 'TestStack', {
+function synth(extra: { reservedConcurrency?: number; privateDir?: string } = {}, app = new App()): Template {
+  const stack = new PortfolioStack(app, 'TestStack', {
     env: { region: 'us-east-2' },
     budgetAlertEmail: 'alerts@example.com',
     assistant: { provider: 'fake', modelId: 'test-model', effort: 'low', spendCapDailyUsd: '1', spendCapMonthlyUsd: '2' },
@@ -87,14 +91,25 @@ describe('PortfolioStack', () => {
     expect(asArray(dynamoStatements[0]!.Resource)).toHaveLength(1);
   });
 
-  it('grants ssm:GetParameter on the one API key parameter only (option A)', () => {
+  it('grants ssm:GetParameter on the API key and visitor-hash parameters only (option A, T056)', () => {
     const ssmStatements = policyStatements().filter((s) =>
       asArray(s.Action).some((a) => typeof a === 'string' && a.startsWith('ssm:')),
     );
     expect(ssmStatements).toHaveLength(1);
     expect(asArray(ssmStatements[0]!.Action)).toEqual(['ssm:GetParameter']);
-    expect(JSON.stringify(ssmStatements[0]!.Resource)).toContain(':parameter/portfolio/anthropic-api-key');
-    expect(JSON.stringify(ssmStatements[0]!.Resource)).not.toContain('*');
+    const resources = asArray(ssmStatements[0]!.Resource).map((r) => JSON.stringify(r));
+    // Order-independent: each ARN ends in exactly one of the two parameter names, and both appear.
+    const names = resources.map((r) => /:parameter(\/portfolio\/[a-z-]+)/.exec(r)?.[1]).sort();
+    expect(names).toEqual(['/portfolio/anthropic-api-key', '/portfolio/visitor-hash-secret']);
+    for (const r of resources) expect(r).not.toContain('*');
+  });
+
+  it('creates no SSM parameter and grants no KMS action: the owner makes the parameters (aws/ssm key)', () => {
+    template.resourceCountIs('AWS::SSM::Parameter', 0);
+    const kmsActions = policyStatements()
+      .flatMap((s) => asArray(s.Action))
+      .filter((a) => typeof a === 'string' && a.startsWith('kms:'));
+    expect(kmsActions).toEqual([]);
   });
 
   it('grants no Bedrock action while the assistant uses the Anthropic API (option A)', () => {
@@ -251,5 +266,131 @@ describe('PortfolioStack', () => {
     template.resourceCountIs('AWS::SecretsManager::Secret', 0);
     template.resourceCountIs('AWS::EC2::VPC', 0);
     template.resourceCountIs('AWS::EC2::NatGateway', 0);
+  });
+});
+
+// T056: the private CV bucket, the PDF upload and the function's access to it.
+describe('PortfolioStack CV download', () => {
+  const cvBucketId = () => {
+    const ids = Object.keys(template.findResources('AWS::S3::Bucket')).filter((id) => id.startsWith('CvBucket'));
+    expect(ids).toHaveLength(1);
+    return ids[0]!;
+  };
+
+  /**
+   * The statements of the policies attached to one role. policyStatements() covers every role,
+   * including the BucketDeployment handlers, which legitimately write to S3, so per-role checks
+   * (what the server function may do, what each upload handler may touch) need this narrower view.
+   */
+  function roleStatements(roleId: string): Statement[] {
+    return resourcesOf('AWS::IAM::Policy')
+      .filter((p) => asArray(p.Properties?.Roles).some((r) => (r as { Ref?: string }).Ref === roleId))
+      .flatMap((p) => (p.Properties!.PolicyDocument as { Statement: Statement[] }).Statement);
+  }
+
+  const roleOf = (fn: Resource) => (fn.Properties!.Role as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0];
+
+  /** The role of the handler Lambda behind each BucketDeployment, keyed by its destination bucket. */
+  function deploymentHandlerRoles(): { bucketId: string; roleId: string }[] {
+    const functions = template.findResources('AWS::Lambda::Function');
+    return resourcesOf('Custom::CDKBucketDeployment').map((d) => {
+      const fnId = (d.Properties!.ServiceToken as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0];
+      const bucketId = (d.Properties!.DestinationBucketName as { Ref: string }).Ref;
+      return { bucketId, roleId: roleOf(functions[fnId] as Resource) };
+    });
+  }
+
+  /** The asset folders CDK staged for one synth of `app`, as written to its cloud assembly. */
+  function stagedAssetDirs(app: App): string[] {
+    synth({}, app);
+    const outdir = app.synth().directory;
+    return readdirSync(outdir)
+      .filter((name) => name.startsWith('asset.'))
+      .map((name) => join(outdir, name));
+  }
+
+  it('is private: Block Public Access, SSE-S3, SSL only, owner-enforced, no website hosting, retained', () => {
+    const bucket = template.findResources('AWS::S3::Bucket')[cvBucketId()] as Resource & { DeletionPolicy?: string };
+    expect(bucket.Properties).toMatchObject({
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+      BucketEncryption: {
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }],
+      },
+      OwnershipControls: { Rules: [{ ObjectOwnership: 'BucketOwnerEnforced' }] },
+    });
+    expect(bucket.Properties).not.toHaveProperty('WebsiteConfiguration');
+    expect(bucket.DeletionPolicy).toBe('Retain');
+
+    template.hasResourceProperties('AWS::S3::BucketPolicy', {
+      Bucket: { Ref: cvBucketId() },
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({ Effect: 'Deny', Condition: { Bool: { 'aws:SecureTransport': 'false' } } }),
+        ]),
+      },
+    });
+  });
+
+  it('is not a CloudFront origin', () => {
+    const [distribution] = resourcesOf('AWS::CloudFront::Distribution');
+    expect(JSON.stringify(distribution)).not.toContain(cvBucketId());
+  });
+
+  it('gives the function the bucket, the object key and the visitor-hash parameter name', () => {
+    expect((serverFunction().Properties!.Environment as { Variables: Record<string, unknown> }).Variables).toMatchObject({
+      AWS_MODE: 'real',
+      CV_BUCKET_NAME: { Ref: cvBucketId() },
+      CV_OBJECT_KEY: 'cv/cv.pdf',
+      VISITOR_HASH_SECRET_PARAM: '/portfolio/visitor-hash-secret',
+    });
+  });
+
+  it('lets the function s3:GetObject the one CV object, and no other S3 action or object', () => {
+    const s3Statements = roleStatements(roleOf(serverFunction())).filter((s) =>
+      asArray(s.Action).some((a) => typeof a === 'string' && a.startsWith('s3:')),
+    );
+    expect(s3Statements).toHaveLength(1);
+    expect(asArray(s3Statements[0]!.Action)).toEqual(['s3:GetObject']);
+    const resources = asArray(s3Statements[0]!.Resource);
+    expect(resources).toHaveLength(1);
+    expect(resources[0]).toEqual({ 'Fn::Join': ['', [{ 'Fn::GetAtt': [cvBucketId(), 'Arn'] }, '/cv/cv.pdf']] });
+  });
+
+  it('uploads private/cv.pdf, and only that file, to cv/ as a PDF, pruning old files there', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketName: { Ref: cvBucketId() },
+      DestinationBucketKeyPrefix: 'cv/',
+      SystemMetadata: { 'content-type': 'application/pdf' },
+      Prune: true,
+    });
+
+    const withCv = stagedAssetDirs(new App()).filter((dir) => existsSync(join(dir, 'cv.pdf')));
+    expect(withCv).toHaveLength(1);
+    expect(readdirSync(withCv[0]!)).toEqual(['cv.pdf']);
+  });
+
+  it('uploads the CV with its own handler, and the static-asset handler has no access to the CV bucket', () => {
+    const handlers = deploymentHandlerRoles();
+    const cvRoles = new Set(handlers.filter((h) => h.bucketId === cvBucketId()).map((h) => h.roleId));
+    const otherRoles = new Set(handlers.filter((h) => h.bucketId !== cvBucketId()).map((h) => h.roleId));
+    expect(cvRoles.size).toBe(1);
+    expect(otherRoles.size).toBeGreaterThan(0);
+    const [cvRole] = [...cvRoles];
+    expect(otherRoles.has(cvRole!)).toBe(false);
+
+    for (const roleId of otherRoles) expect(JSON.stringify(roleStatements(roleId))).not.toContain(cvBucketId());
+    const staticBucketId = [...new Set(handlers.map((h) => h.bucketId))].find((id) => id !== cvBucketId())!;
+    expect(JSON.stringify(roleStatements(cvRole!))).not.toContain(staticBucketId);
+  });
+
+  it('fails synth with a clear message when private/cv.pdf is missing', () => {
+    const emptyDir = join(workDir, 'no-cv');
+    mkdirSync(emptyDir);
+    expect(() => synth({ privateDir: emptyDir })).toThrow(/cv\.pdf is missing\. Put the CV PDF there/);
   });
 });

@@ -279,13 +279,18 @@ be fetched directly (V5–V7).
   - `src/app/cv/too-many-requests/page.tsx`: "You've requested the CV several times in the last hour. Please try again later." with `ContactLink` and a link back to `/cv` (FR-032).
 
   Both use `<h1>` and a `role="status"` message, read no user input, and set `robots: { index: false }` in their metadata.
-- [ ] T056 [US2] Add the private CV bucket and the secret's permissions to `infra/lib/portfolio-stack.ts`:
+- [X] T056 [US2] Add the private CV bucket and the secret's permissions to `infra/lib/portfolio-stack.ts`:
   - The bucket: Block Public Access, SSE-S3, `enforceSSL`, `us-east-2`.
   - A `BucketDeployment` from `private/` that uploads `cv.pdf` to key `cv/cv.pdf`. Synth must fail with a clear message if `private/cv.pdf` is missing.
   - Lambda env `CV_BUCKET_NAME`, `CV_OBJECT_KEY` and `VISITOR_HASH_SECRET_PARAM`.
   - `s3:GetObject` on `arn:…:<bucket>/cv/cv.pdf` only.
   - `ssm:GetParameter` on `/portfolio/visitor-hash-secret` only, plus `kms:Decrypt` with condition `kms:ViaService = ssm.us-east-2.amazonaws.com`. The CDK must not create the parameter; the owner creates it.
   - Extend `infra/test/portfolio-stack.test.ts` accordingly.
+
+  Done 2026-11-29 (epic us2-cv-download, M4).
+  - Deviation: no `kms:Decrypt`. Like the API key (option A), the parameter is a SecureString under the AWS-managed `aws/ssm` key, which decrypts through SSM for any principal allowed `ssm:GetParameter`; a KMS statement is needed only for a customer-managed key. The one `ssm:GetParameter` statement lists exactly the two parameters.
+  - Additions: the bucket is also bucket-owner-enforced, retained and not a CloudFront origin. The upload takes only `cv.pdf` from `private/` (anything else there is excluded), prunes inside `cv/`, and runs on its own BucketDeployment handler (a distinct `memoryLimit`), so the static-asset handler has no access to the CV bucket and the CV handler none to the static one. The infra tests point `privateDir` at a temporary folder, so they run without the real PDF; a real `cdk synth` still fails clearly without `private/cv.pdf`.
+  - Deploy note (privacy): CDK also keeps the PDF as an asset, in `infra/cdk.out/` locally (gitignored) and in the CDK bootstrap assets bucket (`cdk-hnb659fds-assets-<account>-us-east-2`). When the CV is replaced, delete the old `asset.*` folders in `cdk.out` and the old CV asset object in that bucket, or old versions of the CV stay there.
 
 **Checkpoint**: US1 and US2 both work on their own. Before deploying, the owner creates the SSM
 parameter and places `private/cv.pdf`.
