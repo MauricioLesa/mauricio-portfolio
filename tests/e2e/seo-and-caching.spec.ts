@@ -21,7 +21,7 @@ test.describe('Caching headers', () => {
   });
 
   test('pages may be cached for a day and served stale for a week', async ({ request }) => {
-    const pages = NAV_ITEMS.map((item) => item.href).filter((href) => !NOT_BUILT_YET.has(href) && !OWN_POLICY.has(href));
+    const pages = NAV_ITEMS.map((item) => item.href).filter((href) => !OWN_POLICY.has(href));
     const slugs = await getProjectSlugs();
     for (const path of [...pages, ...slugs.map(caseStudyHref)]) {
       const response = await request.get(path);
