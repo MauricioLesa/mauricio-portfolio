@@ -8,7 +8,7 @@ import { caseStudyHref } from './helpers/paths';
 // policy. Plus robots.txt and the sitemap.
 
 /** Menu pages other epics build; until they merge these URLs are 404s. Remove each one as it lands. */
-const NOT_BUILT_YET = new Set(['/guardrails', '/how-i-work-with-ai', '/evals', '/architecture']);
+const NOT_BUILT_YET = new Set(['/how-i-work-with-ai', '/evals', '/architecture']);
 
 test.describe('Caching headers', () => {
   test('the page policy is the one T048 specifies', () => {
