@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PRIMARY_BUTTON } from "@/components/button-styles";
 import { CvDownloadLink } from "@/components/CvDownloadLink";
 import { Mdx } from "@/components/Mdx";
 import { getCv } from "@/server/content";
@@ -28,7 +29,7 @@ export default async function CvPage() {
         <p className="text-lg">{cv.headline}</p>
         <p className="text-muted">{cv.location}</p>
         <div>
-          <CvDownloadLink className="inline-block rounded bg-accent px-4 py-2 font-medium text-accent-contrast no-underline hover:opacity-90" />
+          <CvDownloadLink className={PRIMARY_BUTTON} />
         </div>
       </header>
 

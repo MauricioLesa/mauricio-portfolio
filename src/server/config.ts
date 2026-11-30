@@ -2,7 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 
 // T012: one zod schema for every app variable in .env.example. Some are read only by tasks that
-// aren't built yet (Bedrock, the CV download, the visitor-hash secret, seeded evals, analytics).
+// aren't built yet (Bedrock, the CV download, seeded evals, analytics).
 // Variables that only one module needs are optional here and required by that module with
 // `requireConfig`, so the content pages run without any assistant, CV or AWS setting.
 // Not here: PLAYWRIGHT_BASE_URL (read by playwright.config.ts), DOMAIN_NAME and
@@ -34,8 +34,6 @@ const ConfigSchema = z.object({
   CV_BUCKET_NAME: optional(z.string()),
   CV_OBJECT_KEY: optional(z.string()),
   VISITOR_HASH_SECRET_PARAM: optional(z.string()),
-  /** Interim salt for the chat visitor hash, until T020 moves it to VISITOR_HASH_SECRET_PARAM. */
-  DEMO_SECRET: optional(z.string()),
 
   // No defaults for the caps: with a real provider they must be set at deploy time (limits.ts).
   SPEND_CAP_DAILY_USD: optional(usd),

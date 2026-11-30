@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import {
   Annotations,
@@ -31,6 +32,28 @@ const WEB_ADAPTER_LAYER_ARN = 'arn:aws:lambda:us-east-2:753240598075:layer:Lambd
 
 /** Option A (2026-11-23): the Anthropic API key, a SecureString created by hand with the AWS CLI. */
 const ANTHROPIC_KEY_PARAM = '/portfolio/anthropic-api-key';
+
+/** T056: the HMAC key for visitor hashes, a SecureString created by hand like the API key. */
+const VISITOR_HASH_SECRET_PARAM = '/portfolio/visitor-hash-secret';
+
+/** T056: the CV PDF, uploaded from the gitignored `private/` folder to this key of the CV bucket. */
+const CV_FILE_NAME = 'cv.pdf';
+const CV_KEY_PREFIX = 'cv/';
+const CV_OBJECT_KEY = `${CV_KEY_PREFIX}${CV_FILE_NAME}`;
+/** Any size but the default 128 MB, so the CV upload gets its own BucketDeployment handler. */
+const CV_DEPLOY_MEMORY_MB = 256;
+
+/** The folder holding cv.pdf (default `<repo>/private`); synth stops with a clear message without it. */
+function cvSourceDir(privateDir = path.join(REPO_ROOT, 'private')): string {
+  const cvPath = path.join(privateDir, CV_FILE_NAME);
+  if (!existsSync(cvPath)) {
+    throw new Error(
+      `${cvPath} is missing. Put the CV PDF there before cdk synth/diff/deploy ` +
+        '(the folder is gitignored, so the PDF never goes into the repo).',
+    );
+  }
+  return privateDir;
+}
 
 /** Defaults from .env.example (FR-020, FR-021, FR-032). */
 const APP_LIMITS = {
@@ -73,11 +96,14 @@ export interface PortfolioStackProps extends StackProps {
   readonly nextStaticDir?: string;
   /** The app's `public/` directory. Overridable for tests. */
   readonly publicDir?: string;
+  /** The gitignored folder holding `cv.pdf` (default `<repo>/private`). Overridable for tests. */
+  readonly privateDir?: string;
 }
 
 export class PortfolioStack extends Stack {
   readonly table: dynamodb.Table;
   readonly staticBucket: s3.Bucket;
+  readonly cvBucket: s3.Bucket;
   readonly serverFunction: lambda.Function;
   readonly functionUrl: lambda.FunctionUrl;
   readonly distribution: cloudfront.Distribution;
@@ -106,6 +132,17 @@ export class PortfolioStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
+    // --- T056: private CV bucket ---------------------------------------------------------------
+    // Read only by the server function, through 60-second presigned links (src/server/cv/presign.ts).
+    // No website hosting and no CloudFront origin: nothing reaches it without a signature.
+    this.cvBucket = new s3.Bucket(this, 'CvBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
     // --- T114: Lambda function + URL -----------------------------------------------------------
     // Analysis G3 (owner decision, 2026-11-14): 30-day retention, matching the spec's 30-day log promise.
     const logGroup = new logs.LogGroup(this, 'ServerLogs', {
@@ -128,6 +165,9 @@ export class PortfolioStack extends Stack {
       SPEND_CAP_DAILY_USD: props.assistant.spendCapDailyUsd,
       SPEND_CAP_MONTHLY_USD: props.assistant.spendCapMonthlyUsd,
       ANTHROPIC_KEY_PARAM,
+      VISITOR_HASH_SECRET_PARAM,
+      CV_BUCKET_NAME: this.cvBucket.bucketName,
+      CV_OBJECT_KEY,
       ...APP_LIMITS,
     };
     if (props.siteUrl) environment.NEXT_PUBLIC_SITE_URL = props.siteUrl;
@@ -183,15 +223,27 @@ export class PortfolioStack extends Stack {
       }),
     );
 
-    // Option A: read the one API key parameter, nothing else. SecureStrings made with the CLI's
-    // default key use the AWS-managed aws/ssm key, which allows decryption through SSM for any
-    // principal in the account that can call GetParameter, so no kms:Decrypt statement is needed.
+    // Read the two hand-made parameters (option A's API key, T056's visitor-hash key), nothing
+    // else. SecureStrings made with the CLI's default key use the AWS-managed aws/ssm key, which
+    // allows decryption through SSM for any principal in the account that can call GetParameter,
+    // so no kms:Decrypt statement is needed (one would only be for a customer-managed key).
+    // A parameter ARN is `…:parameter/portfolio/x`: formatArn adds the "/" after `parameter`, so the
+    // name's own leading "/" is dropped, or the ARN would hold "//" and match nothing.
+    const parameterArn = (name: string) =>
+      Stack.of(this).formatArn({ service: 'ssm', resource: 'parameter', resourceName: name.slice(1) });
     this.serverFunction.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['ssm:GetParameter'],
-        resources: [
-          Stack.of(this).formatArn({ service: 'ssm', resource: 'parameter', resourceName: ANTHROPIC_KEY_PARAM.slice(1) }),
-        ],
+        resources: [parameterArn(ANTHROPIC_KEY_PARAM), parameterArn(VISITOR_HASH_SECRET_PARAM)],
+      }),
+    );
+
+    // T056: presigned links act with the signer's rights, so the function may read the one CV
+    // object and nothing else in the bucket (no List, no other keys, no writes).
+    this.serverFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:GetObject'],
+        resources: [this.cvBucket.arnForObjects(CV_OBJECT_KEY)],
       }),
     );
 
@@ -282,6 +334,20 @@ export class PortfolioStack extends Stack {
       destinationBucket: this.staticBucket,
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=3600')],
       prune: false,
+    });
+
+    // T056: only cv.pdf from private/, whatever else is in that folder, to cv/cv.pdf. Pruning is
+    // limited to the cv/ prefix, so a replaced CV leaves nothing behind.
+    new s3deploy.BucketDeployment(this, 'DeployCv', {
+      sources: [s3deploy.Source.asset(cvSourceDir(props.privateDir), { exclude: ['*', `!${CV_FILE_NAME}`] })],
+      destinationBucket: this.cvBucket,
+      destinationKeyPrefix: CV_KEY_PREFIX,
+      contentType: 'application/pdf',
+      prune: true,
+      // BucketDeployments share one handler Lambda per memory size, and that handler's role gets
+      // write access to every destination. A size of its own gives the CV upload its own handler,
+      // so the static-asset handler can't touch the CV bucket (and this one only the CV bucket).
+      memoryLimit: CV_DEPLOY_MEMORY_MB,
     });
 
     // Invalidate '/*' once per new build, after the function code and the hashed assets are in place.

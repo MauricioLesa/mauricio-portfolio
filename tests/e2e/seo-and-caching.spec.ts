@@ -7,8 +7,6 @@ import { caseStudyHref } from './helpers/paths';
 // T048: CloudFront caches what the origin's Cache-Control allows, so these headers are the cache
 // policy. Plus robots.txt and the sitemap.
 
-/** Menu pages other epics build; until they merge these URLs are 404s. Remove each one as it lands. */
-const NOT_BUILT_YET = new Set(['/guardrails', '/how-i-work-with-ai', '/architecture']);
 /** Menu pages with their own policy, each checked by its own test below. */
 const OWN_POLICY = new Set(['/evals']);
 
