@@ -21,7 +21,7 @@ comes from `z.infer`.
 | `slug` | string | Must match the filename. Lowercase letters, digits and hyphens. Unique. |
 | `title` | string | 1–80 characters |
 | `summary` | string | 1–200 characters, shown on cards |
-| `featured` | boolean | Exactly **3** projects across the site must have `featured: true` (FR-002) |
+| `featured` | boolean | **1 to 3** projects across the site must have `featured: true` (FR-002, changed from exactly 3 on 2026-11-29) |
 | `featuredRank` | 1 \| 2 \| 3 | Required when featured. Unique. |
 | `stack` | string[] | At least 1 entry |
 | `images` | `{ src, alt }[]` | Optional. `alt` is required (an empty string means the image is decorative) (FR-028) |

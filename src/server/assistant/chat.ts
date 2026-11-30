@@ -1,34 +1,20 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { runAgent, type AgentResult, type AgentStep } from './agent';
+import type { ChatEvent, TurnTrace } from '../../shared/chat';
+import { runAgent } from './agent';
 import { BLOCKED_REPLACEMENT_TEXT, createOutputFilter, isRefusal, stripRefusalMarker } from './guardrails';
 import type { ChatModel } from './model';
 import { estimateCostUsd, PRICING_VERSION } from './pricing';
 import { CANARY, systemPrompt } from './prompt';
 import { checkLimits, recordSpend, type Limits } from '../limits/limits';
 import type { Counters } from '../limits/counters';
+import { log as defaultLog } from '../log';
 
 // T075, the first live version: limits → prompt → runAgent with the output filter → spend.
 // Not yet here (next steps): stored conversations (T072) and traces in DynamoDB (T073).
 
-export type ChatEvent =
-  | { type: 'meta'; turnId: string }
-  | { type: 'step'; round: number; tool: string; input: unknown; isError: boolean }
-  | { type: 'delta'; text: string }
-  | { type: 'done'; outcome: 'answered' | 'refused' | 'blocked' | 'incomplete'; answer: string; trace: TurnTrace }
-  | { type: 'error'; code: 'provider_error'; message: string; retryable: boolean };
-
-export interface TurnTrace {
-  turnId: string;
-  model: string;
-  steps: AgentStep[];
-  rounds: number;
-  modelCalls: number;
-  usage: AgentResult['usage'];
-  costUsd: number;
-  pricingVersion: string;
-  latencyMs: { total: number; model: number; tools: number };
-}
+// Re-exported for the callers of chat() (tests, the eval runner).
+export type { ChatEvent, TurnTrace };
 
 export type ChatResult =
   | { ok: true; events: AsyncIterable<ChatEvent> }
@@ -47,7 +33,7 @@ export interface AssistantDeps {
 
 export async function chat(input: { message: string; visitorHash: string }, deps: AssistantDeps): Promise<ChatResult> {
   const now = deps.now ?? (() => new Date());
-  const log = deps.log ?? ((msg, data) => console.log(JSON.stringify({ msg, ...data })));
+  const log = deps.log ?? defaultLog.info;
 
   const limit = await checkLimits(deps.counters, deps.limits, input.visitorHash, now());
   if (!limit.ok) {
@@ -110,7 +96,7 @@ async function* stream(
   }
 
   if ('error' in settled) {
-    log('chat.error', { turnId, error: String(settled.error) });
+    log('chat.error', { turnId, error: settled.error });
     yield { type: 'error', code: 'provider_error', message: 'The assistant is unavailable right now. Please try again in a minute.', retryable: true };
     return;
   }

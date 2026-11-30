@@ -1,5 +1,6 @@
 import 'server-only';
 import type { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources/messages';
+import type { ChatStep, ChatUsage } from '../../shared/chat';
 import type { ChatModel, Message } from './model';
 import { runTool as defaultRunTool, TOOL_DEFS, type ToolResult } from './tools';
 
@@ -18,31 +19,16 @@ export const SHORTENED_SUFFIX = ' (answer shortened)';
 
 export type AgentOutcome = 'answered' | 'refused' | 'incomplete';
 
-export interface AgentStep {
-  round: number;
-  tool: string;
-  input: unknown;
-  isError: boolean;
-  latencyMs: number;
-}
-
-export type AgentEvent = ({ type: 'step' } & AgentStep) | { type: 'delta'; text: string };
-
-export interface AgentUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-}
+export type AgentEvent = ({ type: 'step' } & ChatStep) | { type: 'delta'; text: string };
 
 export interface AgentResult {
   outcome: AgentOutcome;
   answer: string;
-  steps: AgentStep[];
+  steps: ChatStep[];
   /** Tool rounds run (0–MAX_TOOL_ROUNDS). */
   rounds: number;
   modelCalls: number;
-  usage: AgentUsage;
+  usage: ChatUsage;
   /** The answer hit max_tokens. */
   truncated: boolean;
   latencyMs: { model: number; tools: number };
@@ -82,8 +68,8 @@ export async function runAgent(input: RunAgentInput, model: ChatModel, options: 
   } = options;
 
   const messages: MessageParam[] = [...(input.history ?? []), { role: 'user', content: input.question }];
-  const steps: AgentStep[] = [];
-  const usage: AgentUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const steps: ChatStep[] = [];
+  const usage: ChatUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
   let rounds = 0;
   let modelCalls = 0;
   let modelMs = 0;
@@ -126,6 +112,8 @@ export async function runAgent(input: RunAgentInput, model: ChatModel, options: 
           ? finish('answered', answer + SHORTENED_SUFFIX, true)
           : finish('incomplete', INCOMPLETE_ANSWER, true);
       case 'tool_use':
+        // No tool_use block to answer: an empty tool_result message would fail the next call.
+        if (toolCalls.length === 0) return finish('incomplete', INCOMPLETE_ANSWER);
         break;
       default:
         // pause_turn, model_context_window_exceeded, null: not expected with three small tools.
@@ -145,7 +133,7 @@ export async function runAgent(input: RunAgentInput, model: ChatModel, options: 
       toolCalls.map(async (call) => {
         const started = now();
         const result = await runTool(call.name, call.input);
-        const step: AgentStep = {
+        const step: ChatStep = {
           round,
           tool: call.name,
           input: call.input,
@@ -178,7 +166,7 @@ function textOf(message: Message): string {
     .trim();
 }
 
-function addUsage(total: AgentUsage, message: Message): void {
+function addUsage(total: ChatUsage, message: Message): void {
   total.inputTokens += message.usage.input_tokens;
   total.outputTokens += message.usage.output_tokens;
   total.cacheReadTokens += message.usage.cache_read_input_tokens ?? 0;

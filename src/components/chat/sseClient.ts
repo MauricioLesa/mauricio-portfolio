@@ -2,31 +2,24 @@
 // CloudFront signs requests to the Lambda function URL with OAC, and for a POST the body's
 // SHA-256 must be sent as x-amz-content-sha256, or the function URL rejects the signature.
 
-export type ChatEvent =
-  | { type: 'meta'; turnId: string }
-  | { type: 'step'; round: number; tool: string; input: unknown; isError: boolean }
-  | { type: 'delta'; text: string }
-  | {
-      type: 'done';
-      outcome: 'answered' | 'refused' | 'blocked' | 'incomplete';
-      answer: string;
-      trace: {
-        model: string;
-        rounds: number;
-        modelCalls: number;
-        usage: { inputTokens: number; outputTokens: number };
-        costUsd: number;
-        latencyMs: { total: number; model: number; tools: number };
-      };
-    }
-  | { type: 'error'; code: string; message: string; retryable: boolean };
+import type { ChatEvent } from '@/shared/chat';
+
+/** A request the server answered without a stream (400, 429, 503): its JSON `code`, or `http_<status>`. */
+export interface RequestFailed {
+  type: 'error';
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
+export type ClientEvent = ChatEvent | RequestFailed;
 
 export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function askAssistant(message: string, onEvent: (e: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function askAssistant(message: string, onEvent: (e: ClientEvent) => void, signal?: AbortSignal): Promise<void> {
   const body = JSON.stringify({ message });
   const res = await fetch('/api/chat', {
     method: 'POST',

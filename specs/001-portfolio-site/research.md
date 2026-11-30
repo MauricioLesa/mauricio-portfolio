@@ -261,7 +261,8 @@ package. Reason: FR-034–FR-036. If it is blocked or fails, the site is unaffec
 - Frontmatter is plain data, so the content functions and the retrieval index script read the
   same files without evaluating MDX.
 - The zod validation fails the build when content is malformed, for example a case study missing
-  its Results section (FR-004), or not exactly 3 featured projects (FR-002).
+  its Results section (FR-004), or not 1 to 3 featured projects (FR-002, changed from exactly 3
+  on 2026-11-29).
 
 **Rejected**: `@next/mdx` with exported metadata. The index script would have to compile MDX to
 read metadata, and pages would import files directly, which the requested structure forbids.

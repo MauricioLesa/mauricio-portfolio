@@ -26,7 +26,9 @@ beforeAll(() => {
 
   buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir };
   template = synth();
-});
+  // A CDK synth takes about 5 s alone and can pass vitest's 10 s hook default when the whole suite
+  // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
+}, 60_000);
 
 function synth(extra: { reservedConcurrency?: number } = {}): Template {
   const stack = new PortfolioStack(new App(), 'TestStack', {
@@ -97,6 +99,13 @@ describe('PortfolioStack', () => {
     expect(JSON.stringify(ssmStatements[0]!.Resource)).not.toContain('*');
   });
 
+  it('grants no Bedrock action while the assistant uses the Anthropic API (option A)', () => {
+    const bedrockActions = policyStatements()
+      .flatMap((s) => asArray(s.Action))
+      .filter((a) => typeof a === 'string' && a.startsWith('bedrock:'));
+    expect(bedrockActions).toEqual([]);
+  });
+
   it('blocks public access on the static bucket and enforces SSL', () => {
     template.hasResourceProperties('AWS::S3::Bucket', {
       PublicAccessBlockConfiguration: {
@@ -134,6 +143,11 @@ describe('PortfolioStack', () => {
       AWS_LWA_INVOKE_MODE: 'response_stream',
       AWS_LWA_PORT: '3000',
       AWS_MODE: 'real',
+      // The assistant settings pass through from the stack props (see synth() above).
+      CHAT_PROVIDER: 'fake',
+      CHAT_MODEL_ID: 'test-model',
+      CHAT_EFFORT: 'low',
+      ANTHROPIC_KEY_PARAM: '/portfolio/anthropic-api-key',
     });
   });
 

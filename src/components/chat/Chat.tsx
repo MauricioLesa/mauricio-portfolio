@@ -1,10 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { askAssistant, type ChatEvent } from './sseClient';
+import { askAssistant, type ClientEvent } from './sseClient';
 
-type Step = Extract<ChatEvent, { type: 'step' }>;
-type Done = Extract<ChatEvent, { type: 'done' }>;
+type Step = Extract<ClientEvent, { type: 'step' }>;
+type Done = Extract<ClientEvent, { type: 'done' }>;
 interface Turn {
   question: string;
   answer: string;

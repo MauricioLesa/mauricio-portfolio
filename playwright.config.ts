@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // When PLAYWRIGHT_BASE_URL is set, run against that deployed site and don't start a local server.
 const deployedUrl = process.env.PLAYWRIGHT_BASE_URL;
+// Next.js's default port; src/server/site-url.ts (LOCAL_SITE_URL) assumes it for absolute URLs in fake mode.
 const port = 3000;
 
 export default defineConfig({
@@ -26,7 +27,8 @@ export default defineConfig({
     : {
         command: 'npm run build && npm start',
         url: `http://localhost:${port}`,
-        env: { AWS_MODE: 'fake' },
+        // Fake mode end to end: in-memory stores and the scripted model, so e2e never calls AWS or a paid model.
+        env: { AWS_MODE: 'fake', CHAT_PROVIDER: 'fake' },
         reuseExistingServer: !process.env.CI,
         timeout: 240_000,
       },

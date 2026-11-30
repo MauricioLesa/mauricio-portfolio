@@ -16,7 +16,8 @@ export { ContentError } from './loader';
 export type { Cv, PageContent, PageName, Project, ProjectSummary } from './schemas';
 
 const PROJECTS_DIR = 'projects';
-const FEATURED_COUNT = 3;
+/** At most this many projects are featured on Home (FR-002: 1 to 3, changed from exactly 3 on 2026-11-29). */
+export const MAX_FEATURED_PROJECTS = 3;
 
 /** The content functions from contracts/server-modules.md, bound to one content root. */
 export function createContent(root: string) {
@@ -60,10 +61,10 @@ export function createContent(root: string) {
         .filter((p) => p.featured)
         .map(toSummary)
         .sort((a, b) => (a.featuredRank ?? 0) - (b.featuredRank ?? 0));
-      if (featured.length < 1 || featured.length > FEATURED_COUNT) {
+      if (featured.length < 1 || featured.length > MAX_FEATURED_PROJECTS) {
         throw new ContentError(
           path.join(root, PROJECTS_DIR),
-          `Expected 1 to ${FEATURED_COUNT} featured projects, found ${featured.length}`,
+          `Expected 1 to ${MAX_FEATURED_PROJECTS} featured projects, found ${featured.length}`,
         );
       }
       return featured;

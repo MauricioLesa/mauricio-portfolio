@@ -4,6 +4,7 @@ import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { AnthropicChatModel } from './anthropicModel';
 import { FakeChatModel, fakeMessage, text } from './fakeModel';
 import type { ChatModel } from './model';
+import { getConfig, requireConfig } from '../config';
 
 // The provider switch: "the interface made the provider a config choice".
 //   CHAT_PROVIDER=anthropic  key from ANTHROPIC_API_KEY (local) or SSM SecureString (Lambda)
@@ -18,13 +19,12 @@ export function getChatModel(): Promise<ChatModel> {
 }
 
 async function build(): Promise<ChatModel> {
-  const provider = process.env.CHAT_PROVIDER ?? 'fake';
-  switch (provider) {
+  const config = getConfig();
+  switch (config.CHAT_PROVIDER) {
     case 'anthropic': {
-      const model = required('CHAT_MODEL_ID');
-      const effort = required('CHAT_EFFORT');
-      if (effort !== 'low' && effort !== 'medium' && effort !== 'high') throw new Error('CHAT_EFFORT must be low, medium or high');
-      const apiKey = process.env.ANTHROPIC_API_KEY ?? (await keyFromSsm(required('ANTHROPIC_KEY_PARAM')));
+      const model = requireConfig(config, 'CHAT_MODEL_ID');
+      const effort = requireConfig(config, 'CHAT_EFFORT');
+      const apiKey = config.ANTHROPIC_API_KEY ?? (await keyFromSsm(requireConfig(config, 'ANTHROPIC_KEY_PARAM')));
       return new AnthropicChatModel(new Anthropic({ apiKey, maxRetries: 1 }), model, effort);
     }
     case 'fake':
@@ -33,8 +33,6 @@ async function build(): Promise<ChatModel> {
           fakeMessage([text('This is the offline demo model. The live assistant uses Claude Haiku.')], 'end_turn'),
         ),
       );
-    default:
-      throw new Error(`Unknown CHAT_PROVIDER: ${provider}`);
   }
 }
 
@@ -43,11 +41,5 @@ async function keyFromSsm(name: string): Promise<string> {
   const out = await new SSMClient({}).send(new GetParameterCommand({ Name: name, WithDecryption: true }));
   const value = out.Parameter?.Value;
   if (!value) throw new Error(`SSM parameter ${name} is empty`);
-  return value;
-}
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Set ${name}`);
   return value;
 }
