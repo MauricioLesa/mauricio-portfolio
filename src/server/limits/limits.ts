@@ -1,9 +1,11 @@
 import 'server-only';
 import { getConfig, requireConfig, type Config } from '../config';
 import type { Counters } from './counters';
+import { checkAndCountRate } from './rateLimit';
+import { DAY_S, epochSeconds, utcDay, utcMonth } from './time';
 
-// T071 (spend cap) and T060 (rate limit), the small version. Amounts are stored in micro-USD so
-// the counters stay whole numbers.
+// T071 (spend cap) and the chat rate limit (counted by T021's checkAndCountRate). Amounts are
+// stored in micro-USD so the counters stay whole numbers.
 
 export interface Limits {
   dailyUsd: number;
@@ -32,22 +34,21 @@ export function limitsFromConfig(config: Config = getConfig()): Limits {
   };
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
-const month = (d: Date) => d.toISOString().slice(0, 7);
-const hour = (d: Date) => d.toISOString().slice(0, 13);
-const secondsToNextHour = (d: Date) => 3600 - (d.getUTCMinutes() * 60 + d.getUTCSeconds());
-const secondsToNextDay = (d: Date) => 86400 - (d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds());
+const secondsToNextDay = (d: Date) => DAY_S - (epochSeconds(d) % DAY_S);
+/** How long the spend counters are kept, for their TTL. */
+const SPEND_DAY_KEEP_S = 40 * DAY_S;
+const SPEND_MONTH_KEEP_S = 400 * DAY_S;
 
 export type LimitCheck = { ok: true } | { ok: false; reason: 'rate_limited' | 'daily_cap' | 'monthly_cap'; retryAfterSeconds: number };
 
 /** Counts this request against the visitor's hourly limit, then checks the spend caps. */
 export async function checkLimits(counters: Counters, limits: Limits, visitorHash: string, now: Date): Promise<LimitCheck> {
-  const count = await counters.add(`RATE#${visitorHash}`, hour(now), 1, 2 * 3600);
-  if (count > limits.chatPerHour) return { ok: false, reason: 'rate_limited', retryAfterSeconds: secondsToNextHour(now) };
+  const rate = await checkAndCountRate(counters, 'chat', visitorHash, { limitPerHour: limits.chatPerHour, now });
+  if (!rate.allowed) return { ok: false, reason: 'rate_limited', retryAfterSeconds: rate.retryAfterSeconds };
 
   const [spentDay, spentMonth] = await Promise.all([
-    counters.get('SPEND#DAY', day(now)),
-    counters.get('SPEND#MONTH', month(now)),
+    counters.get('SPEND#DAY', utcDay(now)),
+    counters.get('SPEND#MONTH', utcMonth(now)),
   ]);
   if (spentMonth >= limits.monthlyUsd * 1e6) return { ok: false, reason: 'monthly_cap', retryAfterSeconds: secondsToNextDay(now) };
   if (spentDay >= limits.dailyUsd * 1e6) return { ok: false, reason: 'daily_cap', retryAfterSeconds: secondsToNextDay(now) };
@@ -57,7 +58,7 @@ export async function checkLimits(counters: Counters, limits: Limits, visitorHas
 export async function recordSpend(counters: Counters, costUsd: number, now: Date): Promise<void> {
   const micro = Math.ceil(costUsd * 1e6);
   await Promise.all([
-    counters.add('SPEND#DAY', day(now), micro, 40 * 86400),
-    counters.add('SPEND#MONTH', month(now), micro, 400 * 86400),
+    counters.add('SPEND#DAY', utcDay(now), micro, epochSeconds(now) + SPEND_DAY_KEEP_S),
+    counters.add('SPEND#MONTH', utcMonth(now), micro, epochSeconds(now) + SPEND_MONTH_KEEP_S),
   ]);
 }

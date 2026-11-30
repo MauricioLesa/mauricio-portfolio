@@ -35,7 +35,7 @@ describe('parseConfig', () => {
   it('lists every invalid key in one error, without the values', () => {
     let error: unknown;
     try {
-      parseConfig({ AWS_MODE: 'prod', SPEND_CAP_DAILY_USD: '-1', RATE_LIMIT_CHAT_PER_HOUR: 'lots', DEMO_SECRET: 'hunter2' });
+      parseConfig({ AWS_MODE: 'prod', SPEND_CAP_DAILY_USD: '-1', RATE_LIMIT_CHAT_PER_HOUR: 'lots', ANTHROPIC_API_KEY: 'hunter2' });
     } catch (e) {
       error = e;
     }
