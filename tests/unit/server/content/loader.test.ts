@@ -43,6 +43,13 @@ describe('content validation errors', () => {
     await expect(createContent(root).getPage('about')).rejects.toThrow(/learningNow/);
   });
 
+  it('rejects workflow steps out of order', async () => {
+    const root = contentWith({
+      'pages/how-i-work-with-ai.mdx': (t) => t.replace('  - Plan\n  - Tasks\n', '  - Tasks\n  - Plan\n'),
+    });
+    await expect(createContent(root).getPage('how-i-work-with-ai')).rejects.toThrow(/steps/);
+  });
+
   it('rejects unknown frontmatter fields', async () => {
     const root = contentWith({ 'pages/home.mdx': (t) => t.replace('---\n', '---\nonliner: typo\n') });
     await expect(createContent(root).getPage('home')).rejects.toThrow(/onliner|Unrecognized/);

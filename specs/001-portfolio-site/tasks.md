@@ -465,12 +465,14 @@ and good practices.
 **Independent Test**: both pages render. The diagram has a text alternative, and all 8 practices
 appear, each with where it's applied (V14).
 
-- [ ] T090 [P] [US5] Create `tests/e2e/how-i-work-with-ai.smoke.spec.ts`: an ordered list of steps (spec → plan → tasks → implement → review) and a section on reviewing agent code. Run the axe scan.
-- [ ] T091 [P] [US5] Create `tests/e2e/architecture.smoke.spec.ts`: the diagram `<svg role="img">` has `<title>` and `<desc>`; a text explanation is present; all 8 FR-024 practices appear, each with a "where applied" sentence. Run the axe scan.
-- [ ] T092 [P] [US5] Create `src/app/how-i-work-with-ai/page.tsx`: the steps as an `<ol>` from `getPage("how-i-work-with-ai").steps`, followed by the MDX body.
-- [ ] T093 [P] [US5] Create `src/components/ArchitectureDiagram.tsx`, a hand-authored inline SVG of the plan.md architecture (CloudFront, S3, Lambda, Bedrock, DynamoDB, SSM, Budgets, plus Umami if US7 is built) with `role="img"`, `<title>` and `<desc>`. It uses `currentColor` and CSS tokens so it keeps contrast in both themes.
-- [ ] T094 [US5] Create `src/app/architecture/page.tsx`: the diagram, then the MDX explanation conveying the same information, then a "Good practices" section listing `practices[]` with `name` and `where`.
-- [ ] T095 [US5] Draft `content/pages/architecture.mdx` and `content/pages/how-i-work-with-ai.mdx` from plan.md and research.md. Include that Bedrock may use a US cross-region inference profile, and, only if US7 is built, that analytics run on Umami (outside AWS). Keep the `TODO(owner)` review markers.
+- [x] T090 [P] [US5] Create `tests/e2e/how-i-work-with-ai.smoke.spec.ts`: an ordered list of steps (spec → plan → tasks → implement → review) and a section on reviewing agent code. Run the axe scan.
+- [x] T091 [P] [US5] Create `tests/e2e/architecture.smoke.spec.ts`: the diagram `<svg role="img">` has `<title>` and `<desc>`; a text explanation is present; all 8 FR-024 practices appear, each with a "where applied" sentence. Run the axe scan.
+- [x] T092 [P] [US5] Create `src/app/how-i-work-with-ai/page.tsx`: the steps as an `<ol>` from `getPage("how-i-work-with-ai").steps`, followed by the MDX body.
+- [x] T093 [P] [US5] Create `src/components/ArchitectureDiagram.tsx`, a hand-authored inline SVG of the plan.md architecture (CloudFront, S3, Lambda, Bedrock, DynamoDB, SSM, Budgets, plus Umami if US7 is built) with `role="img"`, `<title>` and `<desc>`. It uses `currentColor` and CSS tokens so it keeps contrast in both themes.
+  - **Deviation (2026-11-29)**: the diagram shows the Anthropic API (outside AWS) instead of Bedrock, because the Anthropic provider is what shipped (`infra/lib/portfolio-stack.ts`); SSM holds its API key. No Umami (US7 not built) and no CV bucket (US2 not built yet).
+- [x] T094 [US5] Create `src/app/architecture/page.tsx`: the diagram, then the MDX explanation conveying the same information, then a "Good practices" section listing `practices[]` with `name` and `where`.
+- [x] T095 [US5] Draft `content/pages/architecture.mdx` and `content/pages/how-i-work-with-ai.mdx` from plan.md and research.md. Include that Bedrock may use a US cross-region inference profile, and, only if US7 is built, that analytics run on Umami (outside AWS). Keep the `TODO(owner)` review markers.
+  - **Done (2026-11-29), copy approved by Mauricio**: both files are his copy and pass `content:check`. In `architecture.mdx`, the "Automated tests as a merge gate" `where` now matches CI (`.github/workflows/ci.yml`: content check and e2e with axe scans), and the body names SSM and the AWS budget so it covers everything in the diagram. The Bedrock cross-region line no longer applies: the Anthropic API shipped instead of Bedrock. No `TODO(owner)` markers remain because the copy is reviewed.
 
 **Checkpoint**: US5 works on its own.
 

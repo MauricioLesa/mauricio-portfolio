@@ -10,7 +10,10 @@ export interface MonthlyBudgetProps {
   readonly alertAtUsd?: readonly number[];
 }
 
-/** One AWS Budgets cost budget ($10/month) with email alerts on actual spend at $5 and $8 (FR-033). */
+/**
+ * One AWS Budgets cost budget ($10/month) with email alerts on actual spend at $5 and $8 (FR-033).
+ * The Architecture page shows these defaults (BUDGET in src/components/ArchitectureDiagram.tsx); change both together.
+ */
 export class MonthlyBudget extends Construct {
   constructor(scope: Construct, id: string, props: MonthlyBudgetProps) {
     super(scope, id);
