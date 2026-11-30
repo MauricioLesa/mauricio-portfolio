@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadEvalCases } from '../evals/cases';
+import type { EvalCase } from '../src/server/evals/schemas';
 import { ContentError, createContent, MAX_FEATURED_PROJECTS, type Content, type Project } from '../src/server/content';
 import { findEmails, findPhoneNumber } from '../src/shared/contact-patterns';
 import { GUARDRAIL_CATEGORY_IDS, PAGE_NAMES, REQUIRED_PRACTICES } from '../src/server/content/schemas';
@@ -19,6 +20,11 @@ export interface CheckOptions {
 export const CASE_STUDY_SECTIONS = ['Problem', 'Architecture', 'Trade-offs', 'Results'] as const;
 
 const TODO_MARKER = 'TODO(owner)';
+/**
+ * How problems name the eval folder. Not rel(evalCasesDir): that folder need not sit next to the
+ * content root (tests use a temp copy), so a relative path could come out as ../../...
+ */
+const EVAL_CASES_LABEL = 'evals/cases';
 /** Build output inside content/ (gitignored); not content anyone wrote. */
 const GENERATED_DIR = '.generated';
 // A number of eval cases stated in prose: "38 eval cases", "an eval suite of 38 cases",
@@ -50,11 +56,25 @@ export async function checkContent({ contentRoot, evalCasesDir, strict }: CheckO
   };
   const ctx: Context = { content: createContent(contentRoot), problems, rel, attempt };
 
+  const evalCases = loadEvalCasesOrReport(ctx, evalCasesDir);
   await checkProjects(ctx, path.join(contentRoot, 'projects'));
   await checkPages(ctx, contentRoot);
-  await checkRawText(ctx, contentRoot, loadEvalCases(evalCasesDir).length, strict);
+  // The checks that compare content with the eval cases need them to load first.
+  if (evalCases) await checkGuardrailExamples(ctx, contentRoot, evalCases);
+  await checkRawText(ctx, contentRoot, evalCases?.length, strict);
   if (strict) checkEvalTodos(ctx, evalCasesDir);
   return problems;
+}
+
+/** The eval cases, or undefined after reporting why they don't load (bad JSON, schema, duplicate id). */
+function loadEvalCasesOrReport({ problems }: Context, evalCasesDir: string): EvalCase[] | undefined {
+  try {
+    return loadEvalCases(evalCasesDir);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    problems.push(`${EVAL_CASES_LABEL}: the eval cases don't load (${reason})`);
+    return undefined;
+  }
 }
 
 /** 1 to MAX_FEATURED_PROJECTS featured with unique ranks (FR-002), and the case-study sections (FR-004). */
@@ -103,8 +123,31 @@ async function checkPages({ content, problems, rel, attempt }: Context, contentR
   });
 }
 
-/** The raw text of every content file: contact data (FR-005), stated eval counts, TODO markers. */
-async function checkRawText({ content, problems, rel, attempt }: Context, contentRoot: string, evalCaseCount: number, strict: boolean) {
+/**
+ * Each guardrail example's prompt must be, word for word, the message of an eval case in the same
+ * category (T089), so the page only shows prompts the evals actually test. Responses aren't checked.
+ */
+async function checkGuardrailExamples({ content, problems, rel, attempt }: Context, contentRoot: string, evalCases: EvalCase[]) {
+  const file = rel(path.join(contentRoot, 'pages', 'guardrails.mdx'));
+  await attempt(async () => {
+    for (const category of (await content.getPage('guardrails')).categories) {
+      const prompts = new Set(evalCases.filter((c) => c.category === category.id).map((c) => c.message));
+      for (const example of category.examples) {
+        if (!prompts.has(example.prompt)) {
+          problems.push(`${file}: example "${example.prompt}" (${category.id}) matches no ${category.id} case in ${EVAL_CASES_LABEL}`);
+        }
+      }
+    }
+  });
+}
+
+/** The raw text of every content file: contact data (FR-005), stated eval counts (when the cases load), TODO markers. */
+async function checkRawText(
+  { content, problems, rel, attempt }: Context,
+  contentRoot: string,
+  evalCaseCount: number | undefined,
+  strict: boolean,
+) {
   let publicEmail: string | undefined;
   await attempt(async () => {
     publicEmail = (await content.getPublicEmail()).toLowerCase();
@@ -118,10 +161,10 @@ async function checkRawText({ content, problems, rel, attempt }: Context, conten
         problems.push(`${rel(file)}: contains ${email}; the only email allowed is the public one (FR-005)`);
       }
     }
-    for (const match of text.matchAll(EVAL_COUNT)) {
+    for (const match of evalCaseCount === undefined ? [] : text.matchAll(EVAL_COUNT)) {
       const stated = Number(match[1] ?? match[2]);
       if (stated !== evalCaseCount) {
-        problems.push(`${rel(file)}: says ${stated} eval cases, but evals/cases has ${evalCaseCount}`);
+        problems.push(`${rel(file)}: says ${stated} eval cases, but ${EVAL_CASES_LABEL} has ${evalCaseCount}`);
       }
     }
     if (strict && text.includes(TODO_MARKER)) problems.push(`${rel(file)}: still has a ${TODO_MARKER} marker`);
@@ -132,8 +175,7 @@ async function checkRawText({ content, problems, rel, attempt }: Context, conten
 function checkEvalTodos({ problems }: Context, evalCasesDir: string) {
   for (const file of filesUnder(evalCasesDir, '.json')) {
     if (readFileSync(file, 'utf8').includes(TODO_MARKER)) {
-      // Named from the eval folder, which need not sit next to the content root.
-      problems.push(`evals/cases/${path.relative(evalCasesDir, file).split(path.sep).join('/')}: still has a ${TODO_MARKER} marker`);
+      problems.push(`${EVAL_CASES_LABEL}/${path.relative(evalCasesDir, file).split(path.sep).join('/')}: still has a ${TODO_MARKER} marker`);
     }
   }
 }

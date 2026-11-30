@@ -74,11 +74,15 @@ which call the content functions above. Each tool definition sets `strict: true`
 The table uses keys `PK` (string) and `SK` (string). The TTL attribute is `ttl` (epoch seconds).
 Billing is on-demand, with point-in-time recovery off, which is acceptable for this data.
 
+Amended 2026-11-29 (epic us2-cv-download): the counters store their number in one attribute,
+`value`, as shipped in `src/server/limits/counters.ts`, instead of the planned `count` and `microUsd`.
+One generic atomic counter serves the rate limits and the spend caps.
+
 | Entity | PK | SK | Attributes | TTL |
 |---|---|---|---|---|
-| **Rate-limit window** | `RATE#<kind>#<visitorHash>` (`kind` is `chat` or `cv`) | `W#<yyyy-mm-ddThh>` | `count` (number) | 2 h |
-| **Spend counter, day** | `SPEND#DAY` | `<yyyy-mm-dd>` | `microUsd` (number) | 40 days |
-| **Spend counter, month** | `SPEND#MONTH` | `<yyyy-mm>` | `microUsd` (number) | 400 days |
+| **Rate-limit window** | `RATE#<kind>#<visitorHash>` (`kind` is `chat` or `cv`) | `W#<yyyy-mm-ddThh>` | `value` (number: the request count) | 2 h after the window starts |
+| **Spend counter, day** | `SPEND#DAY` | `<yyyy-mm-dd>` | `value` (number: micro-USD) | 40 days |
+| **Spend counter, month** | `SPEND#MONTH` | `<yyyy-mm>` | `value` (number: micro-USD) | 400 days |
 | **CV grant** | `CVGRANT#<grantId>` | `GRANT` | `issuedAt`, `expiresAt` (ISO), `visitorHash` (kept on purpose for possible future CV-download logging; owner decision 2026-11-09, analysis I4. It is not read today, rotates daily and is never sent to the browser.) | `expiresAt` + 1 h |
 | **Conversation** | `CONV#<conversationId>` | `STATE` | `userMessageCount` (0–10), `turns[]` (`{ role, text }`, server-side only), `createdAt`, `closed` (bool) | 2 h |
 | **Conversation turn (trace log)** | `TRACE#<yyyy-mm-dd>` | `<isoTimestamp>#<turnId>` | see below | 30 days |

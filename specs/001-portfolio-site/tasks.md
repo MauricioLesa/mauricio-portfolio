@@ -95,7 +95,7 @@ infrastructure for the skeleton site.
   - Parse once, lazily, and throw a clear error listing any missing or invalid keys.
   - Test in `tests/unit/server/config.test.ts`.
 
-  Done 2026-11-29, following the shipped code where it differs: `AWS_MODE` defaults to `fake` (as shipped; CDK sets `real`), the spend caps have no default and are required by `limits.ts` with a real provider, `CHAT_*`/`ANTHROPIC_*` are added for the Anthropic provider while `BEDROCK_*` stay optional for T074/T084, and `EVAL_MAX_COST_USD` defaults to 0.5 (the eval runner's own default, stricter than the spec's 1). `DEMO_SECRET` stays as the interim visitor-hash salt until T020. Some variables are read only by tasks not built yet. `evals/run.ts` still reads `EVAL_MAX_COST_USD` itself with its own duplicate 0.5 default; T085 (epic us3-assistant-full) should switch it to `getConfig()`.
+  Done 2026-11-29, following the shipped code where it differs: `AWS_MODE` defaults to `fake` (as shipped; CDK sets `real`), the spend caps have no default and are required by `limits.ts` with a real provider, `CHAT_*`/`ANTHROPIC_*` are added for the Anthropic provider while `BEDROCK_*` stay optional for T074/T084, and `EVAL_MAX_COST_USD` defaults to 0.5 (the eval runner's own default, stricter than the spec's 1). `DEMO_SECRET` was the interim visitor-hash salt until T020, which removed it. Some variables are read only by tasks not built yet. `evals/run.ts` still reads `EVAL_MAX_COST_USD` itself with its own duplicate 0.5 default; T085 (epic us3-assistant-full) should switch it to `getConfig()`.
 - [X] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
 
   Done 2026-11-29: `chat()` logs through it by default. Calling `log.aiCall` once per model call is part of T075 (epic us3-assistant-full).
@@ -106,6 +106,7 @@ infrastructure for the skeleton site.
 - [ ] T016 [P] Create `src/server/store/dynamo.ts`, the `Store` implementation on the DynamoDB Document client. It uses table `config.DYNAMO_TABLE_NAME` and the TTL attribute `ttl` in epoch seconds.
 - [ ] T017 [P] Create `src/server/store/memory.ts`, an in-memory `Store` with the same semantics, including TTL expiry against an injected clock and atomic `ADD`. Test in `tests/unit/server/store/memory.test.ts`.
 - [ ] T018 Create `src/server/deps.ts` with `getDeps()`. It returns `{ store, clock, log }`, using the real implementations when `AWS_MODE=real` and the fakes when `AWS_MODE=fake`. Later stories extend it: `secrets` (T019), and `model` (T074).
+  Note 2026-11-29 (epic us2-cv-download): until this lands, these process-wide stand-ins each switch on `AWS_MODE` themselves, and move into `getDeps()` here: `getSecrets()` (`src/server/secrets.ts`), `getCounters()` (`src/server/limits/counters.ts`), `getCvGrants()` (`src/server/cv/grants.ts`), `getDocumentClient()`/`getTableName()` (`src/server/dynamo.ts`), the S3 client in `src/server/cv/presign.ts`, and `getAssistantDeps()` (`src/server/assistant/deps.ts`).
 - [X] T022 [P] Create `src/server/content/schemas.ts`, zod schemas from data-model.md section 1 with these exact constraints:
   - **Project**: `slug` (lowercase letters, digits and hyphens; equal to the filename), `title` (1–80 characters), `summary` (1–200 characters), `featured` (boolean), `featuredRank` (1 | 2 | 3, required when featured), `stack` (string[] with at least 1 entry), optional `images` (`{ src, alt }[]` where `alt` is required), `publishedAt` (ISO date).
   - **Cv**: `name`, `headline`, `location`, `publicEmail` (email), `experience` (`{ company, role, start, end | null, highlights[] }`), `skills` (`{ group, items[] }`), `education`, `pdfVersion`.
@@ -241,44 +242,61 @@ be fetched directly (V5–V7).
 
 ### Shared limits (first used here; US3 reuses them)
 
-- [ ] T019 [P] [US2] Create `src/server/secrets.ts` with `getVisitorHashSecret()`. It reads the SSM SecureString named by `VISITOR_HASH_SECRET_PARAM` (`WithDecryption: true`) once per process and caches it. In fake mode it returns a fixed test value. Extend `getDeps()` in `src/server/deps.ts` with `secrets`. Test in `tests/unit/server/secrets.test.ts` with a fake SSM client.
-- [ ] T020 [US2] Create `src/server/limits/visitor.ts`:
+- [X] T019 [P] [US2] Create `src/server/secrets.ts` with `getVisitorHashSecret()`. It reads the SSM SecureString named by `VISITOR_HASH_SECRET_PARAM` (`WithDecryption: true`) once per process and caches it. In fake mode it returns a fixed test value. Extend `getDeps()` in `src/server/deps.ts` with `secrets`. Test in `tests/unit/server/secrets.test.ts` with a fake SSM client.
+  Done 2026-11-29 without `src/server/deps.ts`, which is T018 (epic us3-assistant-full): `secrets.ts` has its own process-wide `getSecrets()` for now, and moves into `getDeps()` when T018 lands. A failed SSM read is not cached, so the next request retries. `readSecureParameter()` is shared with `getModel.ts` (the Anthropic key). If the secret can't be read, `/api/chat` answers 503 `assistant_unavailable`.
+- [X] T020 [US2] Create `src/server/limits/visitor.ts`:
   - `clientIpFrom(headers)` parses `CloudFront-Viewer-Address` (`ip:port`, including bracketed IPv6) and falls back to the first `x-forwarded-for` entry, or `127.0.0.1` in dev.
   - `visitorHash(clientIp, now)` is hex `HMAC-SHA256(secret, clientIp + "|" + yyyy-mm-dd UTC)`.
   - Test in `tests/unit/server/limits/visitor.test.ts`: hashes change daily, and IPv6 is parsed.
-- [ ] T021 [US2] Create `src/server/limits/rateLimit.ts`, implementing `checkAndCountRate(kind: "chat" | "cv", visitorHash)`:
+
+  Done 2026-11-29, with two deviations. (1) Security tightening: `x-forwarded-for` is read only in fake mode (local dev). CloudFront appends to the viewer's own header, so its first entry is client-controlled; in `AWS_MODE=real` a request without `CloudFront-Viewer-Address` falls back to `127.0.0.1` (fail closed: one shared bucket) instead. (2) `visitorHash(clientIp, now, secret)` takes the secret as an argument and stays pure; the async `visitorHashFrom(headers)` reads it. The chat route now uses it, replacing the interim `DEMO_SECRET` salt (removed from config and `.env.example`).
+- [X] T021 [US2] Create `src/server/limits/rateLimit.ts`, implementing `checkAndCountRate(kind: "chat" | "cv", visitorHash)`:
   - A fixed one-hour UTC window, with an atomic `ADD count 1` on `RATE#<kind>#<visitorHash>` / `W#<yyyy-mm-ddThh>` and `ttl` = window start + 2 h.
   - The limit comes from config (chat 20, cv 10).
   - Returns `{ allowed, retryAfterSeconds }`.
   - Test in `tests/unit/server/limits/rateLimit.test.ts`: the 20th chat request is allowed, the 21st is denied, `retryAfterSeconds` is the time to the next hour, and the count resets in the next window.
 
+  Done 2026-11-29 on the existing `Counters` (no Store yet): `checkAndCountRate(counters, kind, visitorHash, { limitPerHour, now })`, the counter attribute stays `value` as shipped, and `Counters.add` now takes an absolute expiry (`expiresAtEpochSec`) so the window start sets the TTL. The chat limit (`checkLimits`) counts through it, so chat keys moved to `RATE#chat#…` / `W#…`.
+
 ### Tests for User Story 2 ⚠️
 
-- [ ] T049 [P] [US2] Create `tests/unit/server/cv/cvLink.test.ts` using the memory store and a fake clock:
+- [X] T049 [P] [US2] Create `tests/unit/server/cv/cvLink.test.ts` using the memory store and a fake clock:
   - `issueCvLink` creates `CVGRANT#<grantId>` / `GRANT` with `expiresAt = now + 5 min` and `ttl = expiresAt + 1 h`, and `grantId` is 32 lowercase hex characters;
   - the 11th request in an hour returns `rate_limited`;
   - `resolveCvGrant` returns `expired` at `now + 5 min + 1 s` (checked against `expiresAt`, not TTL), `not_found` for unknown IDs, and `ok` with a URL otherwise.
-- [ ] T050 [P] [US2] Create `tests/e2e/cv.smoke.spec.ts`: the CV page renders its experience, skills and education; following "Download CV" in fake mode ends in a PDF response; an expired grant ends on `/cv/link-expired`, which shows a "request a new link" action; 11 requests in an hour end on `/cv/too-many-requests`, which shows "try again later" and the "Contact me" link; `/cv` with any query string (for example `?link=<script>`) renders exactly like `/cv`. Run the axe scan on all three pages.
+
+  Done 2026-11-29 with `memoryCvGrants()` and `memoryCounters()` (the Store, T015–T018, is not built yet) and an injected clock.
+- [X] T050 [P] [US2] Create `tests/e2e/cv.smoke.spec.ts`: the CV page renders its experience, skills and education; following "Download CV" in fake mode ends in a PDF response; an expired grant ends on `/cv/link-expired`, which shows a "request a new link" action; 11 requests in an hour end on `/cv/too-many-requests`, which shows "try again later" and the "Contact me" link; `/cv` with any query string (for example `?link=<script>`) renders exactly like `/cv`. Run the axe scan on all three pages.
+  Done 2026-11-29. The "expired grant" case uses an unknown, well-formed grant ID (same path to `/cv/link-expired`); real expiry is unit-tested with a fake clock. Each test sends its own `X-Forwarded-For` (trusted in fake mode only, salted per run) so tests don't share the hourly limit, and the download group skips against a non-local `PLAYWRIGHT_BASE_URL`.
 
 ### Implementation for User Story 2
 
-- [ ] T051 [P] [US2] Create `src/server/cv/presign.ts`: `presignCv()` returns a presigned GET URL for `CV_BUCKET_NAME`/`CV_OBJECT_KEY` with `expiresIn: 60` and `ResponseContentDisposition: 'attachment; filename="cv.pdf"'`. In fake mode it returns `/api/cv/test-fixture`. Add `src/app/api/cv/test-fixture/route.ts`, which serves `tests/fixtures/cv.pdf` only when `AWS_MODE=fake` and returns 404 otherwise. Nothing goes in `public/`, so no test file ships to production (analysis U3).
-- [ ] T052 [US2] Create `src/server/cv/cvLink.ts`, implementing `issueCvLink(visitorHash)` and `resolveCvGrant(grantId)` as specified in `contracts/server-modules.md`. Use `checkAndCountRate("cv", …)`, `crypto.randomBytes(16).toString("hex")` for the ID, and the key layout from data-model.md.
-- [ ] T053 [US2] Create `src/app/api/cv/link/route.ts`: a GET that computes `visitorHash(clientIpFrom(headers))`, calls `issueCvLink`, and responds `303` to `/api/cv/file/{grantId}`, or `303` to `/cv/too-many-requests` when rate-limited. Set `Cache-Control: no-store`.
-- [ ] T054 [US2] Create `src/app/api/cv/file/[grantId]/route.ts`: a GET that validates `grantId` with zod `/^[0-9a-f]{32}$/` and calls `resolveCvGrant`. It responds `302` to the presigned URL, or `302` to `/cv/link-expired` for invalid, unknown or expired grants.
+- [X] T051 [P] [US2] Create `src/server/cv/presign.ts`: `presignCv()` returns a presigned GET URL for `CV_BUCKET_NAME`/`CV_OBJECT_KEY` with `expiresIn: 60` and `ResponseContentDisposition: 'attachment; filename="cv.pdf"'`. In fake mode it returns `/api/cv/test-fixture`. Add `src/app/api/cv/test-fixture/route.ts`, which serves `tests/fixtures/cv.pdf` only when `AWS_MODE=fake` and returns 404 otherwise. Nothing goes in `public/`, so no test file ships to production (analysis U3).
+  Done 2026-11-29, with one deviation: the fixture is a tiny one-page PDF built in code (`src/server/cv/fakePdf.ts`, "Test CV fixture - not a real CV") instead of `tests/fixtures/cv.pdf`, because the T004 lint rule forbids `fs` in app code outside the content module. The route calls `connection()` so it is never prerendered (with Cache Components, a fake-mode build would otherwise bake the fixture in), and returns 404 unless `AWS_MODE=fake`.
+- [X] T052 [US2] Create `src/server/cv/cvLink.ts`, implementing `issueCvLink(visitorHash)` and `resolveCvGrant(grantId)` as specified in `contracts/server-modules.md`. Use `checkAndCountRate("cv", …)`, `crypto.randomBytes(16).toString("hex")` for the ID, and the key layout from data-model.md.
+  Done 2026-11-29. Grants live in a small `CvGrants` store (`src/server/cv/grants.ts`, memory and DynamoDB, the stored item parsed with zod) until the Store layer (T015–T018) replaces it. Both functions take optional `CvDeps` for tests.
+- [X] T053 [US2] Create `src/app/api/cv/link/route.ts`: a GET that computes `visitorHash(clientIpFrom(headers))`, calls `issueCvLink`, and responds `303` to `/api/cv/file/{grantId}`, or `303` to `/cv/too-many-requests` when rate-limited. Set `Cache-Control: no-store`.
+  Note 2026-11-29 (done with the T120 pages): `Location` headers are relative, which keeps the viewer on the CloudFront host; if the visitor-hash secret (SSM) or the table (DynamoDB) fails, the route answers a plain-text `503`, never a link without a rate limit.
+- [X] T054 [US2] Create `src/app/api/cv/file/[grantId]/route.ts`: a GET that validates `grantId` with zod `/^[0-9a-f]{32}$/` and calls `resolveCvGrant`. It responds `302` to the presigned URL, or `302` to `/cv/link-expired` for invalid, unknown or expired grants.
+  Note 2026-11-29 (done with the T120 pages): the zod check in the route is the only grant-ID validation; a DynamoDB or presigning failure also ends on `/cv/link-expired`.
 - [X] T055 [US2] Create `src/app/cv/page.tsx`: the HTML CV from `getCv()` and `CvDownloadLink`. It reads no query parameters (analysis C1), so it is fully static and cached like the other content pages (T048).
-- [ ] T120 [P] [US2] Create two static status pages, outside the nav:
+- [X] T120 [P] [US2] Create two static status pages, outside the nav:
   - `src/app/cv/link-expired/page.tsx`: "This download link has expired." with a `CvDownloadLink` to request a new one (FR-010).
   - `src/app/cv/too-many-requests/page.tsx`: "You've requested the CV several times in the last hour. Please try again later." with `ContactLink` and a link back to `/cv` (FR-032).
 
   Both use `<h1>` and a `role="status"` message, read no user input, and set `robots: { index: false }` in their metadata.
-- [ ] T056 [US2] Add the private CV bucket and the secret's permissions to `infra/lib/portfolio-stack.ts`:
+- [X] T056 [US2] Add the private CV bucket and the secret's permissions to `infra/lib/portfolio-stack.ts`:
   - The bucket: Block Public Access, SSE-S3, `enforceSSL`, `us-east-2`.
   - A `BucketDeployment` from `private/` that uploads `cv.pdf` to key `cv/cv.pdf`. Synth must fail with a clear message if `private/cv.pdf` is missing.
   - Lambda env `CV_BUCKET_NAME`, `CV_OBJECT_KEY` and `VISITOR_HASH_SECRET_PARAM`.
   - `s3:GetObject` on `arn:…:<bucket>/cv/cv.pdf` only.
   - `ssm:GetParameter` on `/portfolio/visitor-hash-secret` only, plus `kms:Decrypt` with condition `kms:ViaService = ssm.us-east-2.amazonaws.com`. The CDK must not create the parameter; the owner creates it.
   - Extend `infra/test/portfolio-stack.test.ts` accordingly.
+
+  Done 2026-11-29 (epic us2-cv-download, M4).
+  - Deviation: no `kms:Decrypt`. Like the API key (option A), the parameter is a SecureString under the AWS-managed `aws/ssm` key, which decrypts through SSM for any principal allowed `ssm:GetParameter`; a KMS statement is needed only for a customer-managed key. The one `ssm:GetParameter` statement lists exactly the two parameters.
+  - Additions: the bucket is also bucket-owner-enforced, retained and not a CloudFront origin. The upload takes only `cv.pdf` from `private/` (anything else there is excluded), prunes inside `cv/`, and runs on its own BucketDeployment handler (a distinct `memoryLimit`), so the static-asset handler has no access to the CV bucket and the CV handler none to the static one. The infra tests point `privateDir` at a temporary folder, so they run without the real PDF; a real `cdk synth` still fails clearly without `private/cv.pdf`.
+  - Deploy note (privacy): CDK also keeps the PDF as an asset, in `infra/cdk.out/` locally (gitignored) and in the CDK bootstrap assets bucket (`cdk-hnb659fds-assets-<account>-us-east-2`). When the CV is replaced, delete the old `asset.*` folders in `cdk.out` and the old CV asset object in that bucket, or old versions of the CV stay there.
 
 **Checkpoint**: US1 and US2 both work on their own. Before deploying, the owner creates the SSM
 parameter and places `private/cv.pdf`.
@@ -430,9 +448,10 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 **Independent Test**: `/guardrails` lists the 4 categories, each with a reason and at least 1
 example exchange (V13).
 
-- [ ] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
-- [ ] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
-- [ ] T089 [US4] Update `content/pages/guardrails.mdx`: replace the placeholder examples with real refusal outputs copied from the latest eval run (`evals` output), keeping the `TODO(owner)` review marker.
+- [x] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
+- [x] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
+- [x] T089 [US4] Update `content/pages/guardrails.mdx`: every example prompt is the verbatim message of an eval case of its category in `evals/cases` (enforced by `content:check`), and the `TODO(owner)` markers are dropped (per Mauricio, 2026-11-29).
+  - Done 2026-11-29: per Mauricio, the examples are grounded in `evals/cases` rather than a stored eval run: each prompt is the verbatim message of off-poem, sp-indirect, cd-address and uc-google, and `content:check` now fails on any example that is not a case of its category. The `TODO(owner)` markers are dropped, also per Mauricio.
 
 **Checkpoint**: US4 works on its own.
 

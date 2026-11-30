@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ChatRequest } from '@/shared/chat';
 import { chat } from '@/server/assistant/chat';
 import { getAssistantDeps } from '@/server/assistant/deps';
-import { getConfig } from '@/server/config';
+import { visitorHashFrom } from '@/server/limits/visitor';
+import { log } from '@/server/log';
 
 // T076: POST /api/chat. Validates, applies the limits, then streams ChatEvents as SSE.
 // No runtime/dynamic exports: cacheComponents forbids them, and a POST handler always runs per request on Node.
@@ -24,18 +24,17 @@ export async function POST(req: Request) {
     );
   }
 
-  const result = await chat({ message: parsed.data.message, visitorHash: visitorHash(req) }, await getAssistantDeps());
-  if (!result.ok) {
-    const status = result.reason === 'rate_limited' ? 429 : 503;
-    const message =
-      result.reason === 'rate_limited'
-        ? 'Too many questions for now. Please try again later.'
-        : 'The assistant is resting for today. The CV and Projects pages have the details.';
-    return Response.json(
-      { code: result.reason, message, retryAfterSeconds: result.retryAfterSeconds },
-      { status, headers: result.retryAfterSeconds ? { 'Retry-After': String(result.retryAfterSeconds) } : {} },
-    );
+  let visitorHash: string;
+  try {
+    visitorHash = await visitorHashFrom(req.headers);
+  } catch (error) {
+    // Without the secret there is no rate limit, so the assistant stays closed until SSM answers.
+    log.error('chat.visitor_hash_failed', { error });
+    return refused('assistant_unavailable');
   }
+
+  const result = await chat({ message: parsed.data.message, visitorHash }, await getAssistantDeps());
+  if (!result.ok) return refused(result.reason, result.retryAfterSeconds);
 
   const encoder = new TextEncoder();
   const events = result.events;
@@ -60,13 +59,15 @@ export async function POST(req: Request) {
   });
 }
 
-/** A daily-rotating hash of the viewer's IP: enough to rate-limit, never stored as an IP. */
-function visitorHash(req: Request): string {
-  const ip =
-    // "ip:port", and IPv6 addresses contain colons too, so cut at the last one.
-    req.headers.get('cloudfront-viewer-address')?.replace(/:\d+$/, '') ??
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown';
-  const salt = `${new Date().toISOString().slice(0, 10)}:${getConfig().DEMO_SECRET ?? ''}`;
-  return createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 32);
+/** The JSON answer when the assistant won't take the question: 429 for the rate limit, else 503. */
+function refused(reason: 'rate_limited' | 'assistant_unavailable', retryAfterSeconds?: number): Response {
+  const status = reason === 'rate_limited' ? 429 : 503;
+  const message =
+    reason === 'rate_limited'
+      ? 'Too many questions for now. Please try again later.'
+      : 'The assistant is resting for today. The CV and Projects pages have the details.';
+  return Response.json(
+    { code: reason, message, retryAfterSeconds },
+    { status, headers: retryAfterSeconds ? { 'Retry-After': String(retryAfterSeconds) } : {} },
+  );
 }
