@@ -16,7 +16,7 @@ describe('page and CV content functions', () => {
   });
 
   it('validates every page file and the CV', async () => {
-    for (const name of ['home', 'about', 'how-i-work-with-ai', 'architecture', 'guardrails'] as const) {
+    for (const name of ['home', 'about', 'architecture', 'guardrails'] as const) {
       await expect(content.getPage(name)).resolves.toBeDefined();
     }
     await expect(content.getCv()).resolves.toBeDefined();
@@ -41,13 +41,6 @@ describe('content validation errors', () => {
       'pages/about.mdx': (t) => t.replace(/learningNow:\n(?: {2}- .*\n)+/, 'learningNow: []\n'),
     });
     await expect(createContent(root).getPage('about')).rejects.toThrow(/learningNow/);
-  });
-
-  it('rejects workflow steps out of order', async () => {
-    const root = contentWith({
-      'pages/how-i-work-with-ai.mdx': (t) => t.replace('  - Plan\n  - Tasks\n', '  - Tasks\n  - Plan\n'),
-    });
-    await expect(createContent(root).getPage('how-i-work-with-ai')).rejects.toThrow(/steps/);
   });
 
   it('rejects unknown frontmatter fields', async () => {

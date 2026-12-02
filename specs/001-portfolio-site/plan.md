@@ -8,6 +8,10 @@
 
 The site is a portfolio of nine pages plus an AI assistant grounded in the CV and case studies.
 
+> **Amendment 2026-12-02 (owner decision)**: the "How I work with AI" page was removed, so the
+> site has eight pages. Its entries below (Constitution check I, the source tree, the content
+> tree) are kept as history and marked removed.
+
 - **Pages**: built with the Next.js App Router in strict TypeScript, with content in MDX files in
   the repo.
 - **Hosting**: a single Lambda function running the Next.js standalone server through the Lambda
@@ -115,7 +119,7 @@ none of them changes the design.
 
 | # | Principle | How this plan complies | Status |
 |---|---|---|---|
-| I | Tested features | Vitest covers every `src/server` module, using injected fakes. There is one Playwright smoke test per page: Home, About, CV, Projects list, a case study, Assistant, Guardrails, How I work with AI, Evals and Architecture. CI runs `typecheck`, `lint`, `test` and `test:e2e`, and a merge is blocked if any fails. | ✅ |
+| I | Tested features | Vitest covers every `src/server` module, using injected fakes. There is one Playwright smoke test per page: Home, About, CV, Projects list, a case study, Assistant, Guardrails, How I work with AI (removed 2026-12-02 with its page), Evals and Architecture. CI runs `typecheck`, `lint`, `test` and `test:e2e`, and a merge is blocked if any fails. | ✅ |
 | II | Server-side validation and secrets | zod validates `POST /api/chat`, the `/api/cv/file/{grantId}` path parameter, all environment config and all content frontmatter. There is one secret, an SSM SecureString created by the owner and read at runtime; it is not in the repo or in Lambda's environment. The only `NEXT_PUBLIC_` variables are the public site URL and the Umami website ID, which are not secrets. | ✅ |
 | III | Least-privilege IAM, no long-lived keys | The Lambda role is limited to: `bedrock:InvokeModel*` on the Haiku 5.5 model or inference-profile ARNs; `dynamodb:GetItem/PutItem/UpdateItem/Query` on the one table; `s3:GetObject` on the single CV object; `ssm:GetParameter` on the one parameter. The owner deploys and runs evals with SSO session credentials. If CI ever needs AWS, it uses GitHub OIDC. **Justified wildcard**: if Haiku 5.5 is only available through the `us.` cross-region profile, the policy needs a region wildcard (`arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*`) because the profile can route to any US region. It still names one model. | ✅ (wildcard justified) |
 | IV | Cost ceiling, serverless first | Everything is serverless or pay-per-request. The paid and always-on items are listed in the cost table: the Route 53 hosted zone ($0.50) and the domain (~$1.25), both optional. App Runner is rejected because it is always-on. The worst case with every cap reached is about $8.50 with a custom domain, under $10. | ✅ |
@@ -234,7 +238,7 @@ src/
 │   ├── projects/[slug]/page.tsx      # generateStaticParams from getProjectSlugs()
 │   ├── assistant/page.tsx            # chat + trace panel (client components)
 │   ├── guardrails/page.tsx
-│   ├── how-i-work-with-ai/page.tsx
+│   ├── how-i-work-with-ai/page.tsx   # removed 2026-12-02 (owner decision); now 404
 │   ├── evals/page.tsx                # dynamic; Cache-Control s-maxage=300
 │   ├── architecture/page.tsx
 │   ├── robots.ts                     # disallow /api/
@@ -258,7 +262,7 @@ src/
 
 content/
 ├── cv.mdx
-├── pages/{home,about,how-i-work-with-ai,architecture,guardrails}.mdx
+├── pages/{home,about,architecture,guardrails}.mdx  # how-i-work-with-ai.mdx removed 2026-12-02 (see spec.md amendment)
 └── projects/*.mdx
 
 evals/

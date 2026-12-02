@@ -111,6 +111,7 @@ infrastructure for the skeleton site.
   - **Project**: `slug` (lowercase letters, digits and hyphens; equal to the filename), `title` (1–80 characters), `summary` (1–200 characters), `featured` (boolean), `featuredRank` (1 | 2 | 3, required when featured), `stack` (string[] with at least 1 entry), optional `images` (`{ src, alt }[]` where `alt` is required), `publishedAt` (ISO date).
   - **Cv**: `name`, `headline`, `location`, `publicEmail` (email), `experience` (`{ company, role, start, end | null, highlights[] }`), `skills` (`{ group, items[] }`), `education`, `pdfVersion`.
   - **Pages**: `home.oneLiner` (≤ 160 characters); `about.stack` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and AWS; `about.learningNow` (at least 1 entry); `how-i-work-with-ai.steps[]`; `architecture.practices[]` (`{ name, where }`); `guardrails.categories[]` (`{ id, reason, examples[{ prompt, response }] }`).
+  - **2026-12-02 (owner decision)**: the `how-i-work-with-ai` page schema was removed with its page.
 - [X] T023 Create `src/server/content/loader.ts`. It reads MDX files from `content/` (the root can be overridden for tests), splits the frontmatter with `gray-matter`, validates it against the schemas, caches the result per process, and throws `ContentError` with the file path and the zod issues.
 - [X] T024 Create `src/server/content/index.ts` implementing `contracts/server-modules.md` → Content: `getProjects()` (sorted by `publishedAt` desc), `getFeaturedProjects()` (1 to 3 (FR-002, changed 2026-11-29), by `featuredRank`), `getProject(slug)` (returns `null` if unknown), `getProjectSlugs()`, `getCv()`, `getPage(name)` and `getPublicEmail()`.
 - [X] T025 Create `scripts/check-content.ts`, which validates all content and fails if:
@@ -126,6 +127,8 @@ infrastructure for the skeleton site.
   Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, as FR-002 now says (owner decision 2026-11-29; there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (approved 2026-11-29).
 - [ ] T026 Seed schema-valid placeholder content, each file marked `TODO(owner)`: `content/cv.mdx`; `content/pages/home.mdx`, `about.mdx` (with the 8 stack items), `how-i-work-with-ai.mdx`, `architecture.mdx` (with the 8 practices) and `guardrails.mdx` (with the 4 categories); and `content/projects/project-one.mdx`, `project-two.mdx` and `project-three.mdx` (all featured, ranks 1–3, each with the 4 sections). Run `npm run content:check` to confirm they pass.
 
+  Note (2026-12-02, owner decision): `how-i-work-with-ai.mdx` was removed with its page.
+
   Note: `project-one.mdx` has since been renamed to `content/projects/code-migration.mdx` (slug `code-migration`, title "Code migration with claude code") and filled with real content.
 - [X] T027 [P] Create test fixtures in `tests/fixtures/content/`: one valid set and one invalid set per rule in T025. Test in `tests/unit/server/content/loader.test.ts` and `tests/unit/scripts/check-content.test.ts`.
 
@@ -134,6 +137,7 @@ infrastructure for the skeleton site.
   - `<html lang="en">`, a "Skip to content" link, `<header>` with `<nav aria-label="Main">`, `<main id="main">`, and a `<footer>` with the public email from `getPublicEmail()`.
   - CSS colour tokens with AA contrast, and a visible `:focus-visible` outline.
 - [X] T029 [P] Create `src/components/nav-items.ts`, the ordered list of the 9 pages with `{ href, label }`, so a future 10th page is a one-line change. Create `src/components/Nav.tsx`, a server component whose mobile menu uses `<details>`/`<summary>` so it works without JavaScript. It sets `aria-current="page"` on the current page.
+  - **2026-12-02 (owner decision)**: 8 pages now; the "How I work with AI" entry was removed with its page.
 - [X] T030 [P] Create `src/app/not-found.tsx` and `src/app/error.tsx`, accessible error pages that link back to Home.
 
   Done 2026-11-29: both render inside the root layout with an `<h1>` and a link home. `error.tsx` has a retry button and never shows the error text. Tests: `tests/e2e/not-found.spec.ts` (404 status, link home, axe) and `tests/unit/app/error.test.ts`, because no route throws on purpose.
@@ -459,20 +463,28 @@ example exchange (V13).
 
 ## Phase 8: User Story 5 - Technical hiring manager evaluates engineering practice (Priority: P5)
 
-**Goal**: the "How I work with AI" page, and the Architecture page with its diagram, explanation
+**Goal**: ~~the "How I work with AI" page, and~~ the Architecture page with its diagram, explanation
 and good practices.
 
-**Independent Test**: both pages render. The diagram has a text alternative, and all 8 practices
+**Independent Test**: ~~both pages render~~ the Architecture page renders (since 2026-12-02). The diagram has a text alternative, and all 8 practices
 appear, each with where it's applied (V14).
 
-- [x] T090 [P] [US5] Create `tests/e2e/how-i-work-with-ai.smoke.spec.ts`: an ordered list of steps (spec → plan → tasks → implement → review) and a section on reviewing agent code. Run the axe scan.
+> **Amendment 2026-12-02 (owner decision)**: Mauricio removed the "How I work with AI" page. T090,
+> T092 and the `how-i-work-with-ai.mdx` half of T095 were built and are now removed (route, menu
+> entry, content, schema, e2e spec and unit tests deleted). The page's URL answers 404, asserted
+> in `tests/e2e/not-found.spec.ts`. This phase now covers the Architecture page only.
+
+- [x] T090 [P] [US5] ~~Create `tests/e2e/how-i-work-with-ai.smoke.spec.ts`: an ordered list of steps (spec → plan → tasks → implement → review) and a section on reviewing agent code. Run the axe scan.~~
+  - **Removed (2026-12-02, owner decision)**: the page was removed, so its spec was deleted.
 - [x] T091 [P] [US5] Create `tests/e2e/architecture.smoke.spec.ts`: the diagram `<svg role="img">` has `<title>` and `<desc>`; a text explanation is present; all 8 FR-024 practices appear, each with a "where applied" sentence. Run the axe scan.
-- [x] T092 [P] [US5] Create `src/app/how-i-work-with-ai/page.tsx`: the steps as an `<ol>` from `getPage("how-i-work-with-ai").steps`, followed by the MDX body.
+- [x] T092 [P] [US5] ~~Create `src/app/how-i-work-with-ai/page.tsx`: the steps as an `<ol>` from `getPage("how-i-work-with-ai").steps`, followed by the MDX body.~~
+  - **Removed (2026-12-02, owner decision)**: the route, its menu entry and the `how-i-work-with-ai` page schema (with `REQUIRED_WORKFLOW_STEPS`) were deleted.
 - [x] T093 [P] [US5] Create `src/components/ArchitectureDiagram.tsx`, a hand-authored inline SVG of the plan.md architecture (CloudFront, S3, Lambda, Bedrock, DynamoDB, SSM, Budgets, plus Umami if US7 is built) with `role="img"`, `<title>` and `<desc>`. It uses `currentColor` and CSS tokens so it keeps contrast in both themes.
   - **Deviation (2026-11-29)**: the diagram shows the Anthropic API (outside AWS) instead of Bedrock, because the Anthropic provider is what shipped (`infra/lib/portfolio-stack.ts`); SSM holds its API key. No Umami (US7 not built) and no CV bucket (US2 not built yet).
 - [x] T094 [US5] Create `src/app/architecture/page.tsx`: the diagram, then the MDX explanation conveying the same information, then a "Good practices" section listing `practices[]` with `name` and `where`.
 - [x] T095 [US5] Draft `content/pages/architecture.mdx` and `content/pages/how-i-work-with-ai.mdx` from plan.md and research.md. Include that Bedrock may use a US cross-region inference profile, and, only if US7 is built, that analytics run on Umami (outside AWS). Keep the `TODO(owner)` review markers.
   - **Done (2026-11-29), copy approved by Mauricio**: both files are his copy and pass `content:check`. In `architecture.mdx`, the "Automated tests as a merge gate" `where` now matches CI (`.github/workflows/ci.yml`: content check and e2e with axe scans), and the body names SSM and the AWS budget so it covers everything in the diagram. The Bedrock cross-region line no longer applies: the Anthropic API shipped instead of Bedrock. No `TODO(owner)` markers remain because the copy is reviewed.
+  - **Partly removed (2026-12-02, owner decision)**: `content/pages/how-i-work-with-ai.mdx` was deleted with its page; `architecture.mdx` stays. The content checker's eval-count fixture now uses `architecture.mdx`.
 
 **Checkpoint**: US5 works on its own.
 

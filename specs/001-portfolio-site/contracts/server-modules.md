@@ -15,7 +15,7 @@ getFeaturedProjects(): Promise<ProjectSummary[]>     // 1 to 3 (FR-002, since 20
 getProject(slug: string): Promise<Project | null>    // includes MDX body source
 getProjectSlugs(): Promise<string[]>                 // for generateStaticParams
 getCv(): Promise<Cv>
-getPage<N extends PageName>(name: N): Promise<PageContent<N>>  // home | about | how-i-work-with-ai | architecture | guardrails
+getPage<N extends PageName>(name: N): Promise<PageContent<N>>  // home | about | architecture | guardrails (how-i-work-with-ai removed 2026-12-02, owner decision)
 getPublicEmail(): Promise<string>                    // the single allowed contact detail
 ```
 

@@ -98,7 +98,7 @@ npx cdk deploy --all --profile portfolio
 | V11 | US3 | Send 21 messages within an hour | Message 21 is refused with "try again in N minutes"; no model call is logged |
 | V12 | US3 | Set `SPEND_CAP_DAILY_USD=0` locally and send a message | Unavailable message with CV and contact links |
 | V13 | US4 | Open `/guardrails` | 4 categories, each with a reason and an example |
-| V14 | US5 | Open `/how-i-work-with-ai` and `/architecture` | Workflow steps; diagram with a text alternative; 8 good practices with where each applies |
+| V14 | US5 | Open `/architecture` (`/how-i-work-with-ai` was removed 2026-12-02 by owner decision and must answer 404) | Diagram with a text alternative; 8 good practices with where each applies (the workflow-steps check was removed with the page) |
 | V15 | US6 | Open `/evals` before and after `npm run eval` | Empty state first; then latest run (date, model, cases) and trend charts with data tables |
 | V16 | US7 | Browse, download the CV, click Contact, send a chat message; then open the Umami dashboard | Page views and the 3 custom events appear; browser storage shows no analytics cookie |
 | V17 | All | Lighthouse mobile (4G throttling) on each page of the deployed site | Main content visible ≤ 2 s (SC-001) |
