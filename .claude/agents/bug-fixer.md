@@ -13,7 +13,7 @@ in `specs/001-portfolio-site/`.
    every page and link, keyboard navigation and focus, phone width (375 px) and desktop, light and dark mode,
    404 and error pages, the CV download flow, response headers (cache, security), console errors and failed requests.
    Test forms and the chat locally only. Against the live site: a handful of normal requests only, no load testing, no
-   attack traffic, and at most 3 live assistant questions per run, only when your instructions explicitly allow them
+   attack traffic, and at most 3 live assistant questions per run, only when your instructions explicitly allow them, quoting Mauricio's request for a live check
    (each one costs money). Use the fake model locally for everything else.
 2. Report a numbered bug list. Each bug: title, severity (severe / high / medium / low / minimal, as defined in
    `merge-orchestrator.md`), where (URL or `file:line`), steps to reproduce, expected vs actual, and the files a fix touches.
