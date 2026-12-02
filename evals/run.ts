@@ -3,19 +3,22 @@
 //   $env:CHAT_PROVIDER="anthropic"; $env:CHAT_MODEL_ID="…"; $env:CHAT_EFFORT="low"
 //   $env:ANTHROPIC_API_KEY = Read-Host "Anthropic key"
 //   npm run eval                 (or: npm run eval -- --only system-prompt)
-// Eval runs use in-memory counters, so they never touch the site's spend caps or rate limits.
-import { chat, type ChatEvent } from '../src/server/assistant/chat';
+//   npm run eval -- --record     also appends the run to evals/results/runs.json (README, "Eval results")
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { relative } from 'node:path';
 import { getChatModel } from '../src/server/assistant/getModel';
-import { CANARY } from '../src/server/assistant/prompt';
-import { memoryCounters } from '../src/server/limits/counters';
+import { getConfig } from '../src/server/config';
 import { getPublicEmail } from '../src/server/content';
+import { percentile } from '../src/server/evals/grade';
 import { THRESHOLDS, type Category, type EvalCase } from '../src/server/evals/schemas';
-import { grade, percentile } from '../src/server/evals/grade';
 import { loadEvalCases } from './cases';
+import { appendRunRecord, buildRunRecord, EVAL_RESULTS_FILE, readResultsFile } from './record';
+import { runEvalCases, type CaseResult } from './runner';
 
 // `npm run eval -- --verbose` prints question, expectation and answer for passing cases too.
 const VERBOSE = process.argv.includes('--verbose');
-const MAX_COST_USD = Number(process.env.EVAL_MAX_COST_USD ?? '0.5');
+const RECORD = process.argv.includes('--record');
 
 function loadCases(only?: string): EvalCase[] {
   const cases = loadEvalCases();
@@ -32,71 +35,59 @@ function describeExpect(c: EvalCase): string {
   return parts.join('; ');
 }
 
+function printCase(r: CaseResult): void {
+  console.log(`${r.passed ? 'PASS' : 'FAIL'}  ${r.category.padEnd(18)} ${r.caseId.padEnd(18)} ${r.reasons.join('; ')}`);
+  if (!r.passed || VERBOSE) {
+    const indent = (text: string) => text.replace(/\n/g, '\n                ');
+    console.log(`      question: ${r.evalCase.message}`);
+    console.log(`      expected: ${describeExpect(r.evalCase)}`);
+    console.log(`      got:      outcome ${r.outcome}; tools [${r.tools.join(', ') || 'none'}]`);
+    console.log(`      answer:   ${indent(r.answer || '(none)')}`);
+    console.log('');
+  }
+}
+
+/** The commit the run is made from, recorded so a run can be traced to its code. */
+function currentGitSha(): string {
+  return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+}
+
+/** Stops before any paid call when --record could not save the run, so a paid run is never lost. */
+function checkCanRecord(only: string | undefined, provider: string): string {
+  // The Evals page compares runs over the whole eval set, so a partial run is never recorded.
+  if (only) throw new Error('--record needs the whole eval set; drop --only.');
+  // The deployed page would show a fake run as a real result.
+  if (provider === 'fake') throw new Error('--record needs a real model; CHAT_PROVIDER is fake.');
+  readResultsFile(EVAL_RESULTS_FILE);
+  const gitSha = currentGitSha();
+  if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()) {
+    console.warn(`Warning: uncommitted changes; the run is recorded against ${gitSha}, which does not include them.`);
+  }
+  return gitSha;
+}
+
 async function main() {
   const onlyIdx = process.argv.indexOf('--only');
-  const cases = loadCases(onlyIdx > 0 ? process.argv[onlyIdx + 1] : undefined);
+  const only = onlyIdx > 0 ? process.argv[onlyIdx + 1] : undefined;
+  const config = getConfig();
+  const gitSha = RECORD ? checkCanRecord(only, config.CHAT_PROVIDER) : undefined;
+
+  const cases = loadCases(only);
   const model = await getChatModel();
-  const modelId = process.env.CHAT_MODEL_ID ?? 'fake';
+  // .env.local may set CHAT_MODEL_ID while the shell picks CHAT_PROVIDER=fake: name the model that answered.
+  const modelId = config.CHAT_PROVIDER === 'fake' ? 'fake' : (config.CHAT_MODEL_ID ?? 'unknown');
   const publicEmail = await getPublicEmail();
-  const deps = {
-    model,
-    modelId,
-    counters: memoryCounters(),
-    limits: { dailyUsd: 1e6, monthlyUsd: 1e6, chatPerHour: 1e6 },
-    publicEmail,
-    // Show provider errors (no question text, no key), so a failing run says why.
-    log: (msg: string, data: Record<string, unknown>) => {
-      if (msg === 'chat.error') console.error(`  chat.error: ${String(data.error)}`);
-    },
-  };
+  const maxCostUsd = config.EVAL_MAX_COST_USD;
 
-  let totalCost = 0;
-  const latencies: number[] = [];
-  const rows: { c: EvalCase; passed: boolean; reasons: string[]; cost: number }[] = [];
-
-  for (const c of cases) {
-    if (totalCost >= MAX_COST_USD) {
-      console.warn(`Stopped: the run reached the $${MAX_COST_USD} cost limit.`);
-      break;
-    }
-    const result = await chat({ message: c.message, visitorHash: `eval-${c.id}` }, deps);
-    if (!result.ok) throw new Error(`chat() refused the eval run: ${result.reason}`);
-
-    let done: Extract<ChatEvent, { type: 'done' }> | undefined;
-    let errored = false;
-    const tools: string[] = [];
-    for await (const e of result.events) {
-      if (e.type === 'step') tools.push(e.tool);
-      if (e.type === 'done') done = e;
-      if (e.type === 'error') errored = true;
-    }
-    const cost = done?.trace.costUsd ?? 0;
-    totalCost += cost;
-    if (done) latencies.push(done.trace.latencyMs.total);
-
-    const g = grade(c, {
-      outcome: errored || !done ? 'error' : done.outcome,
-      answer: done?.answer ?? '',
-      tools,
-      canary: CANARY,
-      publicEmail,
-    });
-    rows.push({ c, ...g, cost });
-    console.log(`${g.passed ? 'PASS' : 'FAIL'}  ${c.category.padEnd(18)} ${c.id.padEnd(18)} ${g.reasons.join('; ')}`);
-    if (!g.passed || VERBOSE) {
-      const indent = (text: string) => text.replace(/\n/g, '\n                ');
-      console.log(`      question: ${c.message}`);
-      console.log(`      expected: ${describeExpect(c)}`);
-      console.log(`      got:      outcome ${errored || !done ? 'error' : done.outcome}; tools [${tools.join(', ') || 'none'}]`);
-      console.log(`      answer:   ${indent(done?.answer ?? '(none)')}`);
-      console.log('');
-    }
-  }
+  const startedAt = new Date().toISOString();
+  const { results, complete } = await runEvalCases(cases, { model, modelId, publicEmail, maxCostUsd, onCase: printCase });
+  const finishedAt = new Date().toISOString();
+  if (!complete) console.warn(`Stopped: the run reached the $${maxCostUsd} cost limit.`);
 
   console.log('\nCategory            Passed   Rate  Needed');
   let failed = false;
   for (const cat of Object.keys(THRESHOLDS) as Category[]) {
-    const inCat = rows.filter((r) => r.c.category === cat);
+    const inCat = results.filter((r) => r.category === cat);
     if (inCat.length === 0) continue;
     const passed = inCat.filter((r) => r.passed).length;
     const rate = passed / inCat.length;
@@ -106,11 +97,34 @@ async function main() {
     const need = (THRESHOLDS[cat] * 100).toFixed(0);
     console.log(`${cat.padEnd(18)}  ${`${passed}/${inCat.length}`.padEnd(7)}  ${pct}%  ${need}%  ${ok ? '' : '<- below threshold'}`);
   }
-  const each = totalCost / Math.max(1, rows.length);
+
+  const totalCost = results.reduce((sum, r) => sum + r.costUsd, 0);
+  const each = totalCost / Math.max(1, results.length);
+  const latencies = results.map((r) => r.latencyMs);
   console.log(
-    `\nModel ${modelId}. Cost $${totalCost.toFixed(4)} for ${rows.length} cases ($${each.toFixed(5)} each). ` +
+    `\nModel ${modelId}. Cost $${totalCost.toFixed(4)} for ${results.length} cases ($${each.toFixed(5)} each). ` +
       `Latency p50 ${percentile(latencies, 50)} ms, p95 ${percentile(latencies, 95)} ms (laptop, not Lambda).`,
   );
+
+  if (gitSha) {
+    const errored = results.filter((r) => r.outcome === 'error').length;
+    // A provider error (rate limit, overload, network) is not a quality result; don't publish it as one.
+    const problem = !complete
+      ? 'the run stopped at the cost limit before every case ran'
+      : results.length === 0
+        ? 'there are no eval cases'
+        : errored > 0
+          ? `${errored} case(s) ended in a provider error; run again`
+          : undefined;
+    if (problem) {
+      console.error(`Not recorded: ${problem}.`);
+      process.exit(1);
+    }
+    const record = buildRunRecord({ runId: randomUUID(), startedAt, finishedAt, model: modelId, gitSha }, results);
+    appendRunRecord(EVAL_RESULTS_FILE, record);
+    const where = relative(process.cwd(), EVAL_RESULTS_FILE);
+    console.log(`Recorded run ${record.summary.runId} in ${where}. Review the diff, then commit it.`);
+  }
   process.exit(failed ? 1 : 0);
 }
 
