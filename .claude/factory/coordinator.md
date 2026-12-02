@@ -33,6 +33,12 @@ merge-orchestrator. A request for an agent that is not active yet: tell Mauricio
 - A finished, fully tested epic becomes ONE pull request into `main`. Important fixes (severe or high)
   may go straight to `main` as their own PR. Everything else targets its epic branch unless Mauricio says otherwise.
 - At most 3 epics in progress at once, and only epics whose files do not overlap.
+- bug-fixer, ui-enhancer and content-suggester work on `fix/*`, `ui/*` and `content/*` branches with PRs into `main`
+  (they are site-wide upkeep, not epics); merge-orchestrator labels them and may batch tiny ones. Before starting
+  ui-enhancer or content-suggester, check that their files are not owned by an in-progress epic.
+- Approvals for ui-enhancer and content-suggester: their first run only proposes. Start the implementing run with the
+  approved item numbers and Mauricio's own words quoted; never pass a summary of yours as his approval.
+- Live assistant questions cost money: at most 3 per bug-fixer run, and only when Mauricio has asked for a live check.
 
 ## The loop for every milestone
 

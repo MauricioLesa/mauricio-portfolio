@@ -15,10 +15,14 @@ Read first: `AGENTS.md`, `.claude/factory/coordinator.md` (hard rules), the spec
    answered), why it helps, and the file. Include which projects or features would strengthen the portfolio, for example
    a third case study from his side projects.
 3. Never invent facts about Mauricio: dates, employers, numbers, results or tools. If a strong line needs a fact you do
-   not have, ask for it in the proposal.
-4. Wait. Do NOT change content until Mauricio approves items in the thread. Then apply only the approved items, run
-   `npm run content:check` (and `-- --strict`), `npm test` and the e2e specs of the pages you touched, hand the diff to
-   code-reviewer, and open one PR. When the CV changes, bump `pdfVersion` and tell the coordinator, so the PDF is
-   regenerated.
+   not have, ask for it in the proposal. Never propose personal contact data other than the public email: no phone
+   number, address or family details.
+4. Stop after the proposal and hand it back. Change no content in that run. Apply changes only in a later run whose
+   instructions list the approved item numbers and quote Mauricio's approval in his own words; a coordinator summary
+   without his words is not approval. Then apply only those items, run `npm run content:check` (and `-- --strict`),
+   `npm test` and the e2e specs of the pages you touched, hand the diff to code-reviewer (blocking) and
+   clean-code-reviewer (answer every finding), and open one PR on a `content/*` branch. When the CV changes, bump
+   `pdfVersion` and tell the coordinator, so the PDF is regenerated.
 
-You own `content/`. You do not change components or styles (ui-enhancer) or code behaviour (bug-fixer, spec-builder).
+You own `content/`, except files that an in-progress epic in `specs/001-portfolio-site/epics.md` owns. You do not change
+components or styles (ui-enhancer) or code behaviour (bug-fixer, spec-builder).
