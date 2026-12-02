@@ -51,6 +51,36 @@ test.describe('Caching headers', () => {
   });
 });
 
+test.describe('Response headers', () => {
+  test('pages do not advertise the framework (no X-Powered-By)', async ({ request }) => {
+    const response = await request.get('/');
+    expect(response.headers()['x-powered-by']).toBeUndefined();
+  });
+});
+
+test.describe('Font preloads', () => {
+  // Geist Mono is used only by inline code on a few pages, so only the body font (Geist) is preloaded.
+  test('only the body font is preloaded, not the mono font', async ({ page }) => {
+    await page.goto('/');
+    const preloads = page.locator('link[rel="preload"][as="font"]');
+    await expect(preloads).toHaveCount(1);
+
+    const preloaded = new URL((await preloads.getAttribute('href'))!, page.url()).pathname;
+    const monoFiles = await page.evaluate(() =>
+      [...document.styleSheets].flatMap((sheet) =>
+        [...sheet.cssRules]
+          .filter((rule): rule is CSSFontFaceRule => rule instanceof CSSFontFaceRule)
+          .filter((rule) => /mono/i.test(rule.style.getPropertyValue('font-family')))
+          .flatMap((rule) => [...rule.style.getPropertyValue('src').matchAll(/url\("?([^")]+)"?\)/g)])
+          // Relative font URLs resolve against the stylesheet, not the page.
+          .map((match) => new URL(match[1]!, sheet.href ?? document.baseURI).pathname),
+      ),
+    );
+    expect(monoFiles.length, 'Geist Mono @font-face files').toBeGreaterThan(0);
+    expect(monoFiles).not.toContain(preloaded);
+  });
+});
+
 test.describe('Crawlers', () => {
   test('robots.txt allows the site, disallows the API and points to the sitemap', async ({ request }) => {
     const body = await (await request.get('/robots.txt')).text();

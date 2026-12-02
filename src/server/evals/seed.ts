@@ -1,3 +1,4 @@
+import { FAKE_MODEL_ID } from '../assistant/fakeModelId';
 import type { Category, EvalRunRecord } from './schemas';
 import { getEvalSuite } from './suite';
 
@@ -31,7 +32,7 @@ function seededRun({ runId, startedAt, failed, avgCostUsd, p50, p95 }: SeedInput
       runId,
       startedAt,
       finishedAt: new Date(Date.parse(startedAt) + SAMPLE_RUN_DURATION_MS).toISOString(),
-      model: 'fake',
+      model: FAKE_MODEL_ID,
       gitSha: '0000000',
       caseCount: suite.length,
       passed,
