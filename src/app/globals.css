@@ -45,8 +45,14 @@ body {
   color: var(--foreground);
 }
 
-a {
-  color: var(--accent);
+/*
+ * In the base layer so utilities win: unlayered rules beat every cascade layer, and an unlayered
+ * `a { color }` turned text-accent-contrast button links into accent-on-accent text.
+ */
+@layer base {
+  a {
+    color: var(--accent);
+  }
 }
 
 /* A visible focus indicator on every focusable element (FR-028). */
