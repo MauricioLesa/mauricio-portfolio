@@ -59,6 +59,7 @@ export async function checkContent({ contentRoot, evalCasesDir, strict }: CheckO
   const evalCases = loadEvalCasesOrReport(ctx, evalCasesDir);
   await checkProjects(ctx, path.join(contentRoot, 'projects'));
   await checkPages(ctx, contentRoot);
+  await checkCvSkills(ctx, contentRoot);
   // The checks that compare content with the eval cases need them to load first.
   if (evalCases) await checkGuardrailExamples(ctx, contentRoot, evalCases);
   await checkRawText(ctx, contentRoot, evalCases?.length, strict);
@@ -98,7 +99,7 @@ async function checkProjects({ content, problems, rel, attempt }: Context, proje
   });
 }
 
-/** Every page and the CV against their schemas (the about stack, FR-003, is in the schema), then FR-024 and FR-022. */
+/** Every page against its schema (the about stack, FR-003, is in the schema), then FR-024 and FR-022. */
 async function checkPages({ content, problems, rel, attempt }: Context, contentRoot: string) {
   const pageFile = (name: string) => rel(path.join(contentRoot, 'pages', `${name}.mdx`));
   for (const name of PAGE_NAMES) {
@@ -106,9 +107,6 @@ async function checkPages({ content, problems, rel, attempt }: Context, contentR
       await content.getPage(name);
     });
   }
-  await attempt(async () => {
-    await content.getCv();
-  });
 
   await attempt(async () => {
     const names = new Set((await content.getPage('architecture')).practices.map((p) => p.name.toLowerCase()));
@@ -120,6 +118,25 @@ async function checkPages({ content, problems, rel, attempt }: Context, contentR
     const ids = new Set((await content.getPage('guardrails')).categories.map((c) => c.id));
     const missing = GUARDRAIL_CATEGORY_IDS.filter((id) => !ids.has(id));
     if (missing.length) problems.push(`${pageFile('guardrails')}: missing categories (FR-022): ${missing.join(', ')}`);
+  });
+}
+
+/**
+ * The CV against its schema, then its skill items: an unquoted YAML flow list splits
+ * "AWS (Lambda, S3)" into "AWS (Lambda" and "S3)", so unbalanced parentheses mean a missing quote.
+ */
+async function checkCvSkills({ content, problems, rel, attempt }: Context, contentRoot: string) {
+  const cvFile = rel(path.join(contentRoot, 'cv.mdx'));
+  await attempt(async () => {
+    for (const { group, items } of (await content.getCv()).skills) {
+      const broken = items.filter((item) => !parensBalanced(item));
+      if (broken.length) {
+        problems.push(
+          `${cvFile}: skills in ${group} have unbalanced parentheses (${broken.map((item) => `"${item}"`).join(', ')}); ` +
+            'an unquoted comma inside parentheses splits the item, so wrap it in double quotes: "AWS (Lambda, S3)"',
+        );
+      }
+    }
   });
 }
 
@@ -195,6 +212,20 @@ export function caseStudyProblem(body: string): string | null {
     return `case-study sections must be in the order ${CASE_STUDY_SECTIONS.join(', ')} (found ${order.join(', ')})`;
   }
   return null;
+}
+
+/** True when every "(" closes and no ")" comes before its "(". */
+function parensBalanced(text: string): boolean {
+  let depth = 0;
+  for (const char of text) {
+    if (char === '(') {
+      depth++;
+    } else if (char === ')') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
 }
 
 /** Files with one extension under a directory, recursively, skipping generated output. */
