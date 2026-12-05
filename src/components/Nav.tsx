@@ -1,3 +1,4 @@
+import { MobileMenu } from './MobileMenu';
 import { NAV_ITEMS } from './nav-items';
 import { NavLink } from './NavLink';
 
@@ -5,8 +6,8 @@ const linkClass = 'block rounded px-2 py-1 text-foreground no-underline hover:un
 
 /**
  * The main menu. On small screens it collapses into <details>/<summary>, which opens and closes
- * without JavaScript (FR-029). Only one of the two lists is displayed at a time, so assistive
- * technology sees a single set of links.
+ * without JavaScript (FR-029); MobileMenu adds the closing behaviour. Only one of the two lists is
+ * displayed at a time, so assistive technology sees a single set of links.
  */
 export function Nav() {
   return (
@@ -19,8 +20,7 @@ export function Nav() {
         ))}
       </ul>
 
-      <details className="relative lg:hidden">
-        <summary className="cursor-pointer rounded border border-border px-3 py-1 text-sm">Menu</summary>
+      <MobileMenu className="relative lg:hidden">
         <ul className="absolute right-0 z-10 mt-2 w-56 rounded border border-border bg-background p-2 shadow-lg">
           {NAV_ITEMS.map((item) => (
             <li key={item.href}>
@@ -28,7 +28,7 @@ export function Nav() {
             </li>
           ))}
         </ul>
-      </details>
+      </MobileMenu>
     </nav>
   );
 }

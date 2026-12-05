@@ -1,5 +1,5 @@
 import 'server-only';
-import { getConfig, requireConfig, type Config } from '../config';
+import { getConfig, isFakeChat, requireConfig, type Config } from '../config';
 import type { Counters } from './counters';
 import { checkAndCountRate } from './rateLimit';
 import { DAY_S, epochSeconds, utcDay, utcMonth } from './time';
@@ -26,7 +26,7 @@ export const FAKE_CAPS_USD = { daily: 0.01, monthly: 0.1 } as const;
  */
 export function limitsFromConfig(config: Config = getConfig()): Limits {
   const cap = (key: 'SPEND_CAP_DAILY_USD' | 'SPEND_CAP_MONTHLY_USD', fakeDefault: number) =>
-    config.CHAT_PROVIDER === 'fake' ? (config[key] ?? fakeDefault) : requireConfig(config, key);
+    isFakeChat(config) ? (config[key] ?? fakeDefault) : requireConfig(config, key);
   return {
     dailyUsd: cap('SPEND_CAP_DAILY_USD', FAKE_CAPS_USD.daily),
     monthlyUsd: cap('SPEND_CAP_MONTHLY_USD', FAKE_CAPS_USD.monthly),

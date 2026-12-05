@@ -82,3 +82,8 @@ export function requireConfig<K extends OptionalKey>(config: Config, key: K): No
   if (value === undefined) throw new ConfigError(`Set ${key}`);
   return value as NonNullable<Config[K]>;
 }
+
+/** True for the offline fake chat provider (dev, tests, CI): no paid model calls, no cost. */
+export function isFakeChat(config: Config): boolean {
+  return config.CHAT_PROVIDER === 'fake';
+}

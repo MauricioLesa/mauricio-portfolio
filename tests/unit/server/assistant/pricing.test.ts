@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FAKE_MODEL_ID } from '@/server/assistant/fakeModelId';
 import { estimateCostUsd, PRICING_VERSION } from '@/server/assistant/pricing';
 
 // T060: the price table. One million tokens of a kind costs exactly that kind's rate.
@@ -28,6 +29,12 @@ describe('estimateCostUsd', () => {
     const usage = { ...none, inputTokens: 1000, outputTokens: 1000 };
     expect(estimateCostUsd('some-new-model', usage)).toBeCloseTo((2000 * 15) / M, 12);
     expect(estimateCostUsd('some-new-model', usage)).toBeGreaterThan(estimateCostUsd('claude-haiku-5-5', usage) * 20);
+  });
+
+  // The offline fake model costs nothing, so local and CI chat turns don't fill the spend caps.
+  it('prices the fake model at zero', () => {
+    const usage = { inputTokens: M, outputTokens: M, cacheReadTokens: M, cacheWriteTokens: M };
+    expect(estimateCostUsd(FAKE_MODEL_ID, usage)).toBe(0);
   });
 
   it('has a dated price-table version', () => {
