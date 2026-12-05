@@ -1,5 +1,19 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Eval results
+
+The Evals page on the deployed site shows the runs recorded in `evals/results/runs.json` (fake mode
+never shows them). To add a run before a deploy:
+
+1. Run the evals locally against the real model, with the settings at the top of `evals/run.ts`:
+   `npm run eval -- --record`. It runs the whole eval set (`--only` is refused), stops at
+   `EVAL_MAX_COST_USD`, and appends one entry to `evals/results/runs.json` only if every case ran
+   without a provider error. It refuses the fake model, and checks the results file and git before
+   the first paid call. A run below the thresholds is still recorded (and still exits non-zero).
+2. Review the diff of `evals/results/runs.json`. Each case keeps only its id, category, pass/fail,
+   cost and latency, never the assistant's answer or the grader's reasons.
+3. Commit the file and deploy. `gitSha` in the entry is the commit the run was made from.
+
 ## Getting Started
 
 First, run the development server:
