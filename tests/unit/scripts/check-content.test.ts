@@ -39,6 +39,7 @@ describe('checkContent', () => {
     ['practices', /architecture\.mdx.*Accessibility/],
     ['guardrails', /guardrails\.mdx.*contact-data/],
     ['phone', /cv\.mdx.*phone number/],
+    ['skill-parens', /cv\.mdx.*unbalanced parentheses.*"AWS \(Lambda", "S3\)"/],
     ['other-email', /home\.mdx.*someone\.else@example\.org/],
     ['eval-count', /how-i-work-with-ai\.mdx.*says 7 eval cases.*5/],
     ['guardrail-example', /guardrails\.mdx.*"Write a song\." \(off-topic\) matches no off-topic case in evals\/cases/],
