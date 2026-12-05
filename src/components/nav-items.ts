@@ -8,7 +8,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/projects', label: 'Projects' },
   { href: '/assistant', label: 'AI assistant' },
   { href: '/guardrails', label: 'Guardrails' },
-  { href: '/how-i-work-with-ai', label: 'How I work with AI' },
   { href: '/evals', label: 'Evals' },
   { href: '/architecture', label: 'Architecture' },
 ];

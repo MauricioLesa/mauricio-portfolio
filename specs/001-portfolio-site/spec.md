@@ -6,7 +6,8 @@
 
 **Status**: Draft
 
-**Amended**: 2026-11-21 (User Story 3: tool calling instead of retrieval; answers still stream over SSE)
+**Amended**: 2026-11-21 (User Story 3: tool calling instead of retrieval; answers still stream over SSE);
+2026-12-02 ("How I work with AI" page removed)
 
 > **Amendment 2026-11-21.** The assistant no longer retrieves passages from an embeddings index.
 > It calls three read-only tools over the site's own content (`list_projects`, `get_project`,
@@ -16,6 +17,13 @@
 > sync, and the steps are easy to show and to test. The original description below is kept as
 > written; US3, FR-011, FR-012, FR-014, FR-040, SC-002 and Key Entities reflect the amendment.
 > Retrieval (RAG) stays an option if the content grows (research R13).
+
+> **Amendment 2026-12-02 (owner decision).** Mauricio decided to remove the "How I work with AI"
+> page entirely: its route, menu entry, content file, schema and tests are gone, and
+> `/how-i-work-with-ai` now answers 404. The site has eight pages. The Architecture page stays,
+> with its "Good practices" list (FR-024). The original text below is kept and marked removed
+> where it refers to the page: US5 (scenario 1 and the Independent Test), FR-001 and FR-023. The
+> Input quote is the original request and stays as written.
 
 **Input**: User description: "A personal portfolio site for Mauricio, a backend-leaning full-stack
 developer from Cochabamba, Bolivia, that helps recruiters and hiring managers decide to interview
@@ -157,15 +165,21 @@ An engineering manager wants evidence of how Mauricio builds. They read "How I w
 (his spec-driven workflow and how he reviews agent-written code) and the Architecture page (a
 diagram plus explanation of how the site runs on AWS).
 
+> **Amended 2026-12-02 (owner decision)**: the "How I work with AI" page was removed. This story
+> now covers the Architecture page only (scenarios 2 and 3); scenario 1 and the workflow/review
+> part of the Independent Test no longer apply.
+
 **Why this priority**: Valuable for technical interviewers, but secondary to the core portfolio.
 
 **Independent Test**: Open both pages; confirm the workflow steps, review practice, diagram and
-explanation are present and the diagram has a text alternative.
+explanation are present and the diagram has a text alternative. *(Since 2026-12-02: open the
+Architecture page; confirm the diagram, its text alternative and the explanation.)*
 
 **Acceptance Scenarios**:
 
-1. **Given** a visitor on "How I work with AI", **When** it loads, **Then** they see the ordered
-   workflow steps (spec → plan → tasks → implement → review) and how agent code is reviewed.
+1. ~~**Given** a visitor on "How I work with AI", **When** it loads, **Then** they see the ordered
+   workflow steps (spec → plan → tasks → implement → review) and how agent code is reviewed.~~
+   *Removed 2026-12-02 (owner decision): the page no longer exists; `/how-i-work-with-ai` answers 404.*
 2. **Given** a visitor on Architecture, **When** it loads, **Then** they see a diagram of the
    site's components and a written explanation that conveys the same information as the diagram.
 3. **Given** a visitor on Architecture, **When** they reach the good-practices section, **Then**
@@ -257,7 +271,8 @@ no cookie or personal identifier was set in the browser.
 
 - **FR-001**: The site MUST provide nine pages: Home, About, CV, Projects (list and one page per
   case study), AI assistant, Guardrails, How I work with AI, Evals dashboard and Architecture,
-  all reachable from a navigation menu on every page.
+  all reachable from a navigation menu on every page. Amended 2026-12-02 (owner decision): eight
+  pages; "How I work with AI" was removed, so its URL answers 404.
 - **FR-002**: Home MUST show a one-sentence summary, 1 to 3 featured projects linking to their
   case studies, a contact action and a CV download action. Each featured project has a unique
   rank. Changed 2026-11-29 by Mauricio from "exactly 3": the site has 2 featured projects
@@ -313,8 +328,9 @@ no cookie or personal identifier was set in the browser.
 
 - **FR-022**: The Guardrails page MUST list each refusal category from FR-016 to FR-019 with its
   reason and at least one example prompt and refusal.
-- **FR-023**: "How I work with AI" MUST describe the spec-driven workflow steps and how
-  agent-written code is reviewed before merge.
+- ~~**FR-023**: "How I work with AI" MUST describe the spec-driven workflow steps and how
+  agent-written code is reviewed before merge.~~ Removed 2026-12-02 (owner decision): the page
+  was removed from the site.
 - **FR-024**: The Architecture page MUST include a diagram of how the site runs on AWS and a
   written explanation conveying the same information. It MUST also list the good practices the
   site follows, each with one or two sentences on where and how it is applied. The list covers

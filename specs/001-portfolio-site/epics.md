@@ -21,6 +21,9 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 
 Order 1 epics touch separate folders and can run in parallel.
 
+Amendment 2026-12-02 (owner decision): the "How I work with AI" page that `epic/us5-engineering-pages` built
+was removed (route, content, schema, tests); its URL now answers 404. Its mentions in the table above and the notes below are history.
+
 ## Work already in the working tree (uncommitted, on build/fix, made on 2026-11-29)
 
 - `src/app/guardrails/page.tsx` -> starting point for `epic/us4-guardrails-page`

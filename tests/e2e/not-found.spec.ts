@@ -19,6 +19,11 @@ test.describe('Not found', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
   });
 
+  // FR-001 amendment 2026-12-02: the page was removed; guards against the route coming back by accident.
+  test('answers 404 for the removed How I work with AI page', async ({ request }) => {
+    expect((await request.get('/how-i-work-with-ai')).status()).toBe(404);
+  });
+
   test('answers 404, not 500, for a case-study URL with a malformed escape', async ({ request }) => {
     for (const path of ['/projects/%E0%A4%A', '/projects/%']) {
       expect((await request.get(path)).status(), path).toBe(404);

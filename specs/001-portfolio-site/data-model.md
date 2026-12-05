@@ -43,13 +43,14 @@ in that order (FR-004). The build fails if any is missing.
 
 ### Page content (`content/pages/<name>.mdx`)
 
-The names are `home`, `about`, `how-i-work-with-ai`, `architecture` and `guardrails`. Each page's
-frontmatter has page-specific fields, all validated:
+The names are `home`, `about`, `architecture` and `guardrails` (`how-i-work-with-ai` was removed
+on 2026-12-02 by owner decision, with its page). Each page's frontmatter has page-specific
+fields, all validated:
 
 - `home`: `oneLiner` (≤ 160 characters).
 - `about`: `stack[]` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and
   AWS (FR-003), plus `learningNow[]` (at least 1 entry).
-- `how-i-work-with-ai`: `steps[]` in order (FR-023).
+- ~~`how-i-work-with-ai`: `steps[]` in order (FR-023).~~ Removed 2026-12-02 (owner decision).
 - `architecture`: `practices[]` with `{ name, where }`. It must cover the 8 practices listed in
   FR-024.
 - `guardrails`: `categories[]` with `{ id, reason, examples[{ prompt, response }] }`. It must cover
