@@ -52,3 +52,6 @@ playwright-report/
 
 # deploy-time settings (assistant provider, model, caps)
 *.local.ps1
+
+# ui-enhancer screenshots, never committed
+artifacts/
