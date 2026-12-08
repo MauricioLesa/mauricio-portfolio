@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # T124: deploy.yml calls this workflow first, so a deploy runs only on a commit that passes it.
+  workflow_call:
 
 # Read-only token: the job only checks out code and uploads an artifact.
 permissions:
@@ -18,8 +20,11 @@ jobs:
       AWS_MODE: fake
       CHAT_PROVIDER: fake
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -33,11 +38,15 @@ jobs:
       # Generates the route types (PageProps, LayoutProps) before tsc, for the app and infra/.
       - run: npm run typecheck
       - run: npm run content:check
-      - run: npm test
+      # Before `npm test`: the CV PDF test (T122) prints with headless Chromium. e2e uses it too.
       - run: npx playwright install --with-deps chromium
+      - run: npm test
+      # The real CV must still fit one page (T122), so a long CV fails here, in its pull request,
+      # not at deploy. Written to a temp file: private/ is only for the deploy.
+      - run: npm run cv:pdf -- --out "$RUNNER_TEMP/cv-check.pdf"
       # Playwright builds the app and starts it (playwright.config.ts webServer).
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-report

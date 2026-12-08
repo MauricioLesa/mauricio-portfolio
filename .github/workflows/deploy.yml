@@ -1,0 +1,172 @@
+name: Deploy
+
+# T124: deploys `main` to AWS with `cdk deploy`, the same steps as a manual deploy
+# (specs/001-portfolio-site/checklists/deploy-handoff-mvp.md). Setup and rollback: docs/deploy.md.
+# It runs only when the owner starts it (owner decision 2026-12-08): Actions → Deploy → Run workflow,
+# or `gh workflow run deploy.yml --ref main`. To deploy on every merge instead, add under `on:`
+#   push:
+#     branches: [main]
+# AWS access is OIDC to the role of infra/lib/github-deploy-stack.ts, which trusts only jobs in the
+# `production` environment; no AWS keys are stored in GitHub.
+on:
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+# One deploy at a time. A deploy in progress is never cancelled (that could leave the stack mid-update);
+# a run started meanwhile waits for it. GitHub keeps only the newest waiting run and cancels older ones.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check-ref:
+    name: Only main deploys
+    # Forks keep the workflow file but must never try to deploy.
+    if: github.repository == 'MauricioLesa/mauricio-portfolio'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse refs other than main
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::Deploy runs only on refs/heads/main, not on $REF. Pick 'main' in 'Use workflow from'. To roll back, revert on main and run Deploy again (docs/deploy.md)."
+          exit 1
+
+  ci:
+    name: CI
+    needs: check-ref
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # The build runs the app's whole dependency tree, Next.js and Chromium, so it gets no environment
+  # and no id-token permission: nothing in it can request the OIDC token that the deploy role trusts.
+  build:
+    name: Build the app and the CV PDF
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # A repository variable (the site URL is public): environment variables are not visible here.
+      # NEXT_PUBLIC_* values are inlined at build time, and cv:pdf links the site in the CV header.
+      NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - name: Check the SITE_URL repository variable
+        run: |
+          if [ -z "${NEXT_PUBLIC_SITE_URL//[[:space:]]/}" ]; then
+            echo "::error::Set the SITE_URL repository variable (Settings → Secrets and variables → Actions → Variables)."
+            exit 1
+          fi
+      # The commit CI just checked, even if main moved since the run started.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package:lambda
+      # private/ is gitignored, so CI renders the CV from content/cv.mdx of this commit (T122).
+      # Synth fails without private/cv.pdf, so a deploy can never ship without the CV.
+      - run: npx playwright install --with-deps chromium
+      - name: Render the CV PDF
+        run: npm run cv:pdf
+      # Exactly what PortfolioStack reads from the build, at the same paths (lambdaCodePath,
+      # nextStaticDir, privateDir defaults). public/ comes from the checkout in the deploy job.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: deploy-build
+          path: |
+            infra/.build/lambda.zip
+            .next/static/
+            private/cv.pdf
+          include-hidden-files: true
+          if-no-files-found: error
+          # A re-run (e.g. to redeploy an older run's commit) uploads again under the same name.
+          overwrite: true
+          retention-days: 1
+
+  deploy:
+    name: Deploy to AWS
+    needs: build
+    # Repeats the check-ref condition, so this job can never run on another ref even if the jobs change.
+    if: github.repository == 'MauricioLesa/mauricio-portfolio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The role's trust policy accepts only this environment; required reviewers on it gate the deploy.
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    # Not secrets: job-wide is fine. infra/bin/portfolio.ts reads CHAT_* and SPEND_CAP_* from the
+    # environment (its assistantKeys); SITE_URL goes to cdk as context.
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      CHAT_PROVIDER: ${{ vars.CHAT_PROVIDER }}
+      CHAT_MODEL_ID: ${{ vars.CHAT_MODEL_ID }}
+      CHAT_EFFORT: ${{ vars.CHAT_EFFORT }}
+      SPEND_CAP_DAILY_USD: ${{ vars.SPEND_CAP_DAILY_USD }}
+      SPEND_CAP_MONTHLY_USD: ${{ vars.SPEND_CAP_MONTHLY_USD }}
+    steps:
+      # Names only, never values: secrets are masked in logs, but nothing here should depend on that.
+      - name: Check the production secrets and variables
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          BUDGET_ALERT_EMAIL: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        run: |
+          missing=()
+          for name in AWS_DEPLOY_ROLE_ARN BUDGET_ALERT_EMAIL AWS_REGION SITE_URL CHAT_PROVIDER CHAT_MODEL_ID \
+            CHAT_EFFORT SPEND_CAP_DAILY_USD SPEND_CAP_MONTHLY_USD; do
+            value="${!name}"
+            if [ -z "${value//[[:space:]]/}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Not set for the production environment (docs/deploy.md, step 3): ${missing[*]}"
+            exit 1
+          fi
+          # PortfolioStack and the deploy role are both fixed to us-east-2.
+          if [ "$AWS_REGION" != "us-east-2" ]; then
+            echo "::error::The AWS_REGION variable must be us-east-2."
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      # Only infra/'s dependencies (CDK, tsx) run in the job that can reach AWS, without install
+      # scripts (only esbuild has one; tsx finds esbuild's platform binary without it).
+      - run: npm ci --prefix infra --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: deploy-build
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: portfolio-deploy-${{ github.run_id }}
+
+      - name: cdk deploy
+        working-directory: infra
+        env:
+          BUDGET_ALERT_EMAIL: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        # Values go through env, not ${{ }} in the script, so no value can be read as shell code.
+        run: >-
+          npx cdk deploy PortfolioStack --require-approval never
+          -c "siteUrl=$SITE_URL"
+          -c "budgetAlertEmail=$BUDGET_ALERT_EMAIL"

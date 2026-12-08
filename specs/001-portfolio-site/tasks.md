@@ -552,6 +552,20 @@ them.
 After building any item here, re-run T110 (`release:check`) and T111, and add its resources to
 the T112 hand-off note.
 
+### 11c. Deploy from CI (added 2026-12-08, owner request, `epic/deploy-from-ci`)
+
+Mauricio asked for "a ci/cd step to deploy to aws when merging to main", then the same day decided
+it "actually needs to run manually". So the workflow runs only when he starts it, only on `main`.
+He still sets up AWS himself (T126) and approves through the GitHub `production` environment.
+This section is not optional work; it sits here only because its IDs come after T120.
+
+- [X] T121 Specs: the 2026-12-08 amendment in spec.md and plan.md, the epic row in epics.md and these tasks.
+- [X] T122 `npm run cv:pdf` (`scripts/cv-pdf.ts`, rendering in `scripts/cv-pdf-render.ts`): renders `content/cv.mdx` to `private/cv.pdf`, overwriting it, with Playwright Chromium: one A4 page, one column, real text, footer "CV version <pdfVersion>". Tests first in `tests/unit/scripts/cv-pdf.test.ts` (HTML, plus a headless PDF render). `ci.yml` installs Chromium before `npm test`.
+- [X] T123 `infra/lib/github-deploy-stack.ts` + `infra/bin/github-deploy.ts`: a separate CDK app, so the main stack's synth is unchanged. It holds the GitHub OIDC provider (or imports one with `-c existingOidcProviderArn=…`) and a role trusted only by `repo:MauricioLesa/mauricio-portfolio:environment:production` (StringEquals on `sub` and `aud`), max session 1 h, allowed only `sts:AssumeRole` on the four CDK bootstrap roles in `us-east-2`. Tests first in `infra/test/github-deploy-stack.test.ts`.
+- [X] T124 `.github/workflows/deploy.yml`: `workflow_dispatch` only; refuses any ref but `main`; calls `ci.yml` (now also `on: workflow_call`) first; builds the app, the Lambda zip and the CV PDF in a job with no environment and no `id-token`, then deploys that artifact in the `production` environment with OIDC; concurrency group `deploy-production` without cancelling; actions pinned to commit SHAs; fails fast naming any missing secret or variable.
+- [X] T125 `docs/deploy.md`: one-time setup, the secrets and variables, what stays in SSM, rollback, turning deploys off, and how to switch to automatic deploys later.
+- [ ] T126 **(Owner, not the agent.)** Deploy `GithubDeployStack` with `--profile dev`, create the `production` environment with its deployment branch rule set to `main` only (required: the role trusts the environment, not the branch) and its secrets and variables, add the `SITE_URL` repository variable, then run the workflow once (docs/deploy.md).
+
 ### 11a. Custom domain
 
 - [ ] T033 Create `infra/lib/certificate-stack.ts` (`us-east-1`): the ACM certificate and Route 53 hosted-zone lookup for `DOMAIN_NAME` (DNS validation). Wire `CertificateStack` into `infra/bin/portfolio.ts`, and have `PortfolioStack` attach the certificate, alternate domain name and alias record only when `DOMAIN_NAME` is set. Cost line: hosted zone $0.50/month plus the domain at about $1.25/month.

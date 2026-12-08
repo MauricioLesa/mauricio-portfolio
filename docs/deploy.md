@@ -1,0 +1,215 @@
+# Deploying from GitHub Actions
+
+The `Deploy` workflow (`.github/workflows/deploy.yml`) deploys `main` to AWS. It does what a manual
+deploy does, from a clean machine, and only when you start it:
+
+1. **Only main deploys.** A run on any other branch or tag stops at once with an error.
+2. **CI first.** It runs the whole CI workflow (`ci.yml`: lint, types, content check, unit, infra
+   and e2e tests) on that commit. Nothing deploys if CI fails.
+3. **Build.** A job without AWS access runs `npm ci`, `npm run build`, `npm run package:lambda`
+   and renders the CV PDF with `npm run cv:pdf`.
+4. **Approval.** The deploy job runs in the GitHub `production` environment. If you add yourself as
+   a required reviewer, the run waits for you to click "Approve and deploy".
+5. **Deploy.** It checks that every secret and variable below is set (it names the missing ones,
+   never values), takes the build output, signs in to AWS through OIDC and runs
+   `cdk deploy PortfolioStack`.
+
+Only one deploy runs at a time (concurrency group `deploy-production`); a running deploy is never
+cancelled. Manual deploys from your machine (`npx cdk deploy --profile dev …`) keep working as before.
+
+Cost: $0. The OIDC provider and the IAM role are free, and Actions minutes are free for public
+repositories.
+
+## One-time setup
+
+### 1. Deploy the role stack (you, once)
+
+`infra/lib/github-deploy-stack.ts` creates the GitHub OIDC provider and the role the workflow
+assumes. The role is trusted only by jobs of `MauricioLesa/mauricio-portfolio` running in the
+`production` environment, keeps sessions to 1 hour, and may do one thing: assume the four CDK
+bootstrap roles of `us-east-2` (`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-<account>-us-east-2`).
+It is its own CDK app, so `cdk deploy` of the portfolio never touches it.
+
+From `infra/`:
+
+```sh
+aws sso login --profile dev
+# Does the account already have GitHub's OIDC provider? (one per account)
+aws iam list-open-id-connect-providers --profile dev
+
+# If not:
+npx cdk diff   --app "npx tsx bin/github-deploy.ts" --profile dev
+npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev
+
+# If it does, reuse it instead of creating a second one (which fails):
+npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev \
+  -c existingOidcProviderArn=arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
+```
+
+Copy the `DeployRoleArn` output; it is the `AWS_DEPLOY_ROLE_ARN` secret below. `us-east-2` must
+already be bootstrapped (it is if you have deployed the portfolio before).
+
+What a deploy can change is what CloudFormation can change through the bootstrap's execution role,
+the same as your manual deploys. By default `cdk bootstrap` gives that role `AdministratorAccess`;
+you can narrow it with `cdk bootstrap --cloudformation-execution-policies <policy ARN>`.
+
+### 2. Create the `production` environment
+
+GitHub → the repository → **Settings → Environments → New environment** → name it `production`
+(exactly; the role's trust policy names it). Then, on that environment:
+
+- **Deployment branches and tags** (required): choose "Selected branches and tags" and add `main`.
+  The role trusts any job that runs in the `production` environment; it cannot see the branch or the
+  workflow file. Without this rule, anyone with write access could push a branch whose own workflow
+  names `environment: production` and get AWS access, skipping `deploy.yml`'s main-only checks.
+  With it, GitHub refuses the environment (and so the token) to anything but `main`.
+- **Required reviewers** (recommended): add yourself. Every run then waits for your approval before
+  the deploy job starts, and the deploy uses `--require-approval never`, so this is where you review.
+  Leave "Prevent self-review" off, since you are the only reviewer.
+
+Optional hardening: GitHub can put the branch and workflow file into the token's subject (a custom
+OIDC subject template for the repository). The role's `sub` condition would then have to change to
+match; it is not needed while the branch rule above is in place.
+
+### 3. Add the secrets and variables
+
+Add the secrets and six of the variables to the **`production` environment**, so only the deploy job
+can read them: **Settings → Environments → production → Environment secrets / Environment variables**.
+They are also listed under **Settings → Secrets and variables → Actions**, with the environment shown.
+
+`SITE_URL` is the exception: add it as a **repository variable** (**Settings → Secrets and variables →
+Actions → Variables → New repository variable**). The build job needs it and, on purpose, does not run
+in the environment (see "Why two jobs" below). It is the public site address, not a secret. Do not
+also create an environment variable with the same name: the deploy job would use that one, and the
+build and the deploy could disagree.
+
+Secrets (2, environment `production`):
+
+| Name | Example | What it is |
+| --- | --- | --- |
+| `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::123456789012:role/GithubDeployStack-DeployRole…` | The `DeployRoleArn` output of step 1 |
+| `BUDGET_ALERT_EMAIL` | `you@example.com` | Recipient of the AWS Budget alerts (FR-033); kept out of the public repo |
+
+Variables (7: `SITE_URL` in the repository, the other six in environment `production`):
+
+| Name | Example | What it is |
+| --- | --- | --- |
+| `SITE_URL` (repository) | `https://d1234abcd.cloudfront.net` | The `SiteUrl` output of PortfolioStack (or your domain); used for the build, the CV PDF and `-c siteUrl` |
+| `AWS_REGION` | `us-east-2` | Must be `us-east-2` (the stack and the role are fixed to it) |
+| `CHAT_PROVIDER` | `anthropic` | `anthropic` or `fake` |
+| `CHAT_MODEL_ID` | `claude-haiku-5-5` | Model for the assistant |
+| `CHAT_EFFORT` | `low` | `low`, `medium` or `high` |
+| `SPEND_CAP_DAILY_USD` | `0.25` | Daily assistant spending cap (FR-021) |
+| `SPEND_CAP_MONTHLY_USD` | `5` | Monthly assistant spending cap (FR-021) |
+
+Do not also set `SITE_URL` as an environment variable.
+
+Use the same values as your manual deploys. With the GitHub CLI instead of the web page:
+
+```sh
+gh secret set AWS_DEPLOY_ROLE_ARN --env production      # prompts for the value
+gh secret set BUDGET_ALERT_EMAIL  --env production
+gh variable set AWS_REGION --env production --body us-east-2
+gh variable set SITE_URL --body https://<id>.cloudfront.net   # repository variable: no --env
+# … and CHAT_PROVIDER, CHAT_MODEL_ID, CHAT_EFFORT, SPEND_CAP_DAILY_USD, SPEND_CAP_MONTHLY_USD
+```
+
+### What never goes to GitHub
+
+The site's runtime secrets stay in SSM Parameter Store, created by hand with the AWS CLI as before,
+and the Lambda function reads them at runtime:
+
+- `/portfolio/anthropic-api-key` (the Anthropic API key)
+- `/portfolio/visitor-hash-secret` (the HMAC key for visitor hashes)
+
+No AWS access keys are stored anywhere: the workflow gets 1-hour credentials through OIDC.
+
+### Why two jobs
+
+`npm ci`, `next build` and Playwright run a lot of third-party code. In a job with `id-token: write`
+every step can request the OIDC token the role trusts, not only the AWS step. So the **build** job
+(app dependencies, build, `package:lambda`, `cv:pdf`) has no environment and no `id-token`
+permission, and hands its output to the **deploy** job as a one-day artifact (`lambda.zip`,
+`.next/static`, `cv.pdf`). The deploy job installs only `infra/`'s dependencies (CDK, tsx), with `--ignore-scripts`, downloads
+that artifact and runs `cdk deploy`. The lockfiles are the guard for the few packages that remain.
+
+## Running a deploy
+
+- Web: **Actions → Deploy → Run workflow**, keep "Use workflow from" on `main`, click **Run workflow**.
+- CLI: `gh workflow run deploy.yml --ref main`, then `gh run watch`.
+
+If the environment has a required reviewer, open the run and click **Review deployments → Approve
+and deploy** once CI is green.
+
+## The CV PDF
+
+`private/` is gitignored, so CI has no `private/cv.pdf`. The workflow renders it from
+`content/cv.mdx` of the same commit with `npm run cv:pdf` (one A4 page, real text, footer
+"CV version <pdfVersion>"). Synth still fails if the file is missing, so a deploy never ships
+without a CV. To change the CV, edit `content/cv.mdx` (and bump `pdfVersion`), merge, and deploy.
+
+CI also renders it on every pull request (to a temp file, with `-- --out`), so a CV that no longer fits
+one page fails in its pull request, not at deploy. The script only replaces the target once the
+new PDF passes that check.
+
+Locally, `npm run cv:pdf` **overwrites `private/cv.pdf`** (it needs `npx playwright install chromium`
+once). Manual deploys upload whatever `private/cv.pdf` holds, so you can keep using your own PDF there;
+the next CI deploy replaces it in S3 with the rendered one.
+
+## CloudFront cache
+
+Nothing to do by hand. The stack invalidates `/*` once per new build (the `InvalidateDistribution`
+custom resource), after the new function code and static files are in place. A CI build always counts
+as a new build, so every CI deploy invalidates. The CV is served through short-lived S3 links, not
+the CloudFront cache, so a new CV is live as soon as the deploy finishes.
+
+## Rollback
+
+The workflow deploys only `main`, so a rollback goes through `main`:
+
+1. On GitHub, open the merged pull request that broke the site and click **Revert**. Merge the revert
+   pull request (CI runs on it as usual).
+2. Run **Deploy** again. It deploys the reverted `main`.
+
+Faster, without a revert: open an earlier successful Deploy run and click **Re-run all jobs**. A re-run
+uses that run's commit, so it redeploys the older version (CI runs again on it first). The next normal
+run deploys the current `main` again, so revert on `main` too if the bad change must stay out.
+
+If you need the old version live before CI finishes, deploy it from your machine:
+`git checkout <good commit>`, then the manual steps in
+`specs/001-portfolio-site/checklists/deploy-handoff-mvp.md` (section 5) with `--profile dev`.
+DynamoDB data and the S3 buckets are kept across deploys either way.
+
+## Turning deploys off
+
+- **Pause**: Actions → Deploy → `…` → **Disable workflow** (re-enable the same way).
+- **Block in the environment**: Settings → Environments → production → Deployment branches and
+  tags → remove `main` (no branch can deploy), or keep a required reviewer and reject runs.
+- **Remove AWS access entirely**: from `infra/`,
+  `npx cdk destroy --app "npx tsx bin/github-deploy.ts" --profile dev`. If you imported an existing
+  OIDC provider, destroy leaves that provider in place.
+
+## Deploying automatically on every merge (later, if you want it)
+
+Today the workflow runs only when you start it. To deploy on every push to `main`, add a `push`
+trigger next to `workflow_dispatch` in `.github/workflows/deploy.yml`:
+
+```yaml
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+```
+
+Everything else stays: main only, CI first, the `production` environment (keep a required reviewer
+if you still want to approve each deploy), one deploy at a time.
+
+## Troubleshooting
+
+- **"Not set for the production environment: …"** or **"Set the SITE_URL repository variable"**: add
+  the named secrets or variables (step 3), each where the table says.
+- **"Not authorized to perform sts:AssumeRoleWithWebIdentity"**: the environment is not named exactly
+  `production`, the role stack was deployed from a different repository name, or the
+  `AWS_DEPLOY_ROLE_ARN` secret holds another role.
+- **`cv:pdf` says the PDF has 2 pages**: `content/cv.mdx` no longer fits one page; shorten it.
+- **"is missing. Put the CV PDF there"** in synth: the `Render the CV PDF` step did not run or failed.

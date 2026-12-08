@@ -25,6 +25,16 @@
 > where it refers to the page: US5 (scenario 1 and the Independent Test), FR-001 and FR-023. The
 > Input quote is the original request and stays as written.
 
+> **Amendment 2026-12-08 (owner request).** Deploys can also run from GitHub Actions. The `Deploy`
+> workflow (`.github/workflows/deploy.yml`) runs the full CI checks on `main`, builds the app and
+> the CV PDF from that commit, and runs `cdk deploy`. The first request was a deploy on every merge
+> to `main`; the same day Mauricio decided it must be started by hand, so it runs **only when he
+> starts it** (`workflow_dispatch`), only on `main`, and only through the GitHub `production`
+> environment, which can require his approval. He still controls the AWS side: he deploys the
+> deploy-role stack himself, and that role can only assume the CDK bootstrap roles. Secrets the site
+> reads at runtime (Anthropic key, visitor-hash secret) stay in SSM and never go to GitHub. Tasks
+> T121–T126; setup in `docs/deploy.md`.
+
 **Input**: User description: "A personal portfolio site for Mauricio, a backend-leaning full-stack
 developer from Cochabamba, Bolivia, that helps recruiters and hiring managers decide to interview
 him. Pages: Home, About, CV (HTML + private short-lived PDF link), Projects (case studies), AI
