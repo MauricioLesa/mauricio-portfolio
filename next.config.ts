@@ -4,6 +4,8 @@ import { API_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from "./sr
 const nextConfig: NextConfig = {
   // Self-contained server bundle for Lambda (packaged by scripts/package-lambda.ts, T034).
   output: "standalone",
+  // No `X-Powered-By: Next.js` response header: it tells visitors nothing and advertises the stack.
+  poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
   // T048: CloudFront follows the origin's Cache-Control (infra/lib/portfolio-stack.ts). Everything

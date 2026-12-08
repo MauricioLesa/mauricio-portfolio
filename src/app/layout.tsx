@@ -10,9 +10,12 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Not preloaded: only inline code uses it (some MDX pages, the evals model id, chat traces), so a
+// preload on every page fetched a font most pages never render.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
