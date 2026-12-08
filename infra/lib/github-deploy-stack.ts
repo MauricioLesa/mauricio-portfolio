@@ -12,11 +12,25 @@ import { Construct } from 'constructs';
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
 const STS_AUDIENCE = 'sts.amazonaws.com';
 /**
- * Jobs of this repository that run in the `production` environment get a token with this subject. The
- * subject names no branch, so the environment's deployment-branch rule (main only, docs/deploy.md) is
- * what keeps other branches out.
+ * The GitHub environment the deploy job runs in, created by the owner in the repository settings.
+ * .github/workflows/deploy.yml must name the same one (checked in infra/test/github-deploy-stack.test.ts).
  */
-const TRUSTED_SUBJECT = 'repo:MauricioLesa/mauricio-portfolio:environment:production';
+export const DEPLOY_ENVIRONMENT = 'AWS deploy';
+
+/**
+ * How GitHub names this repository in OIDC subjects. Repositories created after 2026-07-15 use the
+ * immutable form `repo:<owner>@<owner id>/<repo>@<repo id>`, which survives renames; this one
+ * (created 2026-11-09) does. Read from GET /repos/MauricioLesa/mauricio-portfolio/actions/oidc/customization/sub
+ * (`sub_claim_prefix`). Both IDs are public.
+ */
+const GITHUB_SUBJECT_PREFIX = 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721';
+
+/**
+ * Jobs of this repository that run in the deploy environment get a token with this subject. GitHub
+ * writes the environment name verbatim (only `:` is escaped, as %3A). The subject names no branch,
+ * so the environment's deployment-branch rule (main only, docs/deploy.md) keeps other branches out.
+ */
+const TRUSTED_SUBJECT = `${GITHUB_SUBJECT_PREFIX}:environment:${DEPLOY_ENVIRONMENT.replaceAll(':', '%3A')}`;
 /** The default `cdk bootstrap` qualifier; the portfolio uses the default bootstrap. */
 const BOOTSTRAP_QUALIFIER = 'hnb659fds';
 const BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'];
@@ -67,7 +81,7 @@ export class GithubDeployStack extends Stack {
 
     new CfnOutput(this, 'DeployRoleArn', {
       value: role.roleArn,
-      description: 'Save as the AWS_DEPLOY_ROLE_ARN secret of the GitHub production environment',
+      description: `Save as the AWS_DEPLOY_ROLE_ARN secret of the GitHub "${DEPLOY_ENVIRONMENT}" environment`,
     });
   }
 }

@@ -29,8 +29,8 @@
 > workflow (`.github/workflows/deploy.yml`) runs the full CI checks on `main`, builds the app and
 > the CV PDF from that commit, and runs `cdk deploy`. The first request was a deploy on every merge
 > to `main`; the same day Mauricio decided it must be started by hand, so it runs **only when he
-> starts it** (`workflow_dispatch`), only on `main`, and only through the GitHub `production`
-> environment, which can require his approval. He still controls the AWS side: he deploys the
+> starts it** (`workflow_dispatch`), only on `main`, and only through the GitHub `AWS deploy`
+> environment (his name for it), which can require his approval. He still controls the AWS side: he deploys the
 > deploy-role stack himself, and that role can only assume the CDK bootstrap roles. Secrets the site
 > reads at runtime (Anthropic key, visitor-hash secret) stay in SSM and never go to GitHub. Tasks
 > T121–T126; setup in `docs/deploy.md`.

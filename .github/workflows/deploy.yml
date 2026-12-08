@@ -7,7 +7,7 @@ name: Deploy
 #   push:
 #     branches: [main]
 # AWS access is OIDC to the role of infra/lib/github-deploy-stack.ts, which trusts only jobs in the
-# `production` environment; no AWS keys are stored in GitHub.
+# "AWS deploy" environment; no AWS keys are stored in GitHub.
 on:
   workflow_dispatch:
 
@@ -101,7 +101,8 @@ jobs:
     if: github.repository == 'MauricioLesa/mauricio-portfolio' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The role's trust policy accepts only this environment; required reviewers on it gate the deploy.
-    environment: production
+    # Must match DEPLOY_ENVIRONMENT in infra/lib/github-deploy-stack.ts (an infra test checks it).
+    environment: "AWS deploy"
     timeout-minutes: 30
     permissions:
       contents: read
@@ -118,7 +119,7 @@ jobs:
       SPEND_CAP_MONTHLY_USD: ${{ vars.SPEND_CAP_MONTHLY_USD }}
     steps:
       # Names only, never values: secrets are masked in logs, but nothing here should depend on that.
-      - name: Check the production secrets and variables
+      - name: Check the deploy environment's secrets and variables
         env:
           AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           BUDGET_ALERT_EMAIL: ${{ secrets.BUDGET_ALERT_EMAIL }}
@@ -130,7 +131,7 @@ jobs:
             if [ -z "${value//[[:space:]]/}" ]; then missing+=("$name"); fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Not set for the production environment (docs/deploy.md, step 3): ${missing[*]}"
+            echo "::error::Not set for the AWS deploy environment (docs/deploy.md, step 3): ${missing[*]}"
             exit 1
           fi
           # PortfolioStack and the deploy role are both fixed to us-east-2.

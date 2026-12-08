@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { GithubDeployStack } from '../lib/github-deploy-stack';
+import { DEPLOY_ENVIRONMENT, GithubDeployStack } from '../lib/github-deploy-stack';
 
 // T123: the role GitHub Actions assumes to deploy. Its trust and its permissions are the security
 // boundary of the deploy workflow, so they are asserted exactly.
@@ -74,7 +76,7 @@ describe('GithubDeployStack', () => {
     });
   });
 
-  it('trusts only this repository\'s production environment, with exact subject and audience', () => {
+  it('trusts only this repository\'s "AWS deploy" environment, with exact subject and audience', () => {
     const providers = Object.keys(template.findResources('AWS::IAM::OIDCProvider'));
     expect(trustStatements(template)).toEqual([
       {
@@ -85,7 +87,10 @@ describe('GithubDeployStack', () => {
         Condition: {
           StringEquals: {
             'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': 'repo:MauricioLesa/mauricio-portfolio:environment:production',
+            // Written out, not built from the constants: the immutable subject form of this repository,
+            // and the environment name verbatim, space included.
+            'token.actions.githubusercontent.com:sub':
+              'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS deploy',
           },
         },
       },
@@ -129,5 +134,16 @@ describe('GithubDeployStack', () => {
 
   it('refuses a stack without a concrete region, because the bootstrap role names include it', () => {
     expect(() => new GithubDeployStack(new App(), 'NoRegion', {})).toThrow(/region/);
+  });
+});
+
+describe('.github/workflows/deploy.yml', () => {
+  // The role trusts one environment name; a workflow naming another would get no AWS access.
+  it('deploys in the environment the role trusts', () => {
+    const workflow = readFileSync(join(__dirname, '..', '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+    const environments = [...workflow.matchAll(/^\s+environment:\s*(.+?)\s*$/gm)].map(([, name = '']) =>
+      name.replace(/^(["'])(.*)\1$/, '$2'),
+    );
+    expect(environments).toEqual([DEPLOY_ENVIRONMENT]);
   });
 });

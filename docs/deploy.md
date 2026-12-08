@@ -8,7 +8,7 @@ deploy does, from a clean machine, and only when you start it:
    and e2e tests) on that commit. Nothing deploys if CI fails.
 3. **Build.** A job without AWS access runs `npm ci`, `npm run build`, `npm run package:lambda`
    and renders the CV PDF with `npm run cv:pdf`.
-4. **Approval.** The deploy job runs in the GitHub `production` environment. If you add yourself as
+4. **Approval.** The deploy job runs in the GitHub `AWS deploy` environment. If you add yourself as
    a required reviewer, the run waits for you to click "Approve and deploy".
 5. **Deploy.** It checks that every secret and variable below is set (it names the missing ones,
    never values), takes the build output, signs in to AWS through OIDC and runs
@@ -26,7 +26,7 @@ repositories.
 
 `infra/lib/github-deploy-stack.ts` creates the GitHub OIDC provider and the role the workflow
 assumes. The role is trusted only by jobs of `MauricioLesa/mauricio-portfolio` running in the
-`production` environment, keeps sessions to 1 hour, and may do one thing: assume the four CDK
+`AWS deploy` environment, keeps sessions to 1 hour, and may do one thing: assume the four CDK
 bootstrap roles of `us-east-2` (`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-<account>-us-east-2`).
 It is its own CDK app, so `cdk deploy` of the portfolio never touches it.
 
@@ -49,19 +49,27 @@ npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev \
 Copy the `DeployRoleArn` output; it is the `AWS_DEPLOY_ROLE_ARN` secret below. `us-east-2` must
 already be bootstrapped (it is if you have deployed the portfolio before).
 
+**Already deployed it before 2026-12-08?** That version trusted an environment named `production`.
+Redeploy it once so it trusts `AWS deploy` (the role ARN stays the same):
+`npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (add the same
+`-c existingOidcProviderArn=…` if you used it the first time).
+
 What a deploy can change is what CloudFormation can change through the bootstrap's execution role,
 the same as your manual deploys. By default `cdk bootstrap` gives that role `AdministratorAccess`;
 you can narrow it with `cdk bootstrap --cloudformation-execution-policies <policy ARN>`.
 
-### 2. Create the `production` environment
+### 2. The `AWS deploy` environment
 
-GitHub → the repository → **Settings → Environments → New environment** → name it `production`
-(exactly; the role's trust policy names it). Then, on that environment:
+GitHub → the repository → **Settings → Environments**. The environment is named `AWS deploy`
+(exactly, with the space and capitals): the role's trust policy and `deploy.yml` both name it, from
+`DEPLOY_ENVIRONMENT` in `infra/lib/github-deploy-stack.ts`, and an infra test keeps the two equal.
+To rename it, change that constant and `deploy.yml` together, then redeploy the role stack. On that
+environment:
 
 - **Deployment branches and tags** (required): choose "Selected branches and tags" and add `main`.
-  The role trusts any job that runs in the `production` environment; it cannot see the branch or the
+  The role trusts any job that runs in the `AWS deploy` environment; it cannot see the branch or the
   workflow file. Without this rule, anyone with write access could push a branch whose own workflow
-  names `environment: production` and get AWS access, skipping `deploy.yml`'s main-only checks.
+  names `environment: "AWS deploy"` and get AWS access, skipping `deploy.yml`'s main-only checks.
   With it, GitHub refuses the environment (and so the token) to anything but `main`.
 - **Required reviewers** (recommended): add yourself. Every run then waits for your approval before
   the deploy job starts, and the deploy uses `--require-approval never`, so this is where you review.
@@ -73,8 +81,8 @@ match; it is not needed while the branch rule above is in place.
 
 ### 3. Add the secrets and variables
 
-Add the secrets and six of the variables to the **`production` environment**, so only the deploy job
-can read them: **Settings → Environments → production → Environment secrets / Environment variables**.
+Add the secrets and six of the variables to the **`AWS deploy` environment**, so only the deploy job
+can read them: **Settings → Environments → AWS deploy → Environment secrets / Environment variables**.
 They are also listed under **Settings → Secrets and variables → Actions**, with the environment shown.
 
 `SITE_URL` is the exception: add it as a **repository variable** (**Settings → Secrets and variables →
@@ -83,14 +91,14 @@ in the environment (see "Why two jobs" below). It is the public site address, no
 also create an environment variable with the same name: the deploy job would use that one, and the
 build and the deploy could disagree.
 
-Secrets (2, environment `production`):
+Secrets (2, environment `AWS deploy`):
 
 | Name | Example | What it is |
 | --- | --- | --- |
 | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::123456789012:role/GithubDeployStack-DeployRole…` | The `DeployRoleArn` output of step 1 |
 | `BUDGET_ALERT_EMAIL` | `you@example.com` | Recipient of the AWS Budget alerts (FR-033); kept out of the public repo |
 
-Variables (7: `SITE_URL` in the repository, the other six in environment `production`):
+Variables (7: `SITE_URL` in the repository, the other six in environment `AWS deploy`):
 
 | Name | Example | What it is |
 | --- | --- | --- |
@@ -107,9 +115,9 @@ Do not also set `SITE_URL` as an environment variable.
 Use the same values as your manual deploys. With the GitHub CLI instead of the web page:
 
 ```sh
-gh secret set AWS_DEPLOY_ROLE_ARN --env production      # prompts for the value
-gh secret set BUDGET_ALERT_EMAIL  --env production
-gh variable set AWS_REGION --env production --body us-east-2
+gh secret set AWS_DEPLOY_ROLE_ARN --env "AWS deploy"     # prompts for the value
+gh secret set BUDGET_ALERT_EMAIL  --env "AWS deploy"
+gh variable set AWS_REGION --env "AWS deploy" --body us-east-2
 gh variable set SITE_URL --body https://<id>.cloudfront.net   # repository variable: no --env
 # … and CHAT_PROVIDER, CHAT_MODEL_ID, CHAT_EFFORT, SPEND_CAP_DAILY_USD, SPEND_CAP_MONTHLY_USD
 ```
@@ -184,7 +192,7 @@ DynamoDB data and the S3 buckets are kept across deploys either way.
 ## Turning deploys off
 
 - **Pause**: Actions → Deploy → `…` → **Disable workflow** (re-enable the same way).
-- **Block in the environment**: Settings → Environments → production → Deployment branches and
+- **Block in the environment**: Settings → Environments → AWS deploy → Deployment branches and
   tags → remove `main` (no branch can deploy), or keep a required reviewer and reject runs.
 - **Remove AWS access entirely**: from `infra/`,
   `npx cdk destroy --app "npx tsx bin/github-deploy.ts" --profile dev`. If you imported an existing
@@ -202,15 +210,18 @@ on:
     branches: [main]
 ```
 
-Everything else stays: main only, CI first, the `production` environment (keep a required reviewer
+Everything else stays: main only, CI first, the `AWS deploy` environment (keep a required reviewer
 if you still want to approve each deploy), one deploy at a time.
 
 ## Troubleshooting
 
-- **"Not set for the production environment: …"** or **"Set the SITE_URL repository variable"**: add
+- **"Not set for the AWS deploy environment: …"** or **"Set the SITE_URL repository variable"**: add
   the named secrets or variables (step 3), each where the table says.
 - **"Not authorized to perform sts:AssumeRoleWithWebIdentity"**: the environment is not named exactly
-  `production`, the role stack was deployed from a different repository name, or the
-  `AWS_DEPLOY_ROLE_ARN` secret holds another role.
+  `AWS deploy`, the role stack in AWS still has an older subject (redeploy it, step 1), or the
+  `AWS_DEPLOY_ROLE_ARN` secret holds another role. The subject the role expects is
+  `repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS deploy`: GitHub uses the
+  owner and repository IDs for this repository (`sub_claim_prefix` in
+  `gh api repos/MauricioLesa/mauricio-portfolio/actions/oidc/customization/sub`).
 - **`cv:pdf` says the PDF has 2 pages**: `content/cv.mdx` no longer fits one page; shorten it.
 - **"is missing. Put the CV PDF there"** in synth: the `Render the CV PDF` step did not run or failed.

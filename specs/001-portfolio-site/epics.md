@@ -23,7 +23,7 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 Order 1 epics touch separate folders and can run in parallel.
 
 Added 2026-12-08 (owner request): `epic/deploy-from-ci`, a GitHub Actions deploy that Mauricio starts by
-hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `production`
+hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `AWS deploy`
 environment. He keeps control of the AWS setup. Tasks T121–T126, tasks.md section 11c.
 
 Amendment 2026-12-02 (owner decision): the "How I work with AI" page that `epic/us5-engineering-pages` built

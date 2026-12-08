@@ -14,7 +14,7 @@ The site is a portfolio of nine pages plus an AI assistant grounded in the CV an
 
 > **Amendment 2026-12-08 (owner request)**: deploys can run from CI. `.github/workflows/deploy.yml`
 > is started by hand (`workflow_dispatch`, `main` only), calls `ci.yml` as its first job, then
-> deploys through the GitHub `production` environment. AWS access is GitHub OIDC to a role from the
+> deploys through the GitHub `AWS deploy` environment. AWS access is GitHub OIDC to a role from the
 > separate `GithubDeployStack` (`infra/lib/github-deploy-stack.ts`, its own CDK app), whose only
 > permission is to assume the CDK bootstrap roles. CI renders `private/cv.pdf` from `content/cv.mdx`
 > with `npm run cv:pdf`, so every CI deploy ships the CV of the same commit. Principle V holds: the
