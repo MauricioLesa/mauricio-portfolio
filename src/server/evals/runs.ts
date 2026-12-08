@@ -6,11 +6,11 @@ import { SEEDED_EVAL_RUNS } from './seed';
 
 // T098: the eval runs the Evals page shows. The contract reads them from DynamoDB (PK "EVALRUN",
 // SK "<startedAt>#<runId>"), but the Store and the runner's persistence aren't built yet
-// (T015-T018, T085). Until then the owner records a real run by adding it to
-// evals/results/runs.json (never with the assistant's answers or the grader's reasons, see
-// RecordedEvalCaseResult), and the deployed site (AWS_MODE=real) shows that file. Fake mode never
-// shows it, so local runs and e2e tests are deterministic: no runs, or the sample runs with
-// SEED_EVALS=1.
+// (T015-T018, T085). Until then the owner records a real run with `npm run eval -- --record`,
+// which appends it to evals/results/runs.json (never with the assistant's answers or the grader's
+// reasons, see RecordedEvalCaseResult), and the deployed site (AWS_MODE=real) shows that file.
+// Fake mode never shows it, so local runs and e2e tests are deterministic: no runs, or the sample
+// runs with SEED_EVALS=1.
 
 export type EvalRunSource = 'recorded' | 'seeded' | 'none';
 
