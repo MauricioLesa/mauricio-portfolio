@@ -174,6 +174,7 @@ The workflow deploys only `main`, so a rollback goes through `main`:
 Faster, without a revert: open an earlier successful Deploy run and click **Re-run all jobs**. A re-run
 uses that run's commit, so it redeploys the older version (CI runs again on it first). The next normal
 run deploys the current `main` again, so revert on `main` too if the bad change must stay out.
+GitHub only allows re-running runs from the last 30 days.
 
 If you need the old version live before CI finishes, deploy it from your machine:
 `git checkout <good commit>`, then the manual steps in

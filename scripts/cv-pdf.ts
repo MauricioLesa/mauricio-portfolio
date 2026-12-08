@@ -23,6 +23,9 @@ async function main() {
   const draft = `${out}.draft`;
   try {
     const pages = await printHtmlToPdf(renderCvHtml(cv, siteUrl), draft);
+    if (pages < 1) {
+      throw new Error('The CV PDF has no pages; the render failed.');
+    }
     if (pages > CV_MAX_PAGES) {
       throw new Error(`The CV has ${pages} pages, more than ${CV_MAX_PAGES}; shorten content/cv.mdx.`);
     }
