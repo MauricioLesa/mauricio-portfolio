@@ -11,10 +11,10 @@ import { EvalResultsFile } from '@/server/evals/schemas';
 // T085 (--record): a run with the fake model (the unit tests pin CHAT_PROVIDER=fake) is recorded in
 // a results file that validates and that the Evals page's loader shows.
 
-async function fakeRun(maxCostUsd = 1) {
+async function fakeRun(maxCostUsd = 1, modelId = 'fake') {
   return runEvalCases(loadEvalCases(), {
     model: await getChatModel(),
-    modelId: 'fake',
+    modelId,
     publicEmail: 'me@example.com',
     maxCostUsd,
   });
@@ -35,8 +35,9 @@ describe('runEvalCases with the fake model', () => {
   });
 
   it('stops mid-run once the cost so far reaches the limit', async () => {
-    // The fake model reports token usage, so each case costs a little more than nothing.
-    const { results, complete } = await fakeRun(1e-9);
+    // The fake model id is priced at 0 (FAKE_MODEL_ID), so price the fake model's token usage as a
+    // real model: each case then costs a little more than nothing and the limit is hit mid-run.
+    const { results, complete } = await fakeRun(1e-9, 'claude-haiku-5-5');
     expect(results[0]!.costUsd).toBeGreaterThan(0);
     expect(results).toHaveLength(1);
     expect(complete).toBe(false);
