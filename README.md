@@ -42,7 +42,7 @@ npm run dev                   # http://localhost:3000
 ```
 
 By default `AWS_MODE` and `CHAT_PROVIDER` are `fake`: the assistant uses a scripted fake model,
-counters live in memory and the CV link serves a test PDF. No AWS account or API key is needed.
+counters live in memory, and `/cv.pdf` is whatever `npm run cv:pdf` last rendered. No AWS account or API key is needed.
 Real keys never go in the repo; `.env.example` lists the settings with placeholder values only.
 
 ## Scripts
