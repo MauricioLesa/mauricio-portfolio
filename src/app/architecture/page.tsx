@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
 import { Mdx } from "@/components/Mdx";
 import { getPage } from "@/server/content";
+import { metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = { title: "Architecture" };
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: "/architecture",
+    title: "Architecture",
+    description:
+      "How this site runs on AWS (CloudFront, Lambda, DynamoDB) with the Anthropic API, and the security, cost and testing practices behind it.",
+  });
+}
 
 // Architecture (FR-024): the diagram, a written explanation of the same thing, and the good practices.
 export default async function ArchitecturePage() {

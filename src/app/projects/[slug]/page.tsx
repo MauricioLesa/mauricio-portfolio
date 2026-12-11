@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/JsonLd";
 import { Mdx } from "@/components/Mdx";
 import { getProject, getProjectSlugs } from "@/server/content";
+import { NAV_ITEMS } from "@/components/nav-items";
+import { caseStudyGraph } from "@/server/seo/jsonLd";
+import { getSiteUrl } from "@/server/site-url";
+import { caseStudyHref } from "@/shared/paths";
+import { getPersonJsonLd, metadataFor } from "../../_seo/page-seo";
 
 // Every case study is prerendered at build time, and src/proxy.ts answers unknown slugs with a 404
 // before they reach this page (with Cache Components on, `dynamicParams` isn't available). The
@@ -10,6 +16,12 @@ import { getProject, getProjectSlugs } from "@/server/content";
 // shell URL-specific, so it opts out of instant-navigation validation: each known slug is still a
 // fully prerendered page, so navigating to a case study stays fast.
 export const instant = false;
+
+/** Home, then Projects, with their menu labels. */
+const BREADCRUMB_PARENTS = NAV_ITEMS.filter((item) => item.href === "/" || item.href === "/projects").map((item) => ({
+  name: item.label,
+  path: item.href,
+}));
 
 export async function generateStaticParams() {
   const slugs = await getProjectSlugs();
@@ -19,7 +31,12 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/projects/[slug]">): Promise<Metadata> {
   const project = await getProject((await params).slug);
   if (!project) return {};
-  return { title: project.title, description: project.summary };
+  return metadataFor({
+    path: caseStudyHref(project.slug),
+    title: project.title,
+    description: project.summary,
+    publishedTime: project.publishedAt,
+  });
 }
 
 // A case study (FR-004). The body's H2 sections (Problem, Architecture, Trade-offs, Results) are
@@ -27,9 +44,17 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
 export default async function CaseStudyPage({ params }: PageProps<"/projects/[slug]">) {
   const project = await getProject((await params).slug);
   if (!project) notFound();
+  const structuredData = caseStudyGraph(
+    project,
+    await getPersonJsonLd(),
+    getSiteUrl(),
+    caseStudyHref(project.slug),
+    BREADCRUMB_PARENTS,
+  );
 
   return (
     <article className="flex flex-col gap-6">
+      <JsonLd data={structuredData} />
       <p>
         <Link href="/projects">← All projects</Link>
       </p>

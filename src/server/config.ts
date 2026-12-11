@@ -46,6 +46,9 @@ const ConfigSchema = z.object({
 
   NEXT_PUBLIC_SITE_URL: optional(z.url()),
   NEXT_PUBLIC_SITE_NAME: optional(z.string()),
+  // The content of Google Search Console's `google-site-verification` meta tag. Not a secret (every
+  // visitor can read it); baked into the prerendered pages, so export it before `npm run build`.
+  NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: optional(z.string()),
   NEXT_PUBLIC_UMAMI_WEBSITE_ID: optional(z.string()),
 });
 

@@ -1,15 +1,29 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
 import { Mdx } from "@/components/Mdx";
 import { getPage } from "@/server/content";
+import { jsonLdGraph, profilePageJsonLd } from "@/server/seo/jsonLd";
+import { getSiteUrl } from "@/server/site-url";
+import { getPersonJsonLd, metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = { title: "About" };
+const PATH = "/about";
+
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: PATH,
+    title: "About",
+    description:
+      "My background as a full-stack engineer, the stack I work with (Node.js, TypeScript, React, Next.js, AWS) and what I am learning now.",
+  });
+}
 
 // About (FR-003): background, the stack and the "Learning now" list.
 export default async function About() {
-  const about = await getPage("about");
+  const [about, person] = await Promise.all([getPage("about"), getPersonJsonLd()]);
 
   return (
     <div className="flex flex-col gap-8">
+      <JsonLd data={jsonLdGraph(profilePageJsonLd(person, getSiteUrl(), PATH))} />
       <h1 className="text-3xl font-bold">About</h1>
 
       <section aria-labelledby="background-heading" className="flex flex-col gap-3">

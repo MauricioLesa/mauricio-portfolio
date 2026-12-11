@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
+import { getConfig } from "@/server/config";
 import { getCv, getPublicEmail } from "@/server/content";
+import { getSiteUrl } from "@/server/site-url";
+import { rootMetadata } from "./_seo/metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -20,10 +23,11 @@ const geistMono = Geist_Mono({
 
 export async function generateMetadata(): Promise<Metadata> {
   const cv = await getCv();
-  return {
-    title: { default: `${cv.name} · ${cv.headline}`, template: `%s · ${cv.name}` },
-    description: cv.headline,
-  };
+  return rootMetadata({
+    cv,
+    siteUrl: getSiteUrl(),
+    googleSiteVerification: getConfig().NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+  });
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

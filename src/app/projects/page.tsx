@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import { ProjectCard } from "@/components/ProjectCard";
 import { getProjects } from "@/server/content";
+import { metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = { title: "Projects" };
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: "/projects",
+    title: "Projects",
+    description: "Case studies of my projects, each with the problem, the architecture, the trade-offs and the results.",
+  });
+}
 
 // The Projects list (FR-001): every project, newest first, each linking to its case study.
 export default async function ProjectsPage() {

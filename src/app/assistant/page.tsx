@@ -1,8 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Chat } from '@/components/chat/Chat';
+import { metadataFor } from '../_seo/page-seo';
 
-export const metadata: Metadata = { title: 'AI assistant' };
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: '/assistant',
+    title: 'AI assistant',
+    description:
+      "Ask an AI assistant about my projects, skills and experience. It answers from my real CV and says so when it doesn't know.",
+  });
+}
 
 // T080: the assistant page.
 export default function AssistantPage() {

@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import { Mdx } from "@/components/Mdx";
 import { getPage } from "@/server/content";
 import type { GUARDRAIL_CATEGORY_IDS } from "@/server/content/schemas";
+import { metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = { title: "Guardrails" };
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: "/guardrails",
+    title: "Guardrails",
+    description:
+      "What the AI assistant on this site refuses to do, and why: off-topic requests, its own instructions, private contact data and invented claims.",
+  });
+}
 
 // Typed by the schema's ids so a new category fails the typecheck until it has a heading.
 const CATEGORY_HEADINGS: Record<(typeof GUARDRAIL_CATEGORY_IDS)[number], string> = {
