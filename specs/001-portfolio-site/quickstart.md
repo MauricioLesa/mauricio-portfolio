@@ -32,7 +32,8 @@ development.
 | `SPEND_CAP_DAILY_USD` / `SPEND_CAP_MONTHLY_USD` | server | no | `0.25` / `5` (FR-021) |
 | `RATE_LIMIT_CHAT_PER_HOUR` / `RATE_LIMIT_CV_PER_HOUR` | server | no | `20` / `10` (FR-020, FR-032) |
 | `EVAL_MAX_COST_USD` | eval runner | no | Stops an eval run when it reaches this cost (default `1`) |
-| `NEXT_PUBLIC_SITE_URL` | client, server | no (public) | Canonical URL |
+| `NEXT_PUBLIC_SITE_URL` | client, server | no (public) | Canonical URL; export it before `npm run build` too, the prerendered pages bake it in (docs/seo.md) |
+| `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | server, build time | no (public, it is in every page head) | Google Search Console meta-tag value; export it before `npm run build` (docs/seo.md) |
 | `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | client | no (public ID, not a credential) | Analytics |
 | `DOMAIN_NAME` | CDK | no | Optional custom domain |
 | `BUDGET_ALERT_EMAIL` | CDK | no | Recipient for the $5 and $8 alerts (FR-033) |

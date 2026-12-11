@@ -20,6 +20,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { findWrongCanonicals, hasCanonicals } from './site-url-check';
 
 const root = resolve(__dirname, '..');
 const standalone = join(root, '.next', 'standalone');
@@ -71,6 +72,22 @@ if (leaked.length > 0) fail(`refusing to package private files:\n  ${leaked.join
 // tracing must have copied it into the standalone output. Fail here rather than in production.
 for (const required of ['server.js', 'run.sh', '.next/BUILD_ID', 'content/cv.mdx']) {
   if (!existsSync(join(outDir, required))) fail(`missing ${required} in ${outDir}`);
+}
+
+// The canonical and Open Graph URLs are baked in at build time (docs/seo.md), so a build made
+// without NEXT_PUBLIC_SITE_URL, or with another one than this deploy's, would tell search engines
+// the wrong address for every page.
+const prerendered = files
+  .filter((file) => rel(file).startsWith('.next/server/app/') && file.endsWith('.html'))
+  .map((file) => ({ file: rel(file), html: readFileSync(file, 'utf8') }));
+if (!hasCanonicals(prerendered)) {
+  fail('no prerendered page under .next/server/app/ has a canonical URL; update scripts/site-url-check.ts for this Next.js build');
+}
+const wrongCanonicals = findWrongCanonicals(prerendered, process.env.NEXT_PUBLIC_SITE_URL?.trim() || undefined);
+if (wrongCanonicals.length > 0) {
+  fail(
+    `pages were built with the wrong site URL. Export NEXT_PUBLIC_SITE_URL (this deploy's https:// address) and run npm run build again:\n  ${wrongCanonicals.join('\n  ')}`,
+  );
 }
 
 // --- 3. Zip with Unix modes ----------------------------------------------------------------------

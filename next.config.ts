@@ -18,7 +18,15 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path((?!_next/).*)", headers: [{ key: "Cache-Control", value: PAGE_CACHE_CONTROL }] },
       { source: "/evals", headers: [{ key: "Cache-Control", value: EVALS_CACHE_CONTROL }] },
-      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: API_CACHE_CONTROL }] },
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "Cache-Control", value: API_CACHE_CONTROL },
+          // robots.txt keeps crawlers that honour it out of /api/; this keeps any API response that
+          // is fetched anyway (the CV PDF, for example) out of search results.
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
     ];
   },
   turbopack: {

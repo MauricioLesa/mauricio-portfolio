@@ -7,11 +7,15 @@ import { evalRunSource, getEvalRuns } from "@/server/evals/runs";
 import { Category, THRESHOLDS, type EvalRunSummary } from "@/server/evals/schemas";
 import { getEvalSuite } from "@/server/evals/suite";
 import { formatDay, formatMs, formatPercent, formatUsd } from "@/shared/eval-format";
+import { metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = {
-  title: "Evals",
-  description: "The assistant's eval results: pass rate, cost and latency per run.",
-};
+export function generateMetadata(): Promise<Metadata> {
+  return metadataFor({
+    path: "/evals",
+    title: "Evals",
+    description: "The AI assistant's eval results: pass rate, cost and latency per run, and the test cases behind them.",
+  });
+}
 
 // The runs depend on deploy-time settings (AWS_MODE, SEED_EVALS), so the page renders per request,
 // not at build time: with Cache Components on, `connection()` replaces `dynamic = "force-dynamic"`.

@@ -64,6 +64,9 @@ concurrency (the CDK tests assert this).
   domain (that would be a CloudFormation cycle), so it comes from `-c siteUrl=…`. Nothing in the MVP
   reads it yet (the sitemap is T048). After the first deploy, pass the `SiteUrl` output back on later
   deploys. `NEXT_PUBLIC_*` values are also inlined at build time, so export it before `npm run build` too.
+  Update 2026-12-11 (epic/seo): the prerendered pages now bake it into their canonical URLs, and
+  `npm run package:lambda` fails when it was not set at build. A brand-new stack therefore needs its
+  address before the first package: use the custom domain, or deploy once, then rebuild with the `SiteUrl` output (docs/seo.md).
 - **POST to `/api/*` needs an `x-amz-content-sha256` header** because of OAC (research.md R1b). That
   only matters for the assistant (US3); the MVP has no POST flows.
 

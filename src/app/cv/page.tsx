@@ -3,8 +3,16 @@ import { PRIMARY_BUTTON } from "@/components/button-styles";
 import { CvDownloadLink } from "@/components/CvDownloadLink";
 import { Mdx } from "@/components/Mdx";
 import { getCv } from "@/server/content";
+import { metadataFor } from "../_seo/page-seo";
 
-export const metadata: Metadata = { title: "CV" };
+export async function generateMetadata(): Promise<Metadata> {
+  const cv = await getCv();
+  return metadataFor({
+    path: "/cv",
+    title: "CV",
+    description: `${cv.headline}. Experience, skills and education, with a PDF to download.`,
+  });
+}
 
 const sectionHeading = "text-xl font-semibold";
 

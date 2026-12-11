@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ProjectSummary } from '@/server/content';
+import { caseStudyHref } from '@/shared/paths';
 
 type HeadingLevel = 2 | 3 | 4;
 
@@ -9,7 +10,7 @@ export function ProjectCard({ project, headingLevel = 2 }: { project: ProjectSum
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
       <Heading className="text-lg font-semibold leading-snug">
-        <Link href={`/projects/${project.slug}`} className="hover:no-underline">
+        <Link href={caseStudyHref(project.slug)} className="hover:no-underline">
           {project.title}
         </Link>
       </Heading>

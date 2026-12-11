@@ -579,6 +579,25 @@ site works when the script is blocked (V16, FR-034–FR-039).
 
 ---
 
+## Phase 12: SEO (epic/seo)
+
+**Note 2026-12-11 (owner request)**: Mauricio sends his CV on Monday 2026-12-14 and wants the site to
+appear on Google for his name, with and without the tilde ("Leaño", "Leano"). This phase adds what
+search engines and link previews read. IDs start at T130 because `epic/deploy-from-ci` uses T121–T126.
+Deviation from T048's note: canonical URLs, `og:url` and the structured data are prerendered, so they
+use the `NEXT_PUBLIC_SITE_URL` set at `npm run build` (as deploy-handoff-mvp.md already asks);
+`robots.txt` and the sitemap still read it at request time. T134 makes packaging fail on a mismatch.
+
+- [X] T130 [P] Unit tests first, then `src/app/_seo/metadata.ts` (in `src/app/_seo/` because it builds Next.js types, which `src/server/**` may not import, T004): `pageMetadata` (title, description, canonical path, Open Graph, Twitter `summary_large_image`, the preview image) and `rootMetadata` (`metadataBase` from `getSiteUrl()`, title template, the Google Search Console `verification` tag only when `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` is set; new optional key in `src/server/config.ts`). `absoluteUrl` in `src/server/site-url.ts`. Tests: `tests/unit/app/_seo/metadata.test.ts`, `tests/unit/server/site-url.test.ts`.
+- [X] T131 [P] Unit tests first, then `src/server/seo/jsonLd.ts`: `serializeJsonLd` (escapes `<`, `>`, `&`, U+2028, U+2029 so content can't close the script element), and builders for `Person` (name, `alternateName` from the new optional `alternateNames` in `content/cv.mdx`, `jobTitle` from the headline, `url`; no `sameAs` while the content has no profile links), `WebSite`, `ProfilePage`, `Article` (case study) and `BreadcrumbList`. `src/components/JsonLd.tsx` renders them server-side. Test: `tests/unit/server/seo/jsonLd.test.ts`.
+- [X] T132 Every public page uses `metadataFor` (`src/app/_seo/page-seo.ts`) with a unique description: Home (title from the new optional `title` in `content/pages/home.mdx`, "Mauricio Leaño (Leano) · Full-Stack and Applied AI Engineer"; description = the one-liner), About, CV, Projects, each case study (summary, Open Graph article with its publish date), AI assistant, Guardrails, Evals, Architecture. JSON-LD: `WebSite` + `ProfilePage` on Home, `ProfilePage` on About, `Article` + `BreadcrumbList` on each case study. The h1s stay as they were (one per page, the plain name on Home). `caseStudyHref` moves to `src/shared/paths.ts` (used by ProjectCard, the sitemap and the tests).
+- [X] T133 `src/app/opengraph-image.tsx`: a 1200x630 PNG with the name and headline in the site's dark-theme colours, built at build time with the font bundled in `next/og` (nothing fetched). Every page names it in its Open Graph and Twitter metadata (`OG_IMAGE`), because Next.js only applies a file-based image to pages that don't set `openGraph` themselves.
+- [X] T134 Keep private URLs out of results: `X-Robots-Tag: noindex` on `/api/*` (`next.config.ts`); the CV status pages and 404 stay `noindex` and out of the sitemap; the sitemap uses `absoluteUrl`, so each entry is its page's canonical URL, with `lastmod` for case studies. `scripts/package-lambda.ts` fails when the prerendered canonical URLs are on localhost or on another origin than `NEXT_PUBLIC_SITE_URL` (`scripts/site-url-check.ts`, `tests/unit/scripts/site-url-check.test.ts`).
+- [X] T135 `tests/e2e/seo-metadata.spec.ts`, on the HTML as served (JavaScript off), desktop project only: for every indexable page, status 200, `lang="en"`, viewport, no robots `noindex`, unique title, unique description (50–200 characters), canonical equal to its sitemap URL, `og:url`/`og:title`/`og:description`/`og:type`/`og:image`, `twitter:card`/`twitter:image`, one h1, alt text on images and names on SVG images, JSON-LD that parses with the expected `@type`s; the name with and without the tilde in the home title and `alternateName`; the case-study article and breadcrumbs; the preview image is a 1200x630 PNG; `noindex` on the CV status pages and 404; `X-Robots-Tag` on the API. This lightweight assertion set stands in for Lighthouse's SEO audits (no new dependency).
+- [X] T136 `docs/seo.md`: the steps only the owner can do (build with the site URL, choose the address given the coming custom domain, create and verify the Search Console property with `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, submit the sitemap, request indexing, link the site from LinkedIn and GitHub, check results). Owner action: add `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=` to `.env.example` (agents may not open it).
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

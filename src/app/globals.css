@@ -5,6 +5,7 @@
  *   light: fg #1a1a1a on #ffffff ≈ 17:1, muted #4a4a4a ≈ 8.9:1, accent #0b5cad ≈ 6.6:1
  *   dark:  fg #ececec on #0f1115 ≈ 15:1, muted #b4b4b4 ≈ 9.4:1, accent #7cb7ff ≈ 9:1
  *   buttons: #ffffff on #0b5cad ≈ 6.6:1 (light), #0f1115 on #7cb7ff ≈ 9:1 (dark)
+ * The dark values are copied into src/app/opengraph-image.tsx; change both together.
  */
 :root {
   --background: #ffffff;
