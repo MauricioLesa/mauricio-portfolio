@@ -55,6 +55,8 @@ jobs:
       # A repository variable (the site URL is public): environment variables are not visible here.
       # NEXT_PUBLIC_* values are inlined at build time, and cv:pdf links the site in the CV header.
       NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+      # Optional, public: Google Search Console's meta-tag verification code (rendered only when set).
+      NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
     steps:
       - name: Check the SITE_URL repository variable
         run: |

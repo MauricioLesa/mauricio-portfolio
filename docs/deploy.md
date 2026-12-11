@@ -103,6 +103,7 @@ Variables (7: `SITE_URL` in the repository, the other six in environment `AWS de
 | Name | Example | What it is |
 | --- | --- | --- |
 | `SITE_URL` (repository) | `https://d1234abcd.cloudfront.net` | The `SiteUrl` output of PortfolioStack (or your domain); used for the build, the CV PDF and `-c siteUrl` |
+| `GOOGLE_SITE_VERIFICATION` (repository, optional) | `abc123…` | Google Search Console's meta-tag code, if you verify that way; without it a deploy drops the tag |
 | `AWS_REGION` | `us-east-2` | Must be `us-east-2` (the stack and the role are fixed to it) |
 | `CHAT_PROVIDER` | `anthropic` | `anthropic` or `fake` |
 | `CHAT_MODEL_ID` | `claude-haiku-5-5` | Model for the assistant |
