@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "content:check": "tsx scripts/check-content.ts",
     "eval": "tsx --env-file-if-exists=.env.local --conditions=react-server evals/run.ts",
-    "package:lambda": "tsx scripts/package-lambda.ts"
+    "package:lambda": "tsx scripts/package-lambda.ts",
+    "cv:pdf": "tsx scripts/cv-pdf.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "1.1.2",
