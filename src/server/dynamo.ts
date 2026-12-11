@@ -3,8 +3,8 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { getConfig, requireConfig } from './config';
 
-// The one table (data-model.md), shared by the counters and the CV grants. A stand-in for the
-// Store layer (T015–T018, epic us3-assistant-full): getDeps() takes this over when T018 lands.
+// The one table (data-model.md), used by the counters. A stand-in for the Store layer (T015–T018,
+// epic us3-assistant-full): getDeps() takes this over when T018 lands.
 
 let client: DynamoDBDocumentClient | undefined;
 

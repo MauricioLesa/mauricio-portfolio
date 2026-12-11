@@ -6,8 +6,8 @@ deploy does, from a clean machine, and only when you start it:
 1. **Only main deploys.** A run on any other branch or tag stops at once with an error.
 2. **CI first.** It runs the whole CI workflow (`ci.yml`: lint, types, content check, unit, infra
    and e2e tests) on that commit. Nothing deploys if CI fails.
-3. **Build.** A job without AWS access runs `npm ci`, `npm run build`, `npm run package:lambda`
-   and renders the CV PDF with `npm run cv:pdf`.
+3. **Build.** A job without AWS access runs `npm ci`, renders the CV PDF with `npm run cv:pdf`,
+   then runs `npm run build` and `npm run package:lambda`.
 4. **Approval.** The deploy job runs in the GitHub `AWS deploy` environment. If you add yourself as
    a required reviewer, the run waits for you to click "Approve and deploy".
 5. **Deploy.** It checks that every secret and variable below is set (it names the missing ones,
@@ -137,10 +137,10 @@ No AWS access keys are stored anywhere: the workflow gets 1-hour credentials thr
 
 `npm ci`, `next build` and Playwright run a lot of third-party code. In a job with `id-token: write`
 every step can request the OIDC token the role trusts, not only the AWS step. So the **build** job
-(app dependencies, build, `package:lambda`, `cv:pdf`) has no environment and no `id-token`
-permission, and hands its output to the **deploy** job as a one-day artifact (`lambda.zip`,
-`.next/static`, `cv.pdf`). The deploy job installs only `infra/`'s dependencies (CDK, tsx), with `--ignore-scripts`, downloads
-that artifact and runs `cdk deploy`. The lockfiles are the guard for the few packages that remain.
+(app dependencies, `cv:pdf`, build, `package:lambda`) has no environment and no `id-token`
+permission, and hands its output to the **deploy** job as a one-day artifact (`lambda.zip`, which
+holds `public/cv.pdf`, and `.next/static`). The deploy job installs only `infra/`'s dependencies
+(CDK, tsx), with `--ignore-scripts`, downloads that artifact and runs `cdk deploy`. The lockfiles are the guard for the few packages that remain.
 
 ## Running a deploy
 
@@ -152,25 +152,41 @@ and deploy** once CI is green.
 
 ## The CV PDF
 
-`private/` is gitignored, so CI has no `private/cv.pdf`. The workflow renders it from
-`content/cv.mdx` of the same commit with `npm run cv:pdf` (one A4 page, real text, footer
-"CV version <pdfVersion>"). Synth still fails if the file is missing, so a deploy never ships
-without a CV. To change the CV, edit `content/cv.mdx` (and bump `pdfVersion`), merge, and deploy.
+"Download CV" links to `/cv.pdf` (saved as `Mauricio-Leano-CV.pdf`). It is public and generated:
+`npm run cv:pdf` renders `content/cv.mdx` to `public/cv.pdf` (one A4 page, real text, footer
+"CV version <pdfVersion>"). The file is a build output, gitignored, so it is never committed.
+To change the CV, edit `content/cv.mdx` (and bump `pdfVersion`), merge, and deploy.
 
-CI also renders it on every pull request (to a temp file, with `-- --out`), so a CV that no longer fits
-one page fails in its pull request, not at deploy. The script only replaces the target once the
-new PDF passes that check.
+- **CI** renders it on every pull request before the e2e tests, so a CV that no longer fits one page
+  fails in its pull request, not at deploy. The script only replaces the target once the new PDF
+  passes that check.
+- **The Deploy workflow** renders it from the deployed commit before `next build`, so
+  `package:lambda` puts it in the Lambda zip. `package:lambda` fails if it is missing, so a deploy
+  never ships without the CV.
+- **Locally** it needs Chromium once (`npx playwright install chromium`). Run `npm run cv:pdf`
+  before `npm run dev` or the e2e tests (Playwright refuses to start without it).
+- **A manual deploy** from your machine runs, in this order:
+  `npm run cv:pdf`, `npm run build`, `npm run package:lambda`, then `npx cdk deploy` from `infra/`.
+  `cv:pdf` does not read `.env.local`: export `NEXT_PUBLIC_SITE_URL` in the shell first, or the PDF
+  has no site link. Without a `public/cv.pdf`, `package:lambda` fails; skipping `package:lambda`
+  deploys the previous zip, old PDF included.
 
-Locally, `npm run cv:pdf` **overwrites `private/cv.pdf`** (it needs `npx playwright install chromium`
-once). Manual deploys upload whatever `private/cv.pdf` holds, so you can keep using your own PDF there;
-the next CI deploy replaces it in S3 with the rendered one.
+**The old private CV bucket** (until 2026-12-11 the PDF lived in a private bucket behind short-lived
+links). It had `RemovalPolicy.RETAIN`, so the first deploy without it leaves it in your account;
+the same deploy removes the function's `CV_BUCKET_NAME` / `CV_OBJECT_KEY` variables and its
+`s3:GetObject` grant. Delete the bucket by hand when you like (S3 console, `us-east-2`, name
+starting with `portfoliostack-cvbucket`): **Empty** it first, then **Delete**. Old copies of the
+PDF may also sit in the CDK assets bucket (`cdk-hnb659fds-assets-<account>-us-east-2`) and in a
+local `infra/cdk.out/`. You can also delete a local `private/` folder; nothing reads it now.
 
 ## CloudFront cache
 
 Nothing to do by hand. The stack invalidates `/*` once per new build (the `InvalidateDistribution`
 custom resource), after the new function code and static files are in place. A CI build always counts
-as a new build, so every CI deploy invalidates. The CV is served through short-lived S3 links, not
-the CloudFront cache, so a new CV is live as soon as the deploy finishes.
+as a new build, so every CI deploy invalidates. `/cv.pdf` is served by the function from `public/`,
+which is inside the Lambda zip, so a new PDF makes a new build and that deploy's invalidation clears
+the old one. CloudFront keeps it for a day like a page; browsers revalidate it on every download
+(`max-age=0, must-revalidate`), so nobody keeps an old CV.
 
 ## Rollback
 
@@ -216,6 +232,9 @@ if you still want to approve each deploy), one deploy at a time.
 
 ## Troubleshooting
 
+- **`cv:pdf` says the PDF has 2 pages**: `content/cv.mdx` no longer fits one page; shorten it.
+- **`package-lambda: missing public/cv.pdf`**: run `npm run cv:pdf` before packaging (in the
+  workflow, the `Render the CV PDF` step failed or did not run).
 - **"Not set for the AWS deploy environment: …"** or **"Set the SITE_URL repository variable"**: add
   the named secrets or variables (step 3), each where the table says.
 - **"Not authorized to perform sts:AssumeRoleWithWebIdentity"**: the environment is not named exactly
@@ -224,5 +243,3 @@ if you still want to approve each deploy), one deploy at a time.
   `repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS deploy`: GitHub uses the
   owner and repository IDs for this repository (`sub_claim_prefix` in
   `gh api repos/MauricioLesa/mauricio-portfolio/actions/oidc/customization/sub`).
-- **`cv:pdf` says the PDF has 2 pages**: `content/cv.mdx` no longer fits one page; shorten it.
-- **"is missing. Put the CV PDF there"** in synth: the `Render the CV PDF` step did not run or failed.

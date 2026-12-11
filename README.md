@@ -14,6 +14,14 @@ never shows them). To add a run before a deploy:
    cost and latency, never the assistant's answer or the grader's reasons.
 3. Commit the file and deploy. `gitSha` in the entry is the commit the run was made from.
 
+## The CV PDF
+
+"Download CV" links to `/cv.pdf`, which `npm run cv:pdf` renders from `content/cv.mdx` into
+`public/cv.pdf` (gitignored; needs `npx playwright install chromium` once). Run it before
+`npm run dev` and the e2e tests. A manual deploy runs `npm run cv:pdf`, `npm run build`,
+`npm run package:lambda`, then `npx cdk deploy` in `infra/`; the Deploy workflow does the same.
+Details in `docs/deploy.md` ("The CV PDF").
+
 ## Getting Started
 
 First, run the development server:

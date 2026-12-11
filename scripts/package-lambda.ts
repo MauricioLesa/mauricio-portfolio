@@ -15,7 +15,8 @@
  * `.next/static/`, so both are copied in and the function can serve any path. CloudFront still serves
  * `/_next/static/*` from S3.
  *
- * Never packaged: `private/` (the CV PDF) and `.env*` files. The script fails if either shows up.
+ * Never packaged: `.env*` files. The script fails if one shows up. It also fails without
+ * public/cv.pdf, so a deploy never ships without the CV: run `npm run cv:pdf` before `next build`.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -64,13 +65,16 @@ writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mo
 // --- 2. Guard against leaking private files ------------------------------------------------------
 const files = listFiles(outDir).sort();
 const rel = (file: string) => relative(outDir, file).split(sep).join('/');
-const leaked = files.map(rel).filter((p) => p === 'private' || p.startsWith('private/') || /(^|\/)\.env(\.|$)/.test(p));
+const leaked = files.map(rel).filter((p) => /(^|\/)\.env(\.|$)/.test(p));
 if (leaked.length > 0) fail(`refusing to package private files:\n  ${leaked.join('\n  ')}`);
 
 // The assistant's tools read content/ at request time (pages are prerendered), so Next's file
 // tracing must have copied it into the standalone output. Fail here rather than in production.
 for (const required of ['server.js', 'run.sh', '.next/BUILD_ID', 'content/cv.mdx']) {
   if (!existsSync(join(outDir, required))) fail(`missing ${required} in ${outDir}`);
+}
+if (!existsSync(join(outDir, 'public', 'cv.pdf'))) {
+  fail('missing public/cv.pdf. Run `npm run cv:pdf`, then `npm run build`, before packaging.');
 }
 
 // --- 3. Zip with Unix modes ----------------------------------------------------------------------

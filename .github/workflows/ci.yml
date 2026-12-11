@@ -41,10 +41,10 @@ jobs:
       # Before `npm test`: the CV PDF test (T122) prints with headless Chromium. e2e uses it too.
       - run: npx playwright install --with-deps chromium
       - run: npm test
-      # The real CV must still fit one page (T122), so a long CV fails here, in its pull request,
-      # not at deploy. Written to a temp file: private/ is only for the deploy. A placeholder site URL
-      # makes the render match the deploy's, which adds the site link to the contact line.
-      - run: npm run cv:pdf -- --out "$RUNNER_TEMP/cv-check.pdf"
+      # Renders public/cv.pdf (T127), and fails if the CV no longer fits one page, so a long CV fails
+      # in its pull request, not at deploy. Before e2e, whose build serves it as /cv.pdf. A placeholder
+      # site URL makes the render match the deploy's, which adds the site link to the contact line.
+      - run: npm run cv:pdf
         env:
           NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
       # Playwright builds the app and starts it (playwright.config.ts webServer).

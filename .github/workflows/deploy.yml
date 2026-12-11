@@ -74,22 +74,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run package:lambda
-      # private/ is gitignored, so CI renders the CV from content/cv.mdx of this commit (T122).
-      # Synth fails without private/cv.pdf, so a deploy can never ship without the CV.
+      # public/cv.pdf is rendered from content/cv.mdx of this commit (T127) before the build, so
+      # package:lambda puts it in the Lambda zip, which serves /cv.pdf. package:lambda fails without it.
       - run: npx playwright install --with-deps chromium
       - name: Render the CV PDF
         run: npm run cv:pdf
-      # Exactly what PortfolioStack reads from the build, at the same paths (lambdaCodePath,
-      # nextStaticDir, privateDir defaults). public/ comes from the checkout in the deploy job.
+      - run: npm run build
+      - run: npm run package:lambda
+      # Exactly what PortfolioStack reads from the build, at the same paths (lambdaCodePath and
+      # nextStaticDir defaults). The deploy job's own checkout supplies public/ for the static bucket
+      # upload (DeployPublic), which has no cv.pdf; /cv.pdf is served from the zip, not from S3.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deploy-build
           path: |
             infra/.build/lambda.zip
             .next/static/
-            private/cv.pdf
           include-hidden-files: true
           if-no-files-found: error
           # A re-run (e.g. to redeploy an older run's commit) uploads again under the same name.
