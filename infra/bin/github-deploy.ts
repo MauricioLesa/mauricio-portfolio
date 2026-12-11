@@ -14,7 +14,8 @@ const existingOidcProviderArn =
     : undefined;
 
 new GithubDeployStack(app, 'GithubDeployStack', {
-  // Same region as PortfolioStack: the role may assume that region's CDK bootstrap roles only.
+  // Same region as PortfolioStack: the role may assume that region's CDK bootstrap roles, plus
+  // us-east-1's for the optional custom domain's certificate (T033).
   env: { region: 'us-east-2' },
   existingOidcProviderArn,
   description: 'Mauricio portfolio: GitHub Actions OIDC deploy role (may only assume the CDK bootstrap roles)',

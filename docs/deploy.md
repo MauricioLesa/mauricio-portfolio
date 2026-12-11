@@ -27,7 +27,9 @@ repositories.
 `infra/lib/github-deploy-stack.ts` creates the GitHub OIDC provider and the role the workflow
 assumes. The role is trusted only by jobs of `MauricioLesa/mauricio-portfolio` running in the
 `AWS deploy` environment, keeps sessions to 1 hour, and may do one thing: assume the four CDK
-bootstrap roles of `us-east-2` (`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-<account>-us-east-2`).
+bootstrap roles of `us-east-2` and of `us-east-1` (`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-<account>-<region>`).
+`us-east-1` is only for the optional custom domain's certificate (see "Custom domain" below); its roles
+exist only once you bootstrap that region.
 It is its own CDK app, so `cdk deploy` of the portfolio never touches it.
 
 From `infra/`:
@@ -53,6 +55,11 @@ already be bootstrapped (it is if you have deployed the portfolio before).
 Redeploy it once so it trusts `AWS deploy` (the role ARN stays the same):
 `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (add the same
 `-c existingOidcProviderArn=…` if you used it the first time).
+
+**Before the first deploy with a custom domain**, redeploy it the same way once (harmless if it is
+already current): versions from before the custom-domain change can assume the `us-east-2`
+bootstrap roles only, not the `us-east-1` ones the certificate stack needs. Deploys without a
+domain work either way.
 
 What a deploy can change is what CloudFormation can change through the bootstrap's execution role,
 the same as your manual deploys. By default `cdk bootstrap` gives that role `AdministratorAccess`;
@@ -85,10 +92,11 @@ Add the secrets and six of the variables to the **`AWS deploy` environment**, so
 can read them: **Settings → Environments → AWS deploy → Environment secrets / Environment variables**.
 They are also listed under **Settings → Secrets and variables → Actions**, with the environment shown.
 
-`SITE_URL` is the exception: add it as a **repository variable** (**Settings → Secrets and variables →
-Actions → Variables → New repository variable**). The build job needs it and, on purpose, does not run
-in the environment (see "Why two jobs" below). It is the public site address, not a secret. Do not
-also create an environment variable with the same name: the deploy job would use that one, and the
+`SITE_URL` (and the optional `DOMAIN_NAME` and `HOSTED_ZONE_ID`) are the exception: add them as
+**repository variables** (**Settings → Secrets and variables → Actions → Variables → New repository
+variable**). The build job needs them and, on purpose, does not run
+in the environment (see "Why two jobs" below). They are public, not secrets. Do not
+also create environment variables with the same names: the deploy job would use those, and the
 build and the deploy could disagree.
 
 Secrets (2, environment `AWS deploy`):
@@ -98,19 +106,22 @@ Secrets (2, environment `AWS deploy`):
 | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::123456789012:role/GithubDeployStack-DeployRole…` | The `DeployRoleArn` output of step 1 |
 | `BUDGET_ALERT_EMAIL` | `you@example.com` | Recipient of the AWS Budget alerts (FR-033); kept out of the public repo |
 
-Variables (7: `SITE_URL` in the repository, the other six in environment `AWS deploy`):
+Variables (7 required, 2 optional). `SITE_URL`, `DOMAIN_NAME` and `HOSTED_ZONE_ID` go in the
+repository, the other six in environment `AWS deploy`:
 
 | Name | Example | What it is |
 | --- | --- | --- |
-| `SITE_URL` (repository) | `https://d1234abcd.cloudfront.net` | The `SiteUrl` output of PortfolioStack (or your domain); used for the build, the CV PDF and `-c siteUrl` |
+| `SITE_URL` (repository) | `https://d1234abcd.cloudfront.net` | The `SiteUrl` output of PortfolioStack; with a custom domain exactly `https://<DOMAIN_NAME>`. Used for the build, the CV PDF and `-c siteUrl` |
 | `AWS_REGION` | `us-east-2` | Must be `us-east-2` (the stack and the role are fixed to it) |
 | `CHAT_PROVIDER` | `anthropic` | `anthropic` or `fake` |
 | `CHAT_MODEL_ID` | `claude-haiku-5-5` | Model for the assistant |
 | `CHAT_EFFORT` | `low` | `low`, `medium` or `high` |
 | `SPEND_CAP_DAILY_USD` | `0.25` | Daily assistant spending cap (FR-021) |
 | `SPEND_CAP_MONTHLY_USD` | `5` | Monthly assistant spending cap (FR-021) |
+| `DOMAIN_NAME` (repository, optional) | `example.com` | The apex of your custom domain, no `www.`, no `https://`. Passed as `-c domainName` only when set |
+| `HOSTED_ZONE_ID` (repository, optional) | `Z0123456789ABCDEFGHIJ` | Its Route 53 hosted zone. Set both or neither; passed as `-c hostedZoneId` only when set |
 
-Do not also set `SITE_URL` as an environment variable.
+Do not also set `SITE_URL`, `DOMAIN_NAME` or `HOSTED_ZONE_ID` as environment variables.
 
 Use the same values as your manual deploys. With the GitHub CLI instead of the web page:
 
@@ -171,6 +182,84 @@ custom resource), after the new function code and static files are in place. A C
 as a new build, so every CI deploy invalidates. The CV is served through short-lived S3 links, not
 the CloudFront cache, so a new CV is live as soon as the deploy finishes.
 
+## Custom domain (optional)
+
+Without `DOMAIN_NAME`/`HOSTED_ZONE_ID` the site stays on its `*.cloudfront.net` address and the
+stack is exactly what it was. With them, a deploy also:
+
+- creates `PortfolioCertificateStack` in `us-east-1` (CloudFront only takes certificates from there):
+  one free ACM certificate for `<domain>` and `www.<domain>`, validated by DNS records that
+  CloudFormation adds to your hosted zone. `PortfolioStack` reads it through a CDK cross-region
+  reference (two small SSM parameters and a helper Lambda per stack, all free);
+- adds both names to the CloudFront distribution, with A and AAAA alias records for each;
+- adds a CloudFront Function that answers every host but the apex with a **301** (a 308 for methods other than GET and HEAD, so a
+  POST keeps its body) to
+  `https://<domain>` with the same path and query: `www.<domain>` and the old
+  `<id>.cloudfront.net` address. The old address no longer serves pages, so search engines and old
+  links end up on one URL. Nothing needs it to keep serving: ACM validates through DNS and the cache
+  invalidation addresses the distribution by ID. `curl -I` on it shows the redirect.
+
+Cost: the domain (~$13–15 per year for a `.com`), the hosted zone ($0.50 per month), and nothing for
+the certificate. The function runs on every request, within CloudFront's 2 million free function
+invocations per month at this site's traffic.
+
+**Decide the domain before Phase 1 of spec 002 (sign-in).** Cognito registers callback and sign-out
+URLs per exact address, and passkeys are bound to the sign-in domain: moving to the custom domain
+after people sign in means new URLs, a new `NEXT_PUBLIC_SITE_URL`, everyone signing in again, and
+passkeys registered again (`specs/002-admin-dashboard/spec.md`, Q3).
+
+Steps, in order:
+
+1. **Register the domain in Route 53.** AWS console → Route 53 → **Registered domains → Register
+   domains**. Search, pick one, keep auto-renew and privacy protection on, enter the contact details
+   and pay. Confirm the email ICANN sends to the registrant address (within 15 days, or the domain is
+   suspended). Route 53 creates the **hosted zone** for it; wait until the domain shows as registered
+   (minutes, sometimes hours).
+2. **Copy the hosted zone ID.** Route 53 → **Hosted zones** → your domain → *Hosted zone ID*
+   (starts with `Z`). Do not create a second zone for the same name: the registered domain points at
+   the one Route 53 made.
+3. **Bootstrap `us-east-1`** once, for the certificate stack, from `infra/`:
+   `npx cdk bootstrap aws://<account-id>/us-east-1 --profile dev`.
+   If you narrowed the bootstrap's execution policy (`--cloudformation-execution-policies`), it must
+   now allow ACM, Route 53 records, SSM parameters, Lambda and IAM roles in `us-east-1` (the
+   certificate and the cross-region reference), and CloudFront Functions, Route 53 records and the
+   same SSM/Lambda helper in `us-east-2`. With the default policy there is nothing to do.
+4. **Redeploy the role stack** once (step 1 above), so the workflow may deploy to `us-east-1`.
+5. **Set the repository variables** (all three in the repository, none in the environment):
+   ```sh
+   gh variable set DOMAIN_NAME    --body example.com
+   gh variable set HOSTED_ZONE_ID --body Z0123456789ABCDEFGHIJ
+   gh variable set SITE_URL       --body https://example.com
+   ```
+   The build job stops if `SITE_URL` is not exactly `https://<DOMAIN_NAME>` or only one of the
+   other two is set; synth repeats both checks.
+6. **Deploy**: Actions → Deploy → Run workflow. `cdk deploy PortfolioStack` deploys
+   `PortfolioCertificateStack` first and waits while ACM validates the certificate (usually 5–30
+   minutes; the records are added for you), then updates the distribution (another 5–15 minutes).
+   From your machine instead: build with `NEXT_PUBLIC_SITE_URL=https://example.com`, render the CV,
+   then `npx cdk deploy PortfolioStack --profile dev -c domainName=example.com -c hostedZoneId=Z… -c siteUrl=https://example.com -c budgetAlertEmail=…`.
+7. **Verify**:
+   ```sh
+   curl -sI https://example.com/ | head -1                      # 200
+   curl -sI "https://www.example.com/cv?x=1" | grep -i location # https://example.com/cv?x=1
+   curl -sI https://<id>.cloudfront.net/ | grep -i location     # https://example.com/
+   curl -s https://example.com/sitemap.xml | head               # URLs on https://example.com
+   ```
+   Open the site, check a page's canonical link and the CV PDF's header link.
+8. **Search Console**: add a *Domain* property for the domain (verify it with the TXT record Search
+   Console gives you, added in the Route 53 hosted zone) and submit `https://<domain>/sitemap.xml`.
+   If the `cloudfront.net` address was a property, try *Settings → Change of address* to the new
+   one; if the tool does not accept it, the 301s are enough for Google to move the pages over.
+9. Update the address wherever you shared the old one (CV, LinkedIn, GitHub profile).
+
+To drop the domain later: delete the two variables, set `SITE_URL` back to the CloudFront address
+and deploy. Once that deploy has finished, delete `PortfolioCertificateStack` in the CloudFormation
+console (region `us-east-1`).
+
+To move to a different domain: drop the old one as above first, then add the new one. A straight
+switch fails, because the cross-region reference refuses to replace a certificate that
+`PortfolioStack` still uses.
+
 ## Rollback
 
 The workflow deploys only `main`, so a rollback goes through `main`:
@@ -217,6 +306,13 @@ if you still want to approve each deploy), one deploy at a time.
 
 - **"Not set for the AWS deploy environment: …"** or **"Set the SITE_URL repository variable"**: add
   the named secrets or variables (step 3), each where the table says.
+- **"SITE_URL repository variable must be https://…"** or **"Set both DOMAIN_NAME and HOSTED_ZONE_ID"**:
+  fix the repository variables as in "Custom domain", step 5.
+- **"is not authorized to perform: sts:AssumeRole" on a `…-us-east-1` role**, or "us-east-1 is not
+  bootstrapped": steps 3 and 4 of "Custom domain".
+- **`PortfolioCertificateStack` waits for an hour or fails on the certificate**: `HOSTED_ZONE_ID` is
+  not the zone the domain's name servers point to (Route 53 → Registered domains → the domain → name
+  servers must match the zone's NS record).
 - **"Not authorized to perform sts:AssumeRoleWithWebIdentity"**: the environment is not named exactly
   `AWS deploy`, the role stack in AWS still has an older subject (redeploy it, step 1), or the
   `AWS_DEPLOY_ROLE_ARN` secret holds another role. The subject the role expects is

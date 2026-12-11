@@ -1,11 +1,13 @@
 import { Aws, CfnOutput, Duration, Stack, StackProps, Token, aws_iam as iam } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
+import { CERTIFICATE_REGION } from './certificate-stack';
 
 // T123: the role the Deploy workflow (.github/workflows/deploy.yml) assumes through GitHub OIDC.
 // The owner deploys this stack once, by hand; it is a separate CDK app (bin/github-deploy.ts) so
 // the portfolio stack never changes its own deploy permissions.
 //
-// The role can do one thing: assume the CDK bootstrap roles, which `cdk deploy` uses for
+// The role can do one thing: assume the CDK bootstrap roles (of its own region, and of us-east-1 for
+// the optional custom domain's certificate stack, T033), which `cdk deploy` uses for
 // everything else. What a deploy may change is therefore bounded by the bootstrap's execution
 // policy, exactly as for the owner's manual deploys.
 
@@ -34,6 +36,10 @@ const TRUSTED_SUBJECT = `${GITHUB_SUBJECT_PREFIX}:environment:${DEPLOY_ENVIRONME
 /** The default `cdk bootstrap` qualifier; the portfolio uses the default bootstrap. */
 const BOOTSTRAP_QUALIFIER = 'hnb659fds';
 const BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'];
+const CERTIFICATE_BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role'];
+
+const bootstrapRoleArn = (kind: string, region: string) =>
+  `arn:${Aws.PARTITION}:iam::${Aws.ACCOUNT_ID}:role/cdk-${BOOTSTRAP_QUALIFIER}-${kind}-${Aws.ACCOUNT_ID}-${region}`;
 
 export interface GithubDeployStackProps extends StackProps {
   /**
@@ -72,10 +78,12 @@ export class GithubDeployStack extends Stack {
     role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['sts:AssumeRole'],
-        resources: BOOTSTRAP_ROLE_KINDS.map(
-          (kind) =>
-            `arn:${Aws.PARTITION}:iam::${Aws.ACCOUNT_ID}:role/cdk-${BOOTSTRAP_QUALIFIER}-${kind}-${Aws.ACCOUNT_ID}-${this.region}`,
-        ),
+        resources: [
+          ...BOOTSTRAP_ROLE_KINDS.map((kind) => bootstrapRoleArn(kind, this.region)),
+          // The certificate stack has no lookups or Docker images, so deploy and file publishing are
+          // enough there. These roles exist only once the owner bootstraps us-east-1 for the domain.
+          ...CERTIFICATE_BOOTSTRAP_ROLE_KINDS.map((kind) => bootstrapRoleArn(kind, CERTIFICATE_REGION)),
+        ],
       }),
     );
 

@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PortfolioStack } from '../lib/portfolio-stack';
+import { canonicalHostFunctionCode } from '../lib/canonical-host-function';
+import { CERTIFICATE_REGION, CertificateStack } from '../lib/certificate-stack';
+import { PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
@@ -34,7 +36,7 @@ beforeAll(() => {
   // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
 }, 60_000);
 
-function synth(extra: { reservedConcurrency?: number; privateDir?: string } = {}, app = new App()): Template {
+function synth(extra: Partial<PortfolioStackProps> = {}, app = new App()): Template {
   const stack = new PortfolioStack(app, 'TestStack', {
     env: { region: 'us-east-2' },
     budgetAlertEmail: 'alerts@example.com',
@@ -264,6 +266,13 @@ describe('PortfolioStack', () => {
     });
   });
 
+  // Guards the no-domain path: the optional custom domain (T033) must add nothing to this template.
+  // Asset hashes are masked because they follow the stand-in build files above, not the stack.
+  it('synthesizes the recorded template when no custom domain is set', async () => {
+    const masked = JSON.stringify(template.toJSON(), null, 2).replace(/[0-9a-f]{64}/g, '<asset-hash>');
+    await expect(masked).toMatchFileSnapshot('./__snapshots__/portfolio-stack.template.json');
+  });
+
   it('has no Secrets Manager secret, VPC or NAT gateway', () => {
     template.resourceCountIs('AWS::SecretsManager::Secret', 0);
     template.resourceCountIs('AWS::EC2::VPC', 0);
@@ -395,5 +404,130 @@ describe('PortfolioStack CV download', () => {
     const emptyDir = join(workDir, 'no-cv');
     mkdirSync(emptyDir);
     expect(() => synth({ privateDir: emptyDir })).toThrow(/cv\.pdf is missing\. Put the CV PDF there/);
+  });
+});
+
+// T033: the optional custom domain. A dummy account, because cross-region references need one.
+describe('PortfolioStack with a custom domain', () => {
+  const customDomain = { domainName: 'example.com', hostedZoneId: 'Z0123456789ABCDEFGHIJ' };
+  const { domainName, hostedZoneId } = customDomain;
+  let site: Template;
+  let certificate: Template;
+  let certificateRegion: string;
+
+  beforeAll(() => {
+    const app = new App();
+    const account = '123456789012';
+    const certificateStack = new CertificateStack(app, 'TestCertificateStack', {
+      env: { account, region: CERTIFICATE_REGION },
+      crossRegionReferences: true,
+      customDomain,
+    });
+    site = synth(
+      {
+        env: { account, region: 'us-east-2' },
+        crossRegionReferences: true,
+        customDomain: { ...customDomain, certificate: certificateStack.certificate },
+      },
+      app,
+    );
+    certificate = Template.fromStack(certificateStack);
+    certificateRegion = certificateStack.region;
+  }, 60_000);
+
+  it('requests one DNS-validated certificate for the apex and www, in the hosted zone, in us-east-1', () => {
+    expect(certificateRegion).toBe('us-east-1');
+    certificate.resourceCountIs('AWS::CertificateManager::Certificate', 1);
+    certificate.hasResourceProperties('AWS::CertificateManager::Certificate', {
+      DomainName: domainName,
+      SubjectAlternativeNames: [`www.${domainName}`],
+      ValidationMethod: 'DNS',
+      DomainValidationOptions: [
+        { DomainName: domainName, HostedZoneId: hostedZoneId },
+        { DomainName: `www.${domainName}`, HostedZoneId: hostedZoneId },
+      ],
+    });
+  });
+
+  it('serves the apex and www from the distribution with that certificate (SNI, TLS 1.2+)', () => {
+    site.resourceCountIs('AWS::CloudFront::Distribution', 1);
+    site.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        Aliases: [domainName, `www.${domainName}`],
+        ViewerCertificate: {
+          // The certificate ARN arrives through the cross-region reference (an SSM parameter).
+          AcmCertificateArn: Match.anyValue(),
+          SslSupportMethod: 'sni-only',
+          MinimumProtocolVersion: 'TLSv1.2_2021',
+        },
+      }),
+    });
+  });
+
+  it('creates A and AAAA alias records to the distribution for the apex and www', () => {
+    const records = Object.values(site.findResources('AWS::Route53::RecordSet')) as Resource[];
+    const summary = records.map((r) => ({
+      name: r.Properties!.Name,
+      type: r.Properties!.Type,
+      zone: r.Properties!.HostedZoneId,
+      target: (r.Properties!.AliasTarget as { DNSName: unknown }).DNSName,
+    }));
+    const distributionId = Object.keys(site.findResources('AWS::CloudFront::Distribution'))[0]!;
+    const target = { 'Fn::GetAtt': [distributionId, 'DomainName'] };
+    expect(summary).toEqual(
+      expect.arrayContaining([
+        { name: `${domainName}.`, type: 'A', zone: hostedZoneId, target },
+        { name: `${domainName}.`, type: 'AAAA', zone: hostedZoneId, target },
+        { name: `www.${domainName}.`, type: 'A', zone: hostedZoneId, target },
+        { name: `www.${domainName}.`, type: 'AAAA', zone: hostedZoneId, target },
+      ]),
+    );
+    expect(summary).toHaveLength(4);
+  });
+
+  it('runs the canonical-host redirect on viewer request for every behavior', () => {
+    site.resourceCountIs('AWS::CloudFront::Function', 1);
+    site.hasResourceProperties('AWS::CloudFront::Function', {
+      FunctionCode: canonicalHostFunctionCode(domainName),
+      FunctionConfig: Match.objectLike({ Runtime: 'cloudfront-js-2.0' }),
+      AutoPublish: true,
+    });
+    const functionId = Object.keys(site.findResources('AWS::CloudFront::Function'))[0]!;
+    const config = (Object.values(site.findResources('AWS::CloudFront::Distribution'))[0] as Resource).Properties!
+      .DistributionConfig as {
+      DefaultCacheBehavior: { FunctionAssociations?: unknown };
+      CacheBehaviors: { PathPattern: string; FunctionAssociations?: unknown }[];
+    };
+    const association = [{ EventType: 'viewer-request', FunctionARN: { 'Fn::GetAtt': [functionId, 'FunctionARN'] } }];
+    expect(config.DefaultCacheBehavior.FunctionAssociations).toEqual(association);
+    expect(config.CacheBehaviors.map((b) => b.PathPattern).sort()).toEqual(['/_next/static/*', '/api/*']);
+    for (const behavior of config.CacheBehaviors) expect(behavior.FunctionAssociations).toEqual(association);
+  });
+
+  it('outputs the custom domain as the site URL', () => {
+    site.hasOutput('SiteUrl', { Value: `https://${domainName}` });
+  });
+
+  it('has no IAM statement with Action "*" or Resource "*" in either stack', () => {
+    for (const t of [site, certificate]) {
+      const json = JSON.stringify(t.toJSON());
+      // A wildcard as a string or as an array entry.
+      expect(json).not.toMatch(/"(Action|Resource)":\s*"\*"/);
+      expect(json).not.toMatch(/"(Action|Resource)":\s*\[[^\]]*"\*"/);
+    }
+  });
+});
+
+describe('PortfolioStack without a custom domain', () => {
+  it('has no certificate, alias, record or CloudFront Function', () => {
+    template.resourceCountIs('AWS::CloudFront::Function', 0);
+    template.resourceCountIs('AWS::Route53::RecordSet', 0);
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 0);
+    const config = (resourcesOf('AWS::CloudFront::Distribution')[0]!.Properties!.DistributionConfig ?? {}) as Record<
+      string,
+      unknown
+    >;
+    expect(config.Aliases).toBeUndefined();
+    expect(config.ViewerCertificate).toBeUndefined();
   });
 });

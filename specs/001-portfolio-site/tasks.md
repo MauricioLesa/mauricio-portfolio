@@ -568,7 +568,17 @@ This section is not optional work; it sits here only because its IDs come after 
 
 ### 11a. Custom domain
 
-- [ ] T033 Create `infra/lib/certificate-stack.ts` (`us-east-1`): the ACM certificate and Route 53 hosted-zone lookup for `DOMAIN_NAME` (DNS validation). Wire `CertificateStack` into `infra/bin/portfolio.ts`, and have `PortfolioStack` attach the certificate, alternate domain name and alias record only when `DOMAIN_NAME` is set. Cost line: hosted zone $0.50/month plus the domain at about $1.25/month.
+Amendment 2026-12-11 (owner request, `epic/custom-domain`): Mauricio wants the site on a domain with his
+name before he sends his CV; he has not bought it yet, so the domain is a deploy-time setting
+(`DOMAIN_NAME` + `HOSTED_ZONE_ID`, repository variables). Built as T033 says, with these differences:
+the hosted zone is taken by ID (`HOSTED_ZONE_ID`), not looked up, so `cdk synth --no-lookups` needs no
+AWS access; the certificate also covers `www.`; a CloudFront Function sends `www.` and the old
+`*.cloudfront.net` host to the apex with a 301; the GitHub deploy role may also assume the `us-east-1`
+bootstrap roles; without the settings the template is unchanged (snapshot test).
+
+- [X] T033 Create `infra/lib/certificate-stack.ts` (`us-east-1`): the ACM certificate and Route 53 hosted-zone lookup for `DOMAIN_NAME` (DNS validation). Wire `CertificateStack` into `infra/bin/portfolio.ts`, and have `PortfolioStack` attach the certificate, alternate domain name and alias record only when `DOMAIN_NAME` is set. Cost line: hosted zone $0.50/month plus the domain at about $1.25/month.
+  Done 2026-12-11 (the hosted zone is taken by ID, not looked up; see the amendment above): `infra/lib/certificate-stack.ts`, `custom-domain.ts` (settings checks, `SITE_URL` = `https://<domain>`), `canonical-host-function.ts` (the 301), `portfolio-stack.ts` (aliases, A/AAAA records, function on every behavior), `bin/portfolio.ts`; `deploy.yml` passes `-c domainName/hostedZoneId` only when set; steps in `docs/deploy.md` "Custom domain". Tests in `infra/test/`.
+- [ ] T127 **(Owner, not the agent.)** Register the domain in Route 53, bootstrap `us-east-1`, redeploy `GithubDeployStack`, set `DOMAIN_NAME`, `HOSTED_ZONE_ID` and `SITE_URL=https://<domain>`, deploy, verify and update Search Console (docs/deploy.md, "Custom domain"). Decide the domain before spec 002 Phase 1 (Cognito URLs and passkeys are bound to it).
 
 ### 11b. User Story 7 - Owner reviews traffic and visitor behavior (Priority: P7)
 
