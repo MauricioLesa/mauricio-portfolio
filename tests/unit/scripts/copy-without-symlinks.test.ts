@@ -3,24 +3,21 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyResolved } from '../../../scripts/copy-resolved';
+import { copyWithoutSymlinks } from '../../../scripts/copy-without-symlinks';
 
-// package-lambda.ts copies Next's standalone output with copyResolved. These tests use real links.
-//
-// Directory links are made with type 'junction': on Windows a junction needs no privileges (Node
-// turns its target into an absolute path); elsewhere the type is ignored and a plain symlink, relative
-// or absolute as written, is made. File links need a real symlink, which Windows only allows with
-// Developer Mode or admin rights: those tests are skipped there when the OS refuses.
 const tempDirs: string[] = [];
 
-function tempDir(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'copy-resolved-'));
+/** Creates a temp directory that afterEach removes. */
+function makeTempDir(): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'copy-without-symlinks-'));
   tempDirs.push(dir);
   return dir;
 }
 
+// Windows refuses file symlinks without Developer Mode; directory links use 'junction' instead.
+/** True when this OS lets the process create file symlinks. */
 const canLinkFiles = (() => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'copy-resolved-probe-'));
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'copy-without-symlinks-probe-'));
   writeFileSync(path.join(dir, 'target'), '');
   try {
     symlinkSync('target', path.join(dir, 'link'), 'file');
@@ -36,99 +33,101 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A project root with a standalone-like tree under it, plus a sibling directory outside the root. */
-function project() {
-  const base = tempDir();
+const PKG_SOURCE = 'module.exports = "pkg loaded";';
+
+/** Creates a project root with a standalone-like tree, and a sibling folder outside the root. */
+function createProjectFixture() {
+  const base = makeTempDir();
   const root = path.join(base, 'project');
   const outside = path.join(base, 'outside');
   const src = path.join(root, 'standalone');
   mkdirSync(path.join(src, 'node_modules', 'pkg'), { recursive: true });
   writeFileSync(path.join(src, 'node_modules', 'pkg', 'package.json'), '{"name":"pkg","main":"index.js"}');
-  writeFileSync(path.join(src, 'node_modules', 'pkg', 'index.js'), 'module.exports = "pkg loaded";');
+  writeFileSync(path.join(src, 'node_modules', 'pkg', 'index.js'), PKG_SOURCE);
   mkdirSync(path.join(src, '.next', 'node_modules'), { recursive: true });
   mkdirSync(outside);
   writeFileSync(path.join(outside, 'secret.txt'), 'not for the zip');
   return { root, src, outside, dest: path.join(root, 'out') };
 }
 
-const HASHED_NAME = 'pkg-bb3b2464';
+const HASHED_PACKAGE_NAME = 'pkg-bb3b2464';
 
-/** Every entry under dir (directories end in /); fails the test on any link. */
-function tree(dir: string, prefix = ''): string[] {
+/** Lists entries under `dir` (folders end in /); fails the test if any entry is a link. */
+function listEntriesExpectingNoLinks(dir: string, prefix = ''): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
     const rel = `${prefix}${name}`;
     const stats = lstatSync(full);
     expect(stats.isSymbolicLink(), `${rel} is a link`).toBe(false);
-    return stats.isDirectory() ? [`${rel}/`, ...tree(full, `${rel}/`)] : [rel];
+    return stats.isDirectory() ? [`${rel}/`, ...listEntriesExpectingNoLinks(full, `${rel}/`)] : [rel];
   });
 }
 
-describe('copyResolved', () => {
+describe('copyWithoutSymlinks', () => {
   it('copies regular files and directories as they are', () => {
-    const { root, src, dest } = project();
-    copyResolved(src, dest, root);
-    expect(tree(dest).sort()).toEqual(
+    const { root, src, dest } = createProjectFixture();
+    copyWithoutSymlinks(src, dest, root);
+    expect(listEntriesExpectingNoLinks(dest).sort()).toEqual(
       ['.next/', '.next/node_modules/', 'node_modules/', 'node_modules/pkg/', 'node_modules/pkg/index.js', 'node_modules/pkg/package.json'].sort(),
     );
   });
 
-  it('replaces a relative directory link with the package, which then loads by name from .next (the Next case)', () => {
-    const { root, src, dest } = project();
-    symlinkSync('../../node_modules/pkg', path.join(src, '.next', 'node_modules', HASHED_NAME), 'junction');
-    copyResolved(src, dest, root);
-    expect(tree(path.join(dest, '.next', 'node_modules', HASHED_NAME)).sort()).toEqual(['index.js', 'package.json']);
+  it('replaces a relative directory link so .next/server loads the package by its hashed name', () => {
+    const { root, src, dest } = createProjectFixture();
+    symlinkSync('../../node_modules/pkg', path.join(src, '.next', 'node_modules', HASHED_PACKAGE_NAME), 'junction');
+    copyWithoutSymlinks(src, dest, root);
+    expect(listEntriesExpectingNoLinks(path.join(dest, '.next', 'node_modules', HASHED_PACKAGE_NAME)).sort()).toEqual(['index.js', 'package.json']);
     // Turbopack's server chunks under .next/server require the package by its hashed name.
     const fromChunk = createRequire(path.join(dest, '.next', 'server', 'chunk.js'));
-    expect(fromChunk.resolve(HASHED_NAME)).toBe(path.join(dest, '.next', 'node_modules', HASHED_NAME, 'index.js'));
-    expect(fromChunk(HASHED_NAME)).toBe('pkg loaded');
+    expect(fromChunk.resolve(HASHED_PACKAGE_NAME)).toBe(path.join(dest, '.next', 'node_modules', HASHED_PACKAGE_NAME, 'index.js'));
+    expect(fromChunk(HASHED_PACKAGE_NAME)).toBe('pkg loaded');
   });
 
   it('replaces an absolute directory link with the directory', () => {
-    const { root, src, dest } = project();
+    const { root, src, dest } = createProjectFixture();
     symlinkSync(path.join(src, 'node_modules', 'pkg'), path.join(src, '.next', 'node_modules', 'abs'), 'junction');
-    copyResolved(src, dest, root);
-    expect(tree(path.join(dest, '.next', 'node_modules', 'abs')).sort()).toEqual(['index.js', 'package.json']);
+    copyWithoutSymlinks(src, dest, root);
+    expect(listEntriesExpectingNoLinks(path.join(dest, '.next', 'node_modules', 'abs')).sort()).toEqual(['index.js', 'package.json']);
   });
 
   it.skipIf(!canLinkFiles)('replaces relative and absolute file links with the file', () => {
-    const { root, src, dest } = project();
+    const { root, src, dest } = createProjectFixture();
     symlinkSync('../node_modules/pkg/index.js', path.join(src, '.next', 'relative.js'), 'file');
     symlinkSync(path.join(src, 'node_modules', 'pkg', 'index.js'), path.join(src, '.next', 'absolute.js'), 'file');
-    copyResolved(src, dest, root);
-    tree(dest); // asserts that no entry is a link
+    copyWithoutSymlinks(src, dest, root);
+    listEntriesExpectingNoLinks(dest);
     for (const name of ['relative.js', 'absolute.js']) {
-      expect(readFileSync(path.join(dest, '.next', name), 'utf8')).toBe('module.exports = "pkg loaded";');
+      expect(readFileSync(path.join(dest, '.next', name), 'utf8')).toBe(PKG_SOURCE);
     }
   });
 
   it('refuses a directory link that leaves the project root', () => {
-    const { root, src, dest, outside } = project();
+    const { root, src, dest, outside } = createProjectFixture();
     symlinkSync(outside, path.join(src, 'escape'), 'junction');
-    expect(() => copyResolved(src, dest, root)).toThrow(/outside/);
+    expect(() => copyWithoutSymlinks(src, dest, root)).toThrow(/outside/);
   });
 
   it.skipIf(!canLinkFiles)('refuses a file link that leaves the project root', () => {
-    const { root, src, dest, outside } = project();
+    const { root, src, dest, outside } = createProjectFixture();
     symlinkSync(path.join(outside, 'secret.txt'), path.join(src, 'secret.txt'), 'file');
-    expect(() => copyResolved(src, dest, root)).toThrow(/outside/);
+    expect(() => copyWithoutSymlinks(src, dest, root)).toThrow(/outside/);
   });
 
   it('refuses a directory that contains itself through a link', () => {
-    const { root, src, dest } = project();
+    const { root, src, dest } = createProjectFixture();
     symlinkSync('..', path.join(src, '.next', 'loop'), 'junction');
-    expect(() => copyResolved(src, dest, root)).toThrow(/ancestor/);
+    expect(() => copyWithoutSymlinks(src, dest, root)).toThrow(/ancestor/);
   });
 
   it.skipIf(!canLinkFiles)('refuses a link that points to itself', () => {
-    const { root, src, dest } = project();
+    const { root, src, dest } = createProjectFixture();
     symlinkSync('self', path.join(src, 'self'), 'file');
-    expect(() => copyResolved(src, dest, root)).toThrow(/cannot resolve/);
+    expect(() => copyWithoutSymlinks(src, dest, root)).toThrow(/cannot resolve/);
   });
 
   it.skipIf(!canLinkFiles)('refuses a dangling link', () => {
-    const { root, src, dest } = project();
+    const { root, src, dest } = createProjectFixture();
     symlinkSync('missing', path.join(src, 'dangling'), 'file');
-    expect(() => copyResolved(src, dest, root)).toThrow(/cannot resolve/);
+    expect(() => copyWithoutSymlinks(src, dest, root)).toThrow(/cannot resolve/);
   });
 });

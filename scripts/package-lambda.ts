@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { copyResolved } from './copy-resolved';
+import { copyWithoutSymlinks } from './copy-without-symlinks';
 
 const root = resolve(__dirname, '..');
 const standalone = join(root, '.next', 'standalone');
@@ -29,11 +29,13 @@ const buildDir = join(root, 'infra', '.build');
 const outDir = join(buildDir, 'lambda');
 const zipPath = join(buildDir, 'lambda.zip');
 
+/** Prints a package-lambda error and exits with code 1. */
 function fail(message: string): never {
   console.error(`package-lambda: ${message}`);
   process.exit(1);
 }
 
+/** Lists every file under `dir`; exits if it finds a link or other non-regular entry. */
 function listFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -45,10 +47,10 @@ function listFiles(dir: string): string[] {
   return files;
 }
 
-/** copyResolved, not cpSync({ dereference }): copy-resolved.ts says why. */
-function copyOrFail(from: string, to: string) {
+/** Copies a build folder into the package with symlinks replaced by real files; exits on error. */
+function copyIntoPackage(from: string, to: string): void {
   try {
-    copyResolved(from, to, root);
+    copyWithoutSymlinks(from, to, root);
   } catch (error) {
     fail((error as Error).message);
   }
@@ -62,10 +64,10 @@ if (!existsSync(join(standalone, 'server.js'))) {
 rmSync(buildDir, { recursive: true, force: true });
 mkdirSync(buildDir, { recursive: true });
 
-// Next links .next/node_modules/<package>-<hash> to the package; the zip gets the package itself.
-copyOrFail(standalone, outDir);
-copyOrFail(join(root, '.next', 'static'), join(outDir, '.next', 'static'));
-if (existsSync(join(root, 'public'))) copyOrFail(join(root, 'public'), join(outDir, 'public'));
+// Next writes .next/node_modules/<package>-<hash> as a symlink; the zip needs the real folder.
+copyIntoPackage(standalone, outDir);
+copyIntoPackage(join(root, '.next', 'static'), join(outDir, '.next', 'static'));
+if (existsSync(join(root, 'public'))) copyIntoPackage(join(root, 'public'), join(outDir, 'public'));
 
 writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mode: 0o755 });
 

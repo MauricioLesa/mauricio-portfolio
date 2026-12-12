@@ -49,28 +49,25 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
       # Playwright builds the app and starts it (playwright.config.ts webServer).
       - run: npm run test:e2e
-      # Package that build for Lambda as the deploy does (no AWS needed), so a packaging failure shows
-      # here, not at deploy. Then smoke-test the package: the server chunks import next-mdx-remote as
-      # `next-mdx-remote-<hash>/rsc` from .next/node_modules, and pages are prerendered, so that import
-      # is checked on its own; the packaged server must also serve a case study and the CV.
+      # Pages are prerendered, so the hashed MDX module is imported directly to prove it is there.
       - name: Package for Lambda and smoke-test the package
         timeout-minutes: 5
         env:
           SMOKE_PORT: 3100
         run: |
           npm run package:lambda
-          title=$(sed -n 's/^title: //p' content/projects/code-migration.mdx)
-          [[ -n $title ]]
+          case_study_title=$(sed -n 's/^title: //p' content/projects/code-migration.mdx)
+          [[ -n $case_study_title ]]
           cd infra/.build/lambda
-          hashed=(.next/node_modules/next-mdx-remote-*)
-          [[ ${#hashed[@]} == 1 && -d ${hashed[0]} ]] || { echo "expected one next-mdx-remote-<hash>: ${hashed[*]}"; exit 1; }
-          (cd .next/server && node --input-type=module -e "await import('$(basename "${hashed[0]}")/rsc')")
+          mdx_module_dirs=(.next/node_modules/next-mdx-remote-*)
+          [[ ${#mdx_module_dirs[@]} == 1 && -d ${mdx_module_dirs[0]} ]] || { echo "expected one next-mdx-remote-<hash>: ${mdx_module_dirs[*]}"; exit 1; }
+          (cd .next/server && node --input-type=module -e "await import('$(basename "${mdx_module_dirs[0]}")/rsc')")
           PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 node server.js &
-          server=$!
-          trap 'kill $server 2>/dev/null || true' EXIT
-          get() { curl -fsS --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
-          [[ $(get /projects/code-migration) == *"$title"* ]] || { echo "smoke: case-study page did not render its title"; exit 1; }
-          [[ $(get /cv.pdf | head -c 5) == '%PDF-' ]] || { echo "smoke: /cv.pdf is not a PDF"; exit 1; }
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          fetch_page() { curl -fsS --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
+          [[ $(fetch_page /projects/code-migration) == *"$case_study_title"* ]] || { echo "smoke: case-study page did not render its title"; exit 1; }
+          [[ $(fetch_page /cv.pdf | head -c 5) == '%PDF-' ]] || { echo "smoke: /cv.pdf is not a PDF"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
