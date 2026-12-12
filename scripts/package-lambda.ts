@@ -18,9 +18,10 @@
  * Never packaged: `.env*` files. The script fails if one shows up. It also fails without
  * public/cv.pdf, so a deploy never ships without the CV: run `npm run cv:pdf` before `next build`.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { copyResolved } from './copy-resolved';
 
 const root = resolve(__dirname, '..');
 const standalone = join(root, '.next', 'standalone');
@@ -44,6 +45,15 @@ function listFiles(dir: string): string[] {
   return files;
 }
 
+/** copyResolved, not cpSync({ dereference }): copy-resolved.ts says why. */
+function copyOrFail(from: string, to: string) {
+  try {
+    copyResolved(from, to, root);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+}
+
 // --- 1. Assemble the function directory ----------------------------------------------------------
 if (!existsSync(join(standalone, 'server.js'))) {
   fail('.next/standalone/server.js not found. Run `npm run build` first (next.config.ts needs output: "standalone").');
@@ -52,13 +62,10 @@ if (!existsSync(join(standalone, 'server.js'))) {
 rmSync(buildDir, { recursive: true, force: true });
 mkdirSync(buildDir, { recursive: true });
 
-// `dereference` resolves the absolute symlinks Next writes under .next/standalone/.next/node_modules.
-cpSync(standalone, outDir, { recursive: true, dereference: true });
-cpSync(join(root, '.next', 'static'), join(outDir, '.next', 'static'), { recursive: true, dereference: true });
-if (existsSync(join(root, 'public'))) {
-  cpSync(join(root, 'public'), join(outDir, 'public'), { recursive: true, dereference: true });
-}
-
+// Next links .next/node_modules/<package>-<hash> to the package; the zip gets the package itself.
+copyOrFail(standalone, outDir);
+copyOrFail(join(root, '.next', 'static'), join(outDir, '.next', 'static'));
+if (existsSync(join(root, 'public'))) copyOrFail(join(root, 'public'), join(outDir, 'public'));
 
 writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mode: 0o755 });
 

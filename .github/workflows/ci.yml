@@ -49,6 +49,27 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
       # Playwright builds the app and starts it (playwright.config.ts webServer).
       - run: npm run test:e2e
+      # Package that build for Lambda as the deploy does (no AWS needed), so a packaging failure shows
+      # here, not at deploy. Then smoke-test the package: the server chunks import next-mdx-remote as
+      # `next-mdx-remote-<hash>/rsc` from .next/node_modules, and pages are prerendered, so that import
+      # is checked on its own; the packaged server must also serve a case study and the CV.
+      - name: Package for Lambda and smoke-test the package
+        env:
+          SMOKE_PORT: 3100
+        run: |
+          npm run package:lambda
+          title=$(sed -n 's/^title: //p' content/projects/code-migration.mdx)
+          [[ -n $title ]]
+          cd infra/.build/lambda
+          hashed=(.next/node_modules/next-mdx-remote-*)
+          [[ ${#hashed[@]} == 1 && -d ${hashed[0]} ]] || { echo "expected one next-mdx-remote-<hash>: ${hashed[*]}"; exit 1; }
+          (cd .next/server && node --input-type=module -e "await import('$(basename "${hashed[0]}")/rsc')")
+          PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 node server.js &
+          server=$!
+          trap 'kill $server 2>/dev/null || true' EXIT
+          get() { curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
+          [[ $(get /projects/code-migration) == *"$title"* ]]
+          [[ $(get /cv.pdf | head -c 5) == '%PDF-' ]]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
