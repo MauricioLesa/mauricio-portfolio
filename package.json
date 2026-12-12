@@ -13,17 +13,16 @@
     "test:e2e": "playwright test",
     "content:check": "tsx scripts/check-content.ts",
     "eval": "tsx --env-file-if-exists=.env.local --conditions=react-server evals/run.ts",
-    "package:lambda": "tsx scripts/package-lambda.ts"
+    "package:lambda": "tsx scripts/package-lambda.ts",
+    "cv:pdf": "tsx scripts/cv-pdf.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "1.1.2",
     "@anthropic-ai/sdk": "1.8.0",
     "@aws-sdk/client-bedrock-runtime": "3.1166.0",
     "@aws-sdk/client-dynamodb": "3.1166.0",
-    "@aws-sdk/client-s3": "3.1166.0",
     "@aws-sdk/client-ssm": "3.1166.0",
     "@aws-sdk/lib-dynamodb": "3.1166.0",
-    "@aws-sdk/s3-request-presigner": "3.1166.0",
     "gray-matter": "4.0.3",
     "next": "16.4.6",
     "next-mdx-remote": "6.0.0",

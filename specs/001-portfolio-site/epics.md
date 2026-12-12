@@ -18,8 +18,17 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 | 2 | `epic/us3-assistant-full` | 6 (unbuilt remainder) | ~30 | Milestones, privacy first: M1 PII output filter for phone, street address and foreign email (T059, T070) plus the "Questions are logged for 30 days" notice (from T078); M2 Store layer, keys, dynamo/memory, deps (T015-T018); M3 conversations and multi-turn (T072, T075, T076); M4 traces and blocked traces (T073, T079); M5 remaining chat UI states (T077, T078, T080); M6 spend-cap, chat and assistant e2e tests (T061-T063); M7 eval schema redesign, LLM judge, runner and summary (T082-T086), fake model only | 0, 1; shares the Store and limits code with `epic/us2-cv-download`, so it runs after it, or alongside only if their files do not overlap |
 | 3 | `epic/polish` | 10 | 8 | cross-cutting; runs alone, after the others merge | 1, 2, us3-assistant-full |
 | 4 | `epic/optional-domain-analytics` | 11 | 5 | custom domain, US7 analytics | ask Mauricio before starting |
+| 5 | `epic/deploy-from-ci` | 11c | 6 | `.github/workflows/deploy.yml`, `ci.yml` (`workflow_call`), `infra/lib/github-deploy-stack.ts`, `infra/bin/github-deploy.ts`, `scripts/cv-pdf*.ts`, `docs/deploy.md` | none; T126 is the owner's |
 
 Order 1 epics touch separate folders and can run in parallel.
+
+Amendment 2026-12-11 (owner decision): inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
+generated (`npm run cv:pdf` → `public/cv.pdf`), and the whole `epic/us2-cv-download` flow (bucket, routes, grants,
+status pages, CV rate limit) was removed (T127).
+
+Added 2026-12-08 (owner request): `epic/deploy-from-ci`, a GitHub Actions deploy that Mauricio starts by
+hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `AWS deploy`
+environment. He keeps control of the AWS setup. Tasks T121–T126, tasks.md section 11c.
 
 Amendment 2026-12-02 (owner decision): the "How I work with AI" page that `epic/us5-engineering-pages` built
 was removed (route, content, schema, tests); its URL now answers 404. Its mentions in the table above and the notes below are history.

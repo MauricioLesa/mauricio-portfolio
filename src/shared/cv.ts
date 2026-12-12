@@ -1,8 +1,9 @@
-// The CV download's URLs, shared by its routes, its status pages' links and the tests.
+// The CV PDF that `npm run cv:pdf` renders to public/cv.pdf: one source for the "Download CV" link,
+// its Cache-Control rule (next.config.ts) and their e2e tests.
 
-export const CV_PAGES = {
-  /** Where an expired, unknown or malformed CV link ends (FR-010). */
-  linkExpired: '/cv/link-expired',
-  /** Where a visitor past the hourly CV limit ends (FR-032). */
-  tooManyRequests: '/cv/too-many-requests',
+export const CV_PDF = {
+  /** public/cv.pdf, served by the Next.js server like any public file. */
+  href: '/cv.pdf',
+  /** The name the browser saves it under (the `download` attribute). */
+  fileName: 'Mauricio-Leano-CV.pdf',
 } as const;

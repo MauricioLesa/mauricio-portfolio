@@ -5,7 +5,11 @@ import { epochSeconds, HOUR_S, utcHour } from './time';
 // T021: a fixed one-hour UTC window per visitor and kind. One atomic ADD per request, so
 // concurrent Lambda instances can't both let the last allowed request through twice.
 
-export type RateKind = 'chat' | 'cv';
+/**
+ * One kind today. It stays in the key (RATE#<kind>#…) so the stored row format is unchanged and
+ * another limit can be added without a migration.
+ */
+export type RateKind = 'chat';
 
 export type RateCheck = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
