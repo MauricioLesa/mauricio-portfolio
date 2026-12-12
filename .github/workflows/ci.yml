@@ -54,6 +54,7 @@ jobs:
       # `next-mdx-remote-<hash>/rsc` from .next/node_modules, and pages are prerendered, so that import
       # is checked on its own; the packaged server must also serve a case study and the CV.
       - name: Package for Lambda and smoke-test the package
+        timeout-minutes: 5
         env:
           SMOKE_PORT: 3100
         run: |
@@ -67,9 +68,9 @@ jobs:
           PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 node server.js &
           server=$!
           trap 'kill $server 2>/dev/null || true' EXIT
-          get() { curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
-          [[ $(get /projects/code-migration) == *"$title"* ]]
-          [[ $(get /cv.pdf | head -c 5) == '%PDF-' ]]
+          get() { curl -fsS --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
+          [[ $(get /projects/code-migration) == *"$title"* ]] || { echo "smoke: case-study page did not render its title"; exit 1; }
+          [[ $(get /cv.pdf | head -c 5) == '%PDF-' ]] || { echo "smoke: /cv.pdf is not a PDF"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
