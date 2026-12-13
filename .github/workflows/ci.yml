@@ -63,6 +63,11 @@ jobs:
           case_study_title=$(sed -n 's/^title: //p' content/projects/code-migration.mdx)
           [[ -n $case_study_title ]]
           cd infra/.build/lambda
+          # Checks the built output itself, independent of scripts/package-guards.ts.
+          for private_dir in drafts-later tests src .claude; do
+            [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
+          done
+          [[ -f content/cv.mdx && -n $(ls content/projects/*.mdx) ]] || { echo "smoke: content/ is missing from the package"; exit 1; }
           mdx_module_dirs=(.next/node_modules/next-mdx-remote-*)
           [[ ${#mdx_module_dirs[@]} == 1 && -d ${mdx_module_dirs[0]} ]] || { echo "expected one next-mdx-remote-<hash>: ${mdx_module_dirs[*]}"; exit 1; }
           (cd .next/server && node --input-type=module -e "await import('$(basename "${mdx_module_dirs[0]}")/rsc')")

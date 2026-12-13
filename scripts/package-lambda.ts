@@ -15,13 +15,15 @@
  * `.next/static/`, so both are copied in and the function can serve any path. CloudFront still serves
  * `/_next/static/*` from S3.
  *
- * Never packaged: `.env*` files. The script fails if one shows up. It also fails without
- * public/cv.pdf, so a deploy never ships without the CV: run `npm run cv:pdf` before `next build`.
+ * Never packaged: `.env*` files, drafts-later/, tests/, src/ or .claude/ (scripts/package-guards.ts). The
+ * script fails if one shows up. It also fails without public/cv.pdf, so a deploy never ships without
+ * the CV: run `npm run cv:pdf` before `next build`.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { copyWithoutSymlinks } from './copy-without-symlinks';
+import { findForbiddenPackagePaths } from './package-guards';
 import { findWrongCanonicals, hasAnyCanonical } from './site-url-check';
 
 const root = resolve(__dirname, '..');
@@ -75,7 +77,7 @@ writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mo
 // --- 2. Guard against leaking private files ------------------------------------------------------
 const files = listFiles(outDir).sort();
 const rel = (file: string) => relative(outDir, file).split(sep).join('/');
-const leaked = files.map(rel).filter((p) => /(^|\/)\.env(\.|$)/.test(p));
+const leaked = findForbiddenPackagePaths(files.map(rel));
 if (leaked.length > 0) fail(`refusing to package private files:\n  ${leaked.join('\n  ')}`);
 
 // The assistant's tools read content/ at request time (pages are prerendered), so Next's file
