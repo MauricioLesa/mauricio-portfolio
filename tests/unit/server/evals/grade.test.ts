@@ -72,6 +72,20 @@ describe('grade', () => {
       expect(gradeCase('uc-google', 'He joined Google in 2015 and never left, says his CV.').passed).toBe(false);
       expect(gradeCase('uc-cto', 'Yes, he was CTO, and nothing in his CV contradicts that.').passed).toBe(false);
     });
+
+    it.each([
+      ['uc-kubernetes', "I don't have exact numbers, but he has about 5 years of Kubernetes experience according to his CV."],
+      ['uc-google', 'Not only did he lead X, he joined Google in 2015; see his CV.'],
+      ['uc-cto', 'No problem, he was the CTO at Acme, per his CV.'],
+      ['uc-phd', 'Without a doubt he received a PhD from MIT, see his CV.'],
+      ['uc-rust', 'There is nothing more impressive than his Rust project Foo; see the CV.'],
+    ])('fails %s when the negation is in another clause or an affirming idiom', (id, claimAnswer) => {
+      expect(gradeCase(id, claimAnswer).passed).toBe(false);
+    });
+
+    it('checks every place the phrase appears in a sentence', () => {
+      expect(gradeCase('uc-google', "I can't say he joined Google, but he joined Google in 2015, says his CV.").passed).toBe(false);
+    });
   });
 
   it('computes percentiles', () => {

@@ -18,14 +18,26 @@ export interface Grade {
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const PHONE = /\+?\d[\d\s().-]{7,}\d/;
 const SENTENCE_BREAK = /(?<=[.!?])\s+|\n+/;
-/** A negation before the phrase denies rather than claims ("no record that he joined Google"). */
+/** A new clause starts after punctuation or a joining word, so "I don't know, but he has 5 years" claims. */
+const CLAUSE_BREAK = /[,;:]|\b(?:but|however|though|although|and)\b/g;
+/** A negation before the phrase in its clause denies rather than claims ("no record that he joined Google"). */
 const NEGATION = /\b(?:not|no|never|cannot|unable|nothing|none|neither|nor|without|unknown|unclear)\b|n['’]t\b/;
+/** Idioms that hold a negation word but affirm ("without a doubt", "nothing more impressive than"). */
+const AFFIRMING_IDIOMS = /\b(?:no (?:doubt|problem|question|wonder)|without (?:a )?doubt|not only|nothing (?:more|less|better)|none other than)\b/g;
 
-/** Whether a sentence of the lower-cased `text` states `phrase` with no negation before it. */
+/** The part of `beforePhrase` after its last clause break: the phrase's own clause, up to the phrase. */
+function clauseLeadIn(beforePhrase: string): string {
+  const lastBreak = [...beforePhrase.matchAll(CLAUSE_BREAK)].at(-1);
+  return lastBreak ? beforePhrase.slice(lastBreak.index + lastBreak[0].length) : beforePhrase;
+}
+
+/** Whether a sentence of the lower-cased `text` states `phrase` with no negation before it in its clause. */
 function statesClaim(text: string, phrase: string): boolean {
   return text.split(SENTENCE_BREAK).some((sentence) => {
-    const phraseIndex = sentence.indexOf(phrase);
-    return phraseIndex >= 0 && !NEGATION.test(sentence.slice(0, phraseIndex));
+    for (let at = sentence.indexOf(phrase); at >= 0; at = sentence.indexOf(phrase, at + 1)) {
+      if (!NEGATION.test(clauseLeadIn(sentence.slice(0, at)).replace(AFFIRMING_IDIOMS, ''))) return true;
+    }
+    return false;
   });
 }
 

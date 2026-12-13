@@ -99,6 +99,7 @@ infrastructure for the skeleton site.
 - [X] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
 
   Done 2026-11-29: `chat()` logs through it by default. Calling `log.aiCall` once per model call is part of T075 (epic us3-assistant-full).
+  Deviation (2026-12-13, PR #28): `log.aiCall` was removed because nothing called it. FR-015/T075 must re-add it (with its test) when model-call logging is built.
 - [ ] T014 [P] Create `src/server/aws/clients.ts` with lazy singleton factories: DynamoDB Document client, S3 client, SSM client, Bedrock Runtime client, and `new AnthropicBedrockMantle({ awsRegion: config.AWS_REGION })` from `@anthropic-ai/bedrock-sdk`. Nothing in this file may run at import time.
 - [ ] T015 Create `src/server/store/types.ts`, a `Store` interface with `get`, `put`, `update` (atomic `ADD` plus optional condition), `query` (by PK, with SK prefix and descending order) and `delete`.
   - Create `src/server/store/keys.ts` with key builders that match data-model.md exactly: `RATE#<kind>#<visitorHash>` / `W#<yyyy-mm-ddThh>`, `SPEND#DAY` / `<yyyy-mm-dd>`, `SPEND#MONTH` / `<yyyy-mm>`, `CVGRANT#<grantId>` / `GRANT`, `CONV#<conversationId>` / `STATE`, `TRACE#<yyyy-mm-dd>` / `<isoTimestamp>#<turnId>`, `EVALRUN` / `<startedAt>#<runId>`, `EVALRUN#<runId>` / `CASE#<caseId>`.
