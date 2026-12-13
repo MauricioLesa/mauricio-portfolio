@@ -61,6 +61,8 @@ retries sends `error { code: "provider_error", retryable: true }` (spec edge cas
 
 ## GET `/api/cv/link`
 
+*(Removed 2026-12-11, owner decision: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* `/api/cv/link`, `/api/cv/file/{grantId}` and `/api/cv/test-fixture` answer 404.
+
 Issues a short-lived CV link (FR-008, FR-009, FR-032).
 
 - `303 See Other` with `Location: /api/cv/file/{grantId}`. The grant expires in 5 minutes.

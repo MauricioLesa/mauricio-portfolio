@@ -24,7 +24,7 @@ questions about his work. Live at <https://d2ilsitjtrqb2g.cloudfront.net>.
 - Content in MDX files under `content/`, validated with zod at load time and by `npm run content:check`.
 - Assistant: the Anthropic API behind a `ChatModel` interface, with a fake model for development and tests.
 - AWS, defined with CDK in `infra/`: CloudFront in front of S3 (static files) and a Lambda function
-  running the Next.js server (Lambda Web Adapter), DynamoDB for counters and CV links, SSM Parameter
+  running the Next.js server (Lambda Web Adapter), DynamoDB for counters, SSM Parameter
   Store for the API key and the visitor-hash secret, and an AWS Budget for cost alerts.
 - Tests: Vitest (unit and infra assertions) and Playwright (end-to-end and axe accessibility scans).
 - CI: GitHub Actions runs lint, type checks, the content check, unit tests and e2e on every pull request.
@@ -42,7 +42,7 @@ npm run dev                   # http://localhost:3000
 ```
 
 By default `AWS_MODE` and `CHAT_PROVIDER` are `fake`: the assistant uses a scripted fake model,
-counters live in memory and the CV link serves a test PDF. No AWS account or API key is needed.
+counters live in memory, and `/cv.pdf` is whatever `npm run cv:pdf` last rendered. No AWS account or API key is needed.
 Real keys never go in the repo; `.env.example` lists the settings with placeholder values only.
 
 ## Scripts
@@ -73,10 +73,19 @@ never shows them). To add a run before a deploy:
    cost and latency, never the assistant's answer or the grader's reasons.
 3. Commit the file and deploy. `gitSha` in the entry is the commit the run was made from.
 
+## The CV PDF
+
+"Download CV" links to `/cv.pdf`, which `npm run cv:pdf` renders from `content/cv.mdx` into
+`public/cv.pdf` (gitignored; needs `npx playwright install chromium` once). Run it before
+`npm run dev` and the e2e tests. A manual deploy runs `npm run cv:pdf`, `npm run build`,
+`npm run package:lambda`, then `npx cdk deploy` in `infra/`; the Deploy workflow does the same.
+Details in `docs/deploy.md` ("The CV PDF").
+
 ## Deploy
 
-Deploys are run by the owner with the AWS CDK from `infra/` (`cdk diff`, then `cdk deploy`), after
-`npm run build` and `npm run package:lambda`. Merging to `main` deploys nothing.
+Merging to `main` deploys nothing. The owner deploys either from GitHub (Actions → Deploy, `main`
+only, see [`docs/deploy.md`](docs/deploy.md)) or by hand with the AWS CDK from `infra/` (`cdk diff`,
+then `cdk deploy`), after `npm run cv:pdf`, `npm run build` and `npm run package:lambda`.
 [`specs/001-portfolio-site/checklists/deploy-handoff-mvp.md`](specs/001-portfolio-site/checklists/deploy-handoff-mvp.md)
 covers the CDK bootstrap, the budget email and the build, diff and deploy commands. Since that
 checklist was written, a deploy also needs:
@@ -84,8 +93,7 @@ checklist was written, a deploy also needs:
 - two SSM SecureString parameters, created by hand: `/portfolio/anthropic-api-key` and
   `/portfolio/visitor-hash-secret`;
 - the assistant settings in the deploying shell: `CHAT_PROVIDER`, `CHAT_MODEL_ID`, `CHAT_EFFORT`,
-  `SPEND_CAP_DAILY_USD` and `SPEND_CAP_MONTHLY_USD` (`infra/bin/portfolio.ts` stops without them);
-- the CV PDF at `private/cv.pdf`, which is gitignored (synth stops without it).
+  `SPEND_CAP_DAILY_USD` and `SPEND_CAP_MONTHLY_USD` (`infra/bin/portfolio.ts` stops without them).
 
 The cost table in [`specs/001-portfolio-site/plan.md`](specs/001-portfolio-site/plan.md) was estimated for Bedrock pricing; the shipped assistant uses the Anthropic API with spend caps.
 
@@ -95,7 +103,7 @@ The cost table in [`specs/001-portfolio-site/plan.md`](specs/001-portfolio-site/
 content/          Site content (MDX): pages, projects, CV
 src/app/          Routes (pages, API routes, robots, sitemap)
 src/components/   UI components
-src/server/       Server-only code: content loader, assistant, limits, CV links, config, logging
+src/server/       Server-only code: content loader, assistant, limits, config, logging
 src/shared/       Code shared by server and browser (schemas, patterns, formatting)
 evals/            Eval cases, grader, runner and recorded results
 infra/            AWS CDK app and its tests

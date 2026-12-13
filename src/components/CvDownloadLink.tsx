@@ -1,11 +1,13 @@
+import { CV_PDF } from '@/shared/cv';
+
 /**
- * "Download CV". It points at /api/cv/link, which issues a short-lived download link (US2). It is
- * a plain <a> rather than next/link because the target is an API redirect, not a page.
+ * "Download CV": a plain link to the public PDF, so it works without JavaScript. A plain <a> rather
+ * than next/link because the target is a file, not a page.
  */
-export function CvDownloadLink({ className, label = 'Download CV' }: { className?: string; label?: string }) {
+export function CvDownloadLink({ className }: { className?: string }) {
   return (
-    <a href="/api/cv/link" rel="nofollow" className={className} data-analytics-event="cv-download">
-      {label}
+    <a href={CV_PDF.href} download={CV_PDF.fileName} className={className} data-analytics-event="cv-download">
+      Download CV
     </a>
   );
 }

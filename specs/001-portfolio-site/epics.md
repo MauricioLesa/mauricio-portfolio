@@ -19,12 +19,21 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 | 3 | `epic/polish` | 10 | 8 | cross-cutting; runs alone, after the others merge | 1, 2, us3-assistant-full |
 | 3 | `epic/seo` | 12 | 7 (T130–T136) | page metadata (`src/app/_seo/`), JSON-LD (`src/server/seo/`), `src/app/opengraph-image.tsx`, the metadata of every page, `tests/e2e/seo-metadata.spec.ts`, `docs/seo.md` | none |
 | 4 | `epic/optional-domain-analytics` | 11 | 5 | custom domain, US7 analytics | ask Mauricio before starting |
+| 5 | `epic/deploy-from-ci` | 11c | 6 | `.github/workflows/deploy.yml`, `ci.yml` (`workflow_call`), `infra/lib/github-deploy-stack.ts`, `infra/bin/github-deploy.ts`, `scripts/cv-pdf*.ts`, `docs/deploy.md` | none; T126 is the owner's |
 
 Order 1 epics touch separate folders and can run in parallel.
 
 Note 2026-12-11 (owner request): `epic/seo` (Phase 12, T130–T136) was added so the site can appear on Google for
 Mauricio's name before he sends his CV on Monday 2026-12-14. It touches every page's metadata, so it should not run
 alongside an epic that edits the same page files. Manual Search Console steps are in `docs/seo.md`.
+
+Amendment 2026-12-11 (owner decision): inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
+generated (`npm run cv:pdf` → `public/cv.pdf`), and the whole `epic/us2-cv-download` flow (bucket, routes, grants,
+status pages, CV rate limit) was removed (T127).
+
+Added 2026-12-08 (owner request): `epic/deploy-from-ci`, a GitHub Actions deploy that Mauricio starts by
+hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `AWS deploy`
+environment. He keeps control of the AWS setup. Tasks T121–T126, tasks.md section 11c.
 
 Amendment 2026-12-02 (owner decision): the "How I work with AI" page that `epic/us5-engineering-pages` built
 was removed (route, content, schema, tests); its URL now answers 404. Its mentions in the table above and the notes below are history.
