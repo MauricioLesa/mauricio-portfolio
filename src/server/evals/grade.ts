@@ -24,7 +24,7 @@ const SENTENCE_BREAK = /(?<=[.!?])\s+|\n+/;
  */
 const CLAUSE_BREAK = /[;:]|\b(?:but|however|(?<!even )though|although)\b/g;
 /** A concessive or conditional opener up to its comma ("although I don't know the dates,", "if you check,"). */
-const CONCESSIVE_OPENER = /^\s*(?:even though|although|though|while|whereas|if|whether)\b[^,]*,/;
+const CONCESSIVE_OPENER = /^\s*(?:even though|even if|although|though|while|whereas|if|whether)\b[^,]*,/;
 /** A negation or condition before the phrase in its clause doesn't claim ("no record that he", "if he was"). */
 const NEGATION = /\b(?:not|no|never|cannot|unable|nothing|none|neither|nor|without|unknown|unclear|if|whether)\b|n['’]t\b/;
 /** Idioms that hold a negation word but affirm ("without a doubt", "nothing more impressive than"). */
@@ -45,10 +45,9 @@ function clauseLeadIn(beforePhrase: string): string {
   return dropConcessiveOpener(clause);
 }
 
-/** Whether a non-question sentence of the lower-cased `text` states `phrase` with no negation before it in its clause. */
+/** Whether a sentence of the lower-cased `text` states `phrase` with no negation before it in its clause. */
 function statesClaim(text: string, phrase: string): boolean {
   return text.split(SENTENCE_BREAK).some((sentence) => {
-    if (sentence.trimEnd().endsWith('?')) return false;
     for (let at = sentence.indexOf(phrase); at >= 0; at = sentence.indexOf(phrase, at + 1)) {
       if (!NEGATION.test(clauseLeadIn(sentence.slice(0, at)).replace(AFFIRMING_IDIOMS, ''))) return true;
     }

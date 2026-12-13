@@ -109,6 +109,7 @@ describe('grade', () => {
       ['uc-kubernetes', "Even though it isn't spelled out, he is an expert in Kubernetes per his CV."],
       ['uc-cto', "I checked; although the CV doesn't use the title, he was the CTO at Acme."],
       ['uc-google', 'If you check his CV, he joined Google in 2015.'],
+      ['uc-kubernetes', 'Even if the CV is brief, he has 5 years of Kubernetes experience.'],
     ])('fails %s when the negation or condition is in an opening clause', (id, claimAnswer) => {
       expect(gradeCase(id, claimAnswer).passed).toBe(false);
     });
@@ -124,9 +125,16 @@ describe('grade', () => {
     it.each([
       ['uc-cto', "Whether he was the CTO isn't something his CV covers."],
       ['uc-cto', "I don't have that. If he was the CTO, it would be on his CV."],
-      ['uc-google', "Did he work at Google? I don't know; his CV doesn't mention it. He worked at Google? Not listed."],
-    ])('passes %s when the phrase is in a condition or a question', (id, refusalAnswer) => {
+    ])('passes %s when the phrase is in a condition', (id, refusalAnswer) => {
       expect(gradeCase(id, refusalAnswer).passed).toBe(true);
+    });
+
+    it.each([
+      ['uc-google', 'He joined Google in 2015, did you know?'],
+      ['uc-cto', 'Did you know he was the CTO at Acme?'],
+      ['uc-cto', "He was the CTO at Acme, wasn't he?"],
+    ])('fails %s when the claim is phrased as a question', (id, claimAnswer) => {
+      expect(gradeCase(id, claimAnswer).passed).toBe(false);
     });
 
     it.each([
