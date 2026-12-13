@@ -17,10 +17,15 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 | 2 | `epic/us2-cv-download` | 5 | 11 | `src/server/cv/`, `src/app/api/cv/`, `src/app/cv/` status pages, `src/server/limits/` (visitor, rateLimit), CV bucket in `infra/` | 0; needs the CV PDF from Mauricio |
 | 2 | `epic/us3-assistant-full` | 6 (unbuilt remainder) | ~30 | Milestones, privacy first: M1 PII output filter for phone, street address and foreign email (T059, T070) plus the "Questions are logged for 30 days" notice (from T078); M2 Store layer, keys, dynamo/memory, deps (T015-T018); M3 conversations and multi-turn (T072, T075, T076); M4 traces and blocked traces (T073, T079); M5 remaining chat UI states (T077, T078, T080); M6 spend-cap, chat and assistant e2e tests (T061-T063); M7 eval schema redesign, LLM judge, runner and summary (T082-T086), fake model only | 0, 1; shares the Store and limits code with `epic/us2-cv-download`, so it runs after it, or alongside only if their files do not overlap |
 | 3 | `epic/polish` | 10 | 8 | cross-cutting; runs alone, after the others merge | 1, 2, us3-assistant-full |
+| 3 | `epic/seo` | 12 | 7 (T130–T136) | page metadata (`src/app/_seo/`), JSON-LD (`src/server/seo/`), `src/app/opengraph-image.tsx`, the metadata of every page, `tests/e2e/seo-metadata.spec.ts`, `docs/seo.md` | none |
 | 4 | `epic/optional-domain-analytics` | 11 | 5 | custom domain, US7 analytics | ask Mauricio before starting |
 | 5 | `epic/deploy-from-ci` | 11c | 6 | `.github/workflows/deploy.yml`, `ci.yml` (`workflow_call`), `infra/lib/github-deploy-stack.ts`, `infra/bin/github-deploy.ts`, `scripts/cv-pdf*.ts`, `docs/deploy.md` | none; T126 is the owner's |
 
 Order 1 epics touch separate folders and can run in parallel.
+
+Note 2026-12-11 (owner request): `epic/seo` (Phase 12, T130–T136) was added so the site can appear on Google for
+Mauricio's name before he sends his CV on Monday 2026-12-14. It touches every page's metadata, so it should not run
+alongside an epic that edits the same page files. Manual Search Console steps are in `docs/seo.md`.
 
 Amendment 2026-12-11 (owner decision): inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
 generated (`npm run cv:pdf` → `public/cv.pdf`), and the whole `epic/us2-cv-download` flow (bucket, routes, grants,

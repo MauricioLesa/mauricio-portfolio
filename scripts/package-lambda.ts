@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { copyWithoutSymlinks } from './copy-without-symlinks';
+import { findWrongCanonicals, hasAnyCanonical } from './site-url-check';
 
 const root = resolve(__dirname, '..');
 const standalone = join(root, '.next', 'standalone');
@@ -84,6 +85,26 @@ for (const required of ['server.js', 'run.sh', '.next/BUILD_ID', 'content/cv.mdx
 }
 if (!existsSync(join(outDir, 'public', 'cv.pdf'))) {
   fail('missing public/cv.pdf. Run `npm run cv:pdf`, then `npm run build`, before packaging.');
+}
+
+// Canonical URLs are baked in at build time, so a build with the wrong site URL misleads search engines.
+const PRERENDERED_DIR = '.next/server/app/';
+const prerendered = files
+  .filter((file) => rel(file).startsWith(PRERENDERED_DIR) && file.endsWith('.html'))
+  .map((file) => ({ file: rel(file), html: readFileSync(file, 'utf8') }));
+if (!hasAnyCanonical(prerendered)) {
+  fail(`no prerendered page under ${PRERENDERED_DIR} has a canonical URL; update scripts/site-url-check.ts for this Next.js build`);
+}
+let wrongCanonicals: string[] = [];
+try {
+  wrongCanonicals = findWrongCanonicals(prerendered, process.env.NEXT_PUBLIC_SITE_URL?.trim() || undefined);
+} catch (error) {
+  fail(`cannot check the canonical URLs (is NEXT_PUBLIC_SITE_URL a full https:// URL?): ${(error as Error).message}`);
+}
+if (wrongCanonicals.length > 0) {
+  fail(
+    `pages were built with the wrong site URL. Export NEXT_PUBLIC_SITE_URL (this deploy's https:// address) and run npm run build again:\n  ${wrongCanonicals.join('\n  ')}`,
+  );
 }
 
 // --- 3. Zip with Unix modes ----------------------------------------------------------------------

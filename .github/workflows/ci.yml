@@ -47,12 +47,16 @@ jobs:
       - run: npm run cv:pdf
         env:
           NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
-      # Playwright builds the app and starts it (playwright.config.ts webServer).
+      # Playwright builds the app and starts it (playwright.config.ts webServer). The same site URL as
+      # package:lambda, which refuses a build whose canonical URLs are on localhost or another origin.
       - run: npm run test:e2e
+        env:
+          NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
       # Pages are prerendered, so the hashed MDX module is imported directly to prove it is there.
       - name: Package for Lambda and smoke-test the package
         timeout-minutes: 5
         env:
+          NEXT_PUBLIC_SITE_URL: https://example.cloudfront.net
           SMOKE_PORT: 3100
         run: |
           npm run package:lambda

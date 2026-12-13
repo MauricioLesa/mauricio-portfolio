@@ -63,6 +63,9 @@ export const ProjectFrontmatter = z
 
 export const CvFrontmatter = z.strictObject({
   name: nonEmpty,
+  // Other spellings people search for, such as without the tilde or the second surname. Only the
+  // structured data (schema.org alternateName) uses them; the pages show `name`.
+  alternateNames: z.array(nonEmpty).optional(),
   headline: nonEmpty,
   location: nonEmpty,
   publicEmail: z.email(),
@@ -87,6 +90,9 @@ export const CvFrontmatter = z.strictObject({
 export const PageSchemas = {
   home: z.strictObject({
     oneLiner: nonEmpty.max(160),
+    // The home page's whole <title> (no site-name suffix). Search results show about 60 characters
+    // and cut the rest; 70 leaves room for a tail that may be cut without losing the name.
+    title: nonEmpty.max(70).optional(),
   }),
   about: z.strictObject({
     stack: z.array(nonEmpty).superRefine((stack, ctx) => {

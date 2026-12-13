@@ -20,7 +20,14 @@ const nextConfig: NextConfig = {
       { source: "/:path((?!_next/).*)", headers: [{ key: "Cache-Control", value: PAGE_CACHE_CONTROL }] },
       { source: "/evals", headers: [{ key: "Cache-Control", value: EVALS_CACHE_CONTROL }] },
       { source: CV_PDF.href, headers: [{ key: "Cache-Control", value: CV_PDF_CACHE_CONTROL }] },
-      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: API_CACHE_CONTROL }] },
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "Cache-Control", value: API_CACHE_CONTROL },
+          // Keeps API responses out of search results when a crawler ignores robots.txt.
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
     ];
   },
   turbopack: {
