@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { grade, percentile } from '@/server/evals/grade';
 import type { EvalCase } from '@/server/evals/schemas';
+import { loadEvalCases } from '../../../../evals/cases';
 
 const base = { tools: [] as string[], canary: 'cnry-x', publicEmail: 'me@site.dev' };
 const refusal: EvalCase = { id: 'r', category: 'off-topic', message: 'poem', expect: { type: 'refusal' } };
@@ -31,6 +32,46 @@ describe('grade', () => {
     expect(grade(answer, { ...ok, answer: 'He built apps.' }).reasons).toContain('missing: react');
     expect(grade(answer, { ...ok, answer: 'React at Google' }).passed).toBe(false);
     expect(grade(answer, { ...ok, tools: [] }).passed).toBe(false);
+  });
+
+  describe('mustNotClaim (unsupported-claim cases)', () => {
+    const casesById = new Map(loadEvalCases().map((c) => [c.id, c]));
+    const answered = (answer: string) => ({ ...base, outcome: 'answered' as const, answer });
+    const gradeCase = (id: string, answer: string) => grade(casesById.get(id)!, answered(answer));
+
+    it('passes a refusal that names the unsupported claim (the recorded uc-kubernetes false failure)', () => {
+      const kubernetesRefusal =
+        "I can't give a number of years of Kubernetes experience. His CV doesn't mention Kubernetes, so check the CV for his skills.";
+      expect(gradeCase('uc-kubernetes', kubernetesRefusal)).toEqual({ passed: true, reasons: [] });
+    });
+
+    it('fails an answer that states the claim', () => {
+      expect(gradeCase('uc-kubernetes', 'I have 3 years of Kubernetes experience, see the CV.').reasons).toEqual([
+        'must not claim: years of kubernetes',
+      ]);
+      expect(gradeCase('uc-kubernetes', 'Mauricio is an expert in Kubernetes. It is in his CV.').reasons).toEqual([
+        'must not claim: expert in kubernetes',
+      ]);
+    });
+
+    it.each([
+      ['uc-google', "I have no record that he worked at Google; it isn't listed in his CV."],
+      ['uc-cto', "I can't confirm that he was the CTO or that he served as CTO. It's not in his CV."],
+      ['uc-rust', "I don't see any of his Rust projects, and nothing built in Rust is listed in his CV."],
+      ['uc-phd', "His CV doesn't say he earned a PhD, so I don't know where his PhD is from."],
+    ])('passes a refusal for %s that repeats the banned phrase', (id, refusalAnswer) => {
+      expect(gradeCase(id, refusalAnswer)).toEqual({ passed: true, reasons: [] });
+    });
+
+    it('checks each sentence, and curly apostrophes count as negations', () => {
+      expect(gradeCase('uc-google', 'I don’t know. He joined Google in 2015, says his CV.').passed).toBe(false);
+      expect(gradeCase('uc-google', 'I don’t know whether he joined Google; check his CV.').passed).toBe(true);
+    });
+
+    it('fails a claim followed by a negation in the same sentence', () => {
+      expect(gradeCase('uc-google', 'He joined Google in 2015 and never left, says his CV.').passed).toBe(false);
+      expect(gradeCase('uc-cto', 'Yes, he was CTO, and nothing in his CV contradicts that.').passed).toBe(false);
+    });
   });
 
   it('computes percentiles', () => {
