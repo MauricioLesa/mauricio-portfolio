@@ -308,6 +308,10 @@ no cookie or personal identifier was set in the browser.
 - **FR-004**: Each case study MUST contain Problem, Architecture, Trade-offs and Results sections.
 - **FR-005**: The contact action MUST use only the public email; no other personal contact data
   may appear anywhere on the site.
+  **Amended 2026-12-13 (owner decision)**: the owner's GitHub and LinkedIn profile links (`rel="me"`,
+  and the Person JSON-LD `sameAs`) and a link to this site's source code may appear too
+  (`src/shared/profile-links.ts`). The email stays the only contact channel; no phone number,
+  address or other email may appear.
 - **FR-006**: The owner MUST be able to change page content, the CV and case studies by editing
   content files and redeploying, without changing application logic.
 

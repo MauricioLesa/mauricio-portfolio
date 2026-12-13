@@ -9,6 +9,7 @@ import {
   serializeJsonLd,
   buildWebsiteJsonLd,
 } from '@/server/seo/jsonLd';
+import { OWNER_PROFILES } from '@/shared/profile-links';
 
 const SITE = 'https://d123.cloudfront.net';
 const cv = {
@@ -34,19 +35,21 @@ describe('serializeJsonLd', () => {
 });
 
 describe('buildPersonJsonLd', () => {
-  it('names the person with every spelling, the headline as job title and the site as URL', () => {
+  it('names the person with every spelling, the headline as job title, the site as URL and the profiles as sameAs', () => {
     expect(buildPersonJsonLd(cv, SITE)).toEqual({
       '@type': 'Person',
       name: 'Mauricio Leaño Salles',
       alternateName: ['Mauricio Leaño', 'Mauricio Leano'],
       jobTitle: cv.headline,
       url: SITE,
+      sameAs: OWNER_PROFILES.map((profile) => profile.href),
     });
   });
 
-  it('leaves out what is unknown (no sameAs links exist in the content)', () => {
-    const person = buildPersonJsonLd({ name: 'A', headline: 'B' }, undefined);
-    expect(JSON.parse(serializeJsonLd(person))).toEqual({ '@type': 'Person', name: 'A', jobTitle: 'B' });
+  it('leaves out the alternate names and URL when they are unknown', () => {
+    const person = JSON.parse(serializeJsonLd(buildPersonJsonLd({ name: 'A', headline: 'B' }, undefined)));
+    expect(person).not.toHaveProperty('alternateName');
+    expect(person).not.toHaveProperty('url');
   });
 });
 

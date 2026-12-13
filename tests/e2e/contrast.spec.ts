@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { FOOTER_LINKS } from '../../src/shared/profile-links';
 import { expectNoA11yViolations, expectReadableText } from './helpers/a11y';
 
 // Text colors in both themes. Measures computed colors, because axe treats a 1:1 contrast (a link
@@ -21,6 +22,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('/cv: "Download CV" is readable', async ({ page }) => {
       await page.goto('/cv');
       await expectReadableText(page.getByRole('main').getByRole('link', { name: 'Download CV' }), '"Download CV"');
+      await expectNoA11yViolations(page);
+    });
+
+    test('the footer contact and profile links are readable', async ({ page }) => {
+      // About, because Home and CV already have their own contrast checks above.
+      await page.goto('/about');
+      const links = await page.getByRole('contentinfo').getByRole('link').all();
+      expect(links.length, 'footer links: the email, then FOOTER_LINKS').toBe(1 + FOOTER_LINKS.length);
+      for (const link of links) await expectReadableText(link, `footer link "${await link.textContent()}"`);
       await expectNoA11yViolations(page);
     });
 

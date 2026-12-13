@@ -4,7 +4,7 @@ import { getProjectSlugs, getPublicEmail } from '../../src/server/content';
 import { findEmails, findPhoneNumber } from '../../src/shared/contact-patterns';
 import { caseStudyHref } from './helpers/paths';
 
-// T040 / V4 / FR-005: the public email is the only contact detail anywhere on the site.
+// T040 / V4 / FR-005: the public email is the only email or phone-like contact anywhere on the site.
 // The email and the page list come from the same content the site is built from.
 test.describe('Contact', () => {
   test('"Contact me" opens an email to the public address', async ({ page }) => {

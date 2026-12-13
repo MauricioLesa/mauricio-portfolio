@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { ExternalLinkList } from "@/components/ExternalLinkList";
 import { Nav } from "@/components/Nav";
 import { getConfig } from "@/server/config";
 import { getCv, getPublicEmail } from "@/server/content";
 import { getSiteUrl } from "@/server/site-url";
+import { FOOTER_LINKS } from "@/shared/profile-links";
 import { buildRootMetadata } from "./_seo/metadata";
 import "./globals.css";
 
@@ -60,8 +62,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </main>
 
         <footer className="border-t border-border">
-          <div className="mx-auto max-w-5xl px-4 py-4 text-sm text-muted">
-            Contact: <a href={`mailto:${email}`}>{email}</a>
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 text-sm text-muted">
+            <p>
+              Contact: <a href={`mailto:${email}`}>{email}</a>
+            </p>
+            <ExternalLinkList
+              links={FOOTER_LINKS}
+              label="Profiles and source code"
+              className="flex flex-wrap gap-x-4 gap-y-1"
+            />
           </div>
         </footer>
       </body>

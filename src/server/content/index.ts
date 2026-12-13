@@ -92,7 +92,7 @@ export function createContent(root: string) {
       return { ...data, body } as PageContent<N>;
     },
 
-    /** The single contact detail allowed anywhere on the site (FR-005). */
+    /** The only contact channel and the only email allowed anywhere on the site (FR-005). */
     async getPublicEmail(): Promise<string> {
       return loadCv().publicEmail;
     },

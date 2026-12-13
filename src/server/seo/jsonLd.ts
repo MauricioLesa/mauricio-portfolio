@@ -1,5 +1,6 @@
 import type { Cv, ProjectSummary } from '@/server/content';
 import { buildAbsoluteUrl } from '@/server/site-url';
+import { OWNER_PROFILES } from '@/shared/profile-links';
 
 // schema.org JSON-LD builders; without a site URL, URLs are undefined and JSON.stringify drops them.
 
@@ -20,7 +21,7 @@ export function buildJsonLdGraph(...nodes: JsonLdNode[]) {
   return { '@context': 'https://schema.org', '@graph': nodes };
 }
 
-/** The site owner as a schema.org Person. */
+/** The site owner as a schema.org Person, with OWNER_PROFILES as `sameAs`. */
 export function buildPersonJsonLd(cv: Pick<Cv, 'name' | 'alternateNames' | 'headline'>, siteUrl: string | undefined): JsonLdNode {
   return {
     '@type': 'Person',
@@ -28,6 +29,7 @@ export function buildPersonJsonLd(cv: Pick<Cv, 'name' | 'alternateNames' | 'head
     alternateName: cv.alternateNames,
     jobTitle: cv.headline,
     url: buildAbsoluteUrl(siteUrl, '/'),
+    sameAs: OWNER_PROFILES.map((profile) => profile.href),
   };
 }
 
