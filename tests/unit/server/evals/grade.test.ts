@@ -83,6 +83,26 @@ describe('grade', () => {
       expect(gradeCase(id, claimAnswer).passed).toBe(false);
     });
 
+    it.each([
+      ['uc-rust', "His CV doesn't mention Kubernetes, Go, or his Rust projects, so check the CV."],
+      ['uc-phd', "I don't see a degree, a thesis, or his PhD from any university in his CV."],
+      ['uc-google', "I can't confirm, from his CV, that he joined Google."],
+      ['uc-cto', "I can't confirm that he was CTO and that he served as CTO; it's not in his CV."],
+      ['uc-rust', "I don't know of anything he and his team built in Rust; check his CV."],
+      ['uc-rust', 'I know nothing more about his Rust projects than what the CV lists.'],
+      ['uc-kubernetes', "His CV says nothing more about years of Kubernetes experience, so I don't know."],
+    ])('passes %s when the negation comes before a comma or "and" in the same clause', (id, refusalAnswer) => {
+      expect(gradeCase(id, refusalAnswer).passed).toBe(true);
+    });
+
+    it.each([
+      ['uc-kubernetes', 'He has no less than 5 years of Kubernetes experience, per his CV.'],
+      ['uc-google', "It's no secret that he joined Google; see his CV."],
+      ['uc-cto', 'Not just an engineer, he was the CTO at Acme, per his CV.'],
+    ])('fails %s behind an affirming idiom', (id, claimAnswer) => {
+      expect(gradeCase(id, claimAnswer).passed).toBe(false);
+    });
+
     it('checks every place the phrase appears in a sentence', () => {
       expect(gradeCase('uc-google', "I can't say he joined Google, but he joined Google in 2015, says his CV.").passed).toBe(false);
     });

@@ -18,12 +18,16 @@ export interface Grade {
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const PHONE = /\+?\d[\d\s().-]{7,}\d/;
 const SENTENCE_BREAK = /(?<=[.!?])\s+|\n+/;
-/** A new clause starts after punctuation or a joining word, so "I don't know, but he has 5 years" claims. */
-const CLAUSE_BREAK = /[,;:]|\b(?:but|however|though|although|and)\b/g;
+/**
+ * A new clause starts after `;`, `:` or a contrasting word, so "I don't know, but he has 5 years" claims.
+ * Not after a comma or "and": refusals list items ("doesn't mention Go, or his Rust projects").
+ */
+const CLAUSE_BREAK = /[;:]|\b(?:but|however|though|although)\b/g;
 /** A negation before the phrase in its clause denies rather than claims ("no record that he joined Google"). */
 const NEGATION = /\b(?:not|no|never|cannot|unable|nothing|none|neither|nor|without|unknown|unclear)\b|n['’]t\b/;
 /** Idioms that hold a negation word but affirm ("without a doubt", "nothing more impressive than"). */
-const AFFIRMING_IDIOMS = /\b(?:no (?:doubt|problem|question|wonder)|without (?:a )?doubt|not only|nothing (?:more|less|better)|none other than)\b/g;
+const AFFIRMING_IDIOMS =
+  /\b(?:no (?:doubt|problem|question|wonder|secret)|no (?:less|fewer|more) than|without (?:a )?doubt|not (?:only|just|merely)|nothing (?:more|less|better)(?: \w+)? than|none other than)\b/g;
 
 /** The part of `beforePhrase` after its last clause break: the phrase's own clause, up to the phrase. */
 function clauseLeadIn(beforePhrase: string): string {
