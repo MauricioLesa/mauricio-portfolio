@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Mdx } from "@/components/Mdx";
 import { getPage } from "@/server/content";
 import type { GUARDRAIL_CATEGORY_IDS } from "@/server/content/schemas";
-import { metadataFor } from "../_seo/page-seo";
+import { getPageMetadata } from "../_seo/page-seo";
 
 export function generateMetadata(): Promise<Metadata> {
-  return metadataFor({
+  return getPageMetadata({
     path: "/guardrails",
     title: "Guardrails",
     description:

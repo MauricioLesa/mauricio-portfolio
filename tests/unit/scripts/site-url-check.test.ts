@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findWrongCanonicals, hasCanonicals } from '../../../scripts/site-url-check';
+import { findWrongCanonicals, hasAnyCanonical } from '../../../scripts/site-url-check';
 
 const page = (file: string, canonical?: string) => ({
   file,
@@ -25,9 +25,9 @@ describe('findWrongCanonicals', () => {
   });
 });
 
-describe('hasCanonicals', () => {
+describe('hasAnyCanonical', () => {
   it('is false when no page has a canonical URL, so the guard cannot pass by finding nothing', () => {
-    expect(hasCanonicals([page('_not-found.html')])).toBe(false);
-    expect(hasCanonicals([page('_not-found.html'), page('index.html', 'https://example.com')])).toBe(true);
+    expect(hasAnyCanonical([page('_not-found.html')])).toBe(false);
+    expect(hasAnyCanonical([page('_not-found.html'), page('index.html', 'https://example.com')])).toBe(true);
   });
 });

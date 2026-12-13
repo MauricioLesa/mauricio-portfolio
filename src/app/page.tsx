@@ -5,19 +5,19 @@ import { CvDownloadLink } from "@/components/CvDownloadLink";
 import { JsonLd } from "@/components/JsonLd";
 import { ProjectCard } from "@/components/ProjectCard";
 import { getCv, getFeaturedProjects, getPage } from "@/server/content";
-import { jsonLdGraph, profilePageJsonLd, websiteJsonLd } from "@/server/seo/jsonLd";
+import { buildJsonLdGraph, buildProfilePageJsonLd, buildWebsiteJsonLd } from "@/server/seo/jsonLd";
 import { getSiteUrl } from "@/server/site-url";
-import { getPersonJsonLd, metadataFor } from "./_seo/page-seo";
-import { defaultTitle } from "./_seo/metadata";
+import { getPersonJsonLd, getPageMetadata } from "./_seo/page-seo";
+import { buildDefaultTitle } from "./_seo/metadata";
 
 const PATH = "/";
 
 // The home title is written in content/pages/home.mdx, because it carries the name the way people search for it.
 export async function generateMetadata(): Promise<Metadata> {
   const [cv, home] = await Promise.all([getCv(), getPage("home")]);
-  return metadataFor({
+  return getPageMetadata({
     path: PATH,
-    title: { absolute: home.title ?? defaultTitle(cv) },
+    title: { absolute: home.title ?? buildDefaultTitle(cv) },
     description: home.oneLiner,
   });
 }
@@ -35,7 +35,7 @@ export default async function Home() {
 
   return (
     <div className="flex flex-col gap-8">
-      <JsonLd data={jsonLdGraph(websiteJsonLd(cv.name, siteUrl), profilePageJsonLd(person, siteUrl, PATH))} />
+      <JsonLd data={buildJsonLdGraph(buildWebsiteJsonLd(cv.name, siteUrl), buildProfilePageJsonLd(person, siteUrl, PATH))} />
       <section className="flex flex-col gap-4">
         <h1 className="text-3xl font-bold sm:text-4xl">{cv.name}</h1>
         <p data-testid="one-liner" className="max-w-2xl text-lg text-muted">

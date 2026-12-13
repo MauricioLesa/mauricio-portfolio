@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseConfig } from '@/server/config';
-import { absoluteUrl, getSiteUrl } from '@/server/site-url';
+import { buildAbsoluteUrl, getSiteUrl } from '@/server/site-url';
 
 describe('getSiteUrl', () => {
   it('uses NEXT_PUBLIC_SITE_URL without a trailing slash', () => {
@@ -31,15 +31,15 @@ describe('getSiteUrl', () => {
   });
 });
 
-describe('absoluteUrl', () => {
+describe('buildAbsoluteUrl', () => {
   const site = 'https://d123.cloudfront.net';
 
   it('joins the site URL and a path, with no trailing slash for the home page', () => {
-    expect(absoluteUrl(site, '/')).toBe(site);
-    expect(absoluteUrl(site, '/projects/alpha')).toBe(`${site}/projects/alpha`);
+    expect(buildAbsoluteUrl(site, '/')).toBe(site);
+    expect(buildAbsoluteUrl(site, '/projects/alpha')).toBe(`${site}/projects/alpha`);
   });
 
   it('is undefined without a site URL', () => {
-    expect(absoluteUrl(undefined, '/about')).toBeUndefined();
+    expect(buildAbsoluteUrl(undefined, '/about')).toBeUndefined();
   });
 });

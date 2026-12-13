@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
 import { Mdx } from "@/components/Mdx";
 import { getPage } from "@/server/content";
-import { metadataFor } from "../_seo/page-seo";
+import { getPageMetadata } from "../_seo/page-seo";
 
 export function generateMetadata(): Promise<Metadata> {
-  return metadataFor({
+  return getPageMetadata({
     path: "/architecture",
     title: "Architecture",
     description:

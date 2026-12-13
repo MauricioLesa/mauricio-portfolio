@@ -3,8 +3,8 @@
 The code side is done (epic/seo, 2026-12-11): every public page has its own title, description,
 canonical URL, Open Graph and Twitter tags and a preview image; Home and About describe you as a
 schema.org `Person` (with "Mauricio Leano" and "Mauricio Leaño" as alternate names), and each case
-study is an `Article` with breadcrumbs. `sitemap.xml` lists every public page; the CV status pages,
-404s and the API are `noindex`.
+study is an `Article` with breadcrumbs. `sitemap.xml` lists every public page; 404s and the API
+are `noindex`. The CV PDF (`/cv.pdf`) is public and may be indexed.
 
 What only you can do is below. Nothing here needs a secret: the verification value is public (it
 ends up in every page's `<head>`).
@@ -17,6 +17,9 @@ use the site URL that was set **when you built**, not the one on the Lambda func
 another address than `NEXT_PUBLIC_SITE_URL`. The Evals page is the exception: it renders per request,
 so it uses the Lambda's value. Use the same address for the build and for `cdk deploy`.
 
+The deploy workflow does this for you: it builds with the `SITE_URL` and `GOOGLE_SITE_VERIFICATION`
+repository variables and deploys with the same `SITE_URL` (docs/deploy.md). To build by hand:
+
 ```powershell
 $env:NEXT_PUBLIC_SITE_URL = "https://<the address people will use>"
 $env:NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION = "<value from step 2>"   # once you have it
@@ -25,8 +28,8 @@ npm run package:lambda
 npx cdk diff   # then deploy as usual, with the same NEXT_PUBLIC_SITE_URL (or -c siteUrl=...)
 ```
 
-Please add a `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=` line to `.env.example` (the agents are not
-allowed to open that file), so the variable is listed with the others.
+If `.env.example` does not list `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=` yet, please add it (the
+agents are not allowed to open that file), so the variable is listed with the others.
 
 ## 1. Pick the address first
 
@@ -50,7 +53,8 @@ as two different sites, and every canonical URL names one of them.
    - **URL prefix** (`https://example.com/` or `https://<id>.cloudfront.net/`): works for the
      CloudFront address too. Choose **HTML tag** as the verification method.
 3. For the HTML tag: copy only the `content="..."` value from the tag Google shows, set it as
-   `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, rebuild, package and deploy (see above). Then open the
+   the `GOOGLE_SITE_VERIFICATION` repository variable (or `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` for a
+   build by hand) and deploy (see above). Then open the
    home page, view the source and check for `<meta name="google-site-verification" content="...">`.
    CloudFront caches pages for a day: invalidate `/*` or wait before pressing **Verify**.
 4. Press **Verify**. Keep the variable set on every later build: removing the tag can un-verify the property.
@@ -79,15 +83,14 @@ Links from pages Google already trusts are what get a new site crawled and ranke
 
 - **LinkedIn:** Edit intro → Website, and the Featured section (add the home page and a case study).
 - **GitHub:** the profile's Website field, and the profile README if you have one.
-- The CV PDF: put the site address in the header.
 
 When these profiles exist publicly, tell the agent their URLs: they can be added as `sameAs` in the
 `Person` structured data, which helps Google tie the profiles and the site to the same person.
 
 ## 6. Check the results after a few days
 
-- **Pages** (Indexing → Pages): every public page should move to "Indexed". "Excluded by noindex"
-  is expected for `/cv/link-expired` and `/cv/too-many-requests`.
+- **Pages** (Indexing → Pages): every public page should move to "Indexed"; `/cv.pdf` may show up
+  there too.
 - **Enhancements**: breadcrumbs should appear without errors once the case studies are indexed.
 - Search `site:<your domain>` on Google, and search your name with and without the tilde.
 - Test a page in the [Rich Results Test](https://search.google.com/test/rich-results) and a link

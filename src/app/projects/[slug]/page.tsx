@@ -5,10 +5,10 @@ import { JsonLd } from "@/components/JsonLd";
 import { Mdx } from "@/components/Mdx";
 import { getProject, getProjectSlugs } from "@/server/content";
 import { NAV_ITEMS } from "@/components/nav-items";
-import { caseStudyGraph } from "@/server/seo/jsonLd";
+import { buildCaseStudyGraph } from "@/server/seo/jsonLd";
 import { getSiteUrl } from "@/server/site-url";
 import { caseStudyHref } from "@/shared/paths";
-import { getPersonJsonLd, metadataFor } from "../../_seo/page-seo";
+import { getPersonJsonLd, getPageMetadata } from "../../_seo/page-seo";
 
 // Every case study is prerendered at build time, and src/proxy.ts answers unknown slugs with a 404
 // before they reach this page (with Cache Components on, `dynamicParams` isn't available). The
@@ -31,7 +31,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/projects/[slug]">): Promise<Metadata> {
   const project = await getProject((await params).slug);
   if (!project) return {};
-  return metadataFor({
+  return getPageMetadata({
     path: caseStudyHref(project.slug),
     title: project.title,
     description: project.summary,
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
 export default async function CaseStudyPage({ params }: PageProps<"/projects/[slug]">) {
   const project = await getProject((await params).slug);
   if (!project) notFound();
-  const structuredData = caseStudyGraph(
+  const structuredData = buildCaseStudyGraph(
     project,
     await getPersonJsonLd(),
     getSiteUrl(),

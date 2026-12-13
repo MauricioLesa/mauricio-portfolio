@@ -2,9 +2,7 @@ import { ImageResponse } from 'next/og';
 import { getCv } from '@/server/content';
 import { OG_IMAGE } from './_seo/metadata';
 
-// The link-preview image for every page (Open Graph and the Twitter card, see OG_IMAGE):
-// the name and headline in the site's dark-theme colours (globals.css). Generated once at build
-// time; it uses the font bundled with next/og, so nothing is fetched.
+// Rendered once at build time with next/og's bundled font, so nothing is fetched.
 
 export const alt = OG_IMAGE.alt;
 export const size = { width: OG_IMAGE.width, height: OG_IMAGE.height };
@@ -20,6 +18,7 @@ const COLORS = {
 /** What the site offers, under the name: the image's own caption, not page copy. */
 const TAGLINE = 'Portfolio · Case studies · AI assistant';
 
+/** Renders the link-preview PNG: the name, headline and tagline in the dark-theme colours. */
 export default async function OpenGraphImage() {
   const cv = await getCv();
   return new ImageResponse(

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { ProjectCard } from "@/components/ProjectCard";
 import { getProjects } from "@/server/content";
-import { metadataFor } from "../_seo/page-seo";
+import { getPageMetadata } from "../_seo/page-seo";
 
 export function generateMetadata(): Promise<Metadata> {
-  return metadataFor({
+  return getPageMetadata({
     path: "/projects",
     title: "Projects",
     description: "Case studies of my projects, each with the problem, the architecture, the trade-offs and the results.",

@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Chat } from '@/components/chat/Chat';
-import { metadataFor } from '../_seo/page-seo';
+import { getPageMetadata } from '../_seo/page-seo';
 
 export function generateMetadata(): Promise<Metadata> {
-  return metadataFor({
+  return getPageMetadata({
     path: '/assistant',
     title: 'AI assistant',
     description:

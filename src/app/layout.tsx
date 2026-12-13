@@ -5,7 +5,7 @@ import { Nav } from "@/components/Nav";
 import { getConfig } from "@/server/config";
 import { getCv, getPublicEmail } from "@/server/content";
 import { getSiteUrl } from "@/server/site-url";
-import { rootMetadata } from "./_seo/metadata";
+import { buildRootMetadata } from "./_seo/metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -23,7 +23,7 @@ const geistMono = Geist_Mono({
 
 export async function generateMetadata(): Promise<Metadata> {
   const cv = await getCv();
-  return rootMetadata({
+  return buildRootMetadata({
     cv,
     siteUrl: getSiteUrl(),
     googleSiteVerification: getConfig().NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,

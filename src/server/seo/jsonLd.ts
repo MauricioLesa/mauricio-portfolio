@@ -1,18 +1,13 @@
 import type { Cv, ProjectSummary } from '@/server/content';
-import { absoluteUrl } from '@/server/site-url';
+import { buildAbsoluteUrl } from '@/server/site-url';
 
-// schema.org structured data (JSON-LD) for search engines. Every builder that needs a URL takes the
-// site URL and a path; without a site URL the URL is left out (JSON.stringify drops undefined).
+// schema.org JSON-LD builders; without a site URL, URLs are undefined and JSON.stringify drops them.
 
 export type JsonLdNode = { '@type': string } & Record<string, unknown>;
-export type JsonLdDocument = ReturnType<typeof jsonLdGraph>;
+export type JsonLdDocument = ReturnType<typeof buildJsonLdGraph>;
 export type Breadcrumb = { name: string; path: string };
 
-/**
- * JSON for a `<script type="application/ld+json">` element. JSON.stringify alone would let content
- * containing `</script>` end the element, so `<`, `>` and `&` become \u escapes, as do U+2028 and
- * U+2029. The escapes are valid JSON and can only occur inside strings, so the data is unchanged.
- */
+/** JSON for a JSON-LD script element, with `<`, `>`, `&`, U+2028 and U+2029 escaped so content can't close it. */
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(
     /[<>&\u2028\u2029]/g,
@@ -21,39 +16,39 @@ export function serializeJsonLd(data: unknown): string {
 }
 
 /** One document for every node of a page, under a single schema.org context. */
-export function jsonLdGraph(...nodes: JsonLdNode[]) {
+export function buildJsonLdGraph(...nodes: JsonLdNode[]) {
   return { '@context': 'https://schema.org', '@graph': nodes };
 }
 
-/**
- * The site owner as a schema.org Person: the name, its other spellings, the headline as job title
- * and the site. No `sameAs` until the content has profile links (LinkedIn, GitHub).
- */
-export function personJsonLd(cv: Pick<Cv, 'name' | 'alternateNames' | 'headline'>, siteUrl: string | undefined): JsonLdNode {
+/** The site owner as a schema.org Person. */
+export function buildPersonJsonLd(cv: Pick<Cv, 'name' | 'alternateNames' | 'headline'>, siteUrl: string | undefined): JsonLdNode {
   return {
     '@type': 'Person',
     name: cv.name,
     alternateName: cv.alternateNames,
     jobTitle: cv.headline,
-    url: absoluteUrl(siteUrl, '/'),
+    url: buildAbsoluteUrl(siteUrl, '/'),
   };
 }
 
-export function websiteJsonLd(name: string, siteUrl: string | undefined): JsonLdNode {
-  return { '@type': 'WebSite', name, url: absoluteUrl(siteUrl, '/') };
+/** The site as a schema.org WebSite. */
+export function buildWebsiteJsonLd(name: string, siteUrl: string | undefined): JsonLdNode {
+  return { '@type': 'WebSite', name, url: buildAbsoluteUrl(siteUrl, '/') };
 }
 
-export function profilePageJsonLd(person: JsonLdNode, siteUrl: string | undefined, path: string): JsonLdNode {
-  return { '@type': 'ProfilePage', url: absoluteUrl(siteUrl, path), mainEntity: person };
+/** A schema.org ProfilePage about `person`. */
+export function buildProfilePageJsonLd(person: JsonLdNode, siteUrl: string | undefined, path: string): JsonLdNode {
+  return { '@type': 'ProfilePage', url: buildAbsoluteUrl(siteUrl, path), mainEntity: person };
 }
 
-export function caseStudyJsonLd(
+/** A case study as a schema.org Article by `author`. */
+export function buildCaseStudyJsonLd(
   project: Pick<ProjectSummary, 'title' | 'summary' | 'publishedAt' | 'stack'>,
   author: JsonLdNode,
   siteUrl: string | undefined,
   path: string,
 ): JsonLdNode {
-  const url = absoluteUrl(siteUrl, path);
+  const url = buildAbsoluteUrl(siteUrl, path);
   return {
     '@type': 'Article',
     headline: project.title,
@@ -66,28 +61,29 @@ export function caseStudyJsonLd(
   };
 }
 
-export function breadcrumbJsonLd(items: Breadcrumb[], siteUrl: string | undefined): JsonLdNode {
+/** A schema.org BreadcrumbList, in the order given. */
+export function buildBreadcrumbJsonLd(items: Breadcrumb[], siteUrl: string | undefined): JsonLdNode {
   return {
     '@type': 'BreadcrumbList',
     itemListElement: items.map((item, index) => ({
       '@type': 'ListItem',
       position: index + 1,
       name: item.name,
-      item: absoluteUrl(siteUrl, item.path),
+      item: buildAbsoluteUrl(siteUrl, item.path),
     })),
   };
 }
 
 /** A case study's structured data: the article and its breadcrumbs, ending at the case study itself. */
-export function caseStudyGraph(
+export function buildCaseStudyGraph(
   project: Pick<ProjectSummary, 'title' | 'summary' | 'publishedAt' | 'stack'>,
   author: JsonLdNode,
   siteUrl: string | undefined,
   path: string,
   parents: Breadcrumb[],
 ): JsonLdDocument {
-  return jsonLdGraph(
-    caseStudyJsonLd(project, author, siteUrl, path),
-    breadcrumbJsonLd([...parents, { name: project.title, path }], siteUrl),
+  return buildJsonLdGraph(
+    buildCaseStudyJsonLd(project, author, siteUrl, path),
+    buildBreadcrumbJsonLd([...parents, { name: project.title, path }], siteUrl),
   );
 }

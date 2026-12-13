@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  breadcrumbJsonLd,
-  caseStudyGraph,
-  caseStudyJsonLd,
-  jsonLdGraph,
-  personJsonLd,
-  profilePageJsonLd,
+  buildBreadcrumbJsonLd,
+  buildCaseStudyGraph,
+  buildCaseStudyJsonLd,
+  buildJsonLdGraph,
+  buildPersonJsonLd,
+  buildProfilePageJsonLd,
   serializeJsonLd,
-  websiteJsonLd,
+  buildWebsiteJsonLd,
 } from '@/server/seo/jsonLd';
 
 const SITE = 'https://d123.cloudfront.net';
@@ -33,9 +33,9 @@ describe('serializeJsonLd', () => {
   });
 });
 
-describe('personJsonLd', () => {
+describe('buildPersonJsonLd', () => {
   it('names the person with every spelling, the headline as job title and the site as URL', () => {
-    expect(personJsonLd(cv, SITE)).toEqual({
+    expect(buildPersonJsonLd(cv, SITE)).toEqual({
       '@type': 'Person',
       name: 'Mauricio Leaño Salles',
       alternateName: ['Mauricio Leaño', 'Mauricio Leano'],
@@ -45,16 +45,16 @@ describe('personJsonLd', () => {
   });
 
   it('leaves out what is unknown (no sameAs links exist in the content)', () => {
-    const person = personJsonLd({ name: 'A', headline: 'B' }, undefined);
+    const person = buildPersonJsonLd({ name: 'A', headline: 'B' }, undefined);
     expect(JSON.parse(serializeJsonLd(person))).toEqual({ '@type': 'Person', name: 'A', jobTitle: 'B' });
   });
 });
 
 describe('page nodes', () => {
-  const person = personJsonLd(cv, SITE);
+  const person = buildPersonJsonLd(cv, SITE);
 
   it('a profile page has the person as its main entity', () => {
-    expect(profilePageJsonLd(person, SITE, '/about')).toEqual({
+    expect(buildProfilePageJsonLd(person, SITE, '/about')).toEqual({
       '@type': 'ProfilePage',
       url: `${SITE}/about`,
       mainEntity: person,
@@ -62,7 +62,7 @@ describe('page nodes', () => {
   });
 
   it('the website node carries the site name', () => {
-    expect(websiteJsonLd('Mauricio Leaño Salles', SITE)).toEqual({ '@type': 'WebSite', name: 'Mauricio Leaño Salles', url: SITE });
+    expect(buildWebsiteJsonLd('Mauricio Leaño Salles', SITE)).toEqual({ '@type': 'WebSite', name: 'Mauricio Leaño Salles', url: SITE });
   });
 
   const project = {
@@ -73,7 +73,7 @@ describe('page nodes', () => {
   };
 
   it('a case study is an article by the person', () => {
-    expect(caseStudyJsonLd(project, person, SITE, '/projects/alpha')).toEqual({
+    expect(buildCaseStudyJsonLd(project, person, SITE, '/projects/alpha')).toEqual({
       '@type': 'Article',
       headline: 'Alpha',
       description: 'What alpha does.',
@@ -87,7 +87,7 @@ describe('page nodes', () => {
 
   it('a breadcrumb list numbers its items from 1, with absolute URLs', () => {
     expect(
-      breadcrumbJsonLd(
+      buildBreadcrumbJsonLd(
         [
           { name: 'Home', path: '/' },
           { name: 'Projects', path: '/projects' },
@@ -104,10 +104,10 @@ describe('page nodes', () => {
   });
 
   it('a case study graph has the article and breadcrumbs ending at the case study', () => {
-    const graph = caseStudyGraph(project, person, SITE, '/projects/alpha', [{ name: 'Home', path: '/' }]);
+    const graph = buildCaseStudyGraph(project, person, SITE, '/projects/alpha', [{ name: 'Home', path: '/' }]);
     expect(graph['@graph']).toEqual([
-      caseStudyJsonLd(project, person, SITE, '/projects/alpha'),
-      breadcrumbJsonLd(
+      buildCaseStudyJsonLd(project, person, SITE, '/projects/alpha'),
+      buildBreadcrumbJsonLd(
         [
           { name: 'Home', path: '/' },
           { name: 'Alpha', path: '/projects/alpha' },
@@ -118,6 +118,6 @@ describe('page nodes', () => {
   });
 
   it('a graph puts the nodes under one schema.org context', () => {
-    expect(jsonLdGraph(person)).toEqual({ '@context': 'https://schema.org', '@graph': [person] });
+    expect(buildJsonLdGraph(person)).toEqual({ '@context': 'https://schema.org', '@graph': [person] });
   });
 });
