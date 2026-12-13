@@ -7,7 +7,7 @@
 **Status**: Draft
 
 **Amended**: 2026-11-21 (User Story 3: tool calling instead of retrieval; answers still stream over SSE);
-2026-12-02 ("How I work with AI" page removed)
+2026-12-02 ("How I work with AI" page removed); 2026-12-08 (deploy from CI); 2026-12-11 (public CV PDF)
 
 > **Amendment 2026-11-21.** The assistant no longer retrieves passages from an embeddings index.
 > It calls three read-only tools over the site's own content (`list_projects`, `get_project`,
@@ -35,6 +35,16 @@
 > reads at runtime (Anthropic key, visitor-hash secret) stay in SSM and never go to GitHub. Tasks
 > T121–T126; setup in `docs/deploy.md`.
 
+> **Amendment 2026-12-11 (owner decision).** The CV PDF is public. Mauricio: "there isn't really a
+> good reason like to hide that data", then "For now, let's keep it. Generated and public." So the
+> PDF is generated from the CV content at deploy time (`npm run cv:pdf` renders `content/cv.mdx` to
+> `public/cv.pdf`, a build output that is never committed) and served publicly as `/cv.pdf`.
+> "Download CV" is a plain link to it that works without JavaScript. Removed: the private CV bucket
+> and its upload, the short-lived links (`/api/cv/link`, `/api/cv/file/{grantId}`, which now answer
+> 404), the CV grants, the `/cv/link-expired` and `/cv/too-many-requests` pages and the CV rate
+> limit. FR-007 is amended below; FR-008, FR-009, FR-010, FR-032, SC-008 and US2 scenarios 2 to 4
+> are replaced, and marked below. The chat's rate limit, the visitor hash and its SSM secret stay.
+
 **Input**: User description: "A personal portfolio site for Mauricio, a backend-leaning full-stack
 developer from Cochabamba, Bolivia, that helps recruiters and hiring managers decide to interview
 him. Pages: Home, About, CV (HTML + private short-lived PDF link), Projects (case studies), AI
@@ -49,10 +59,10 @@ not in the CV. Bilingual is out of scope for month 1."
 ### Session 2026-11-09
 
 - Q: Who may get the short-lived CV PDF link? → A: Any visitor who clicks "Download CV", subject
-  to a per-visitor request limit.
+  to a per-visitor request limit. *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
 - Q: How is running cost protected against bots and scrapers? → A: Site-wide daily and monthly
-  model spending caps, per-answer length and per-conversation turn limits, a per-visitor CV link
-  limit, and owner spend alerts at $5 and $8.
+  model spending caps, per-answer length and per-conversation turn limits, ~~a per-visitor CV link
+  limit,~~ and owner spend alerts at $5 and $8. *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
 - Q: Is an "AI-built showcase" page (complex AI-generated demos such as 3D navigation) part of
   this feature? → A: No; it is a candidate future feature to evaluate after this one ships.
 - Q: Should the Architecture page cover more than the diagram? → A: Yes; it also lists the good
@@ -94,6 +104,9 @@ the required content and that the contact action reaches the public email.
 A recruiter wants the CV to forward to a hiring manager. They read the HTML CV on the site and
 download a PDF copy through a link that works only for a short time.
 
+> **Amended 2026-12-11 (owner decision)**: the PDF is public at `/cv.pdf`, and "Download CV" links
+> to it directly. Scenarios 2 to 4 and the expiry part of the Independent Test no longer apply.
+
 **Why this priority**: The CV is the artifact recruiters pass internally; it is the most direct
 conversion after contact.
 
@@ -104,12 +117,15 @@ download it, then confirm the same link stops working after it expires.
 
 1. **Given** a visitor on the CV page, **When** the page loads, **Then** the full CV is readable
    as a web page.
-2. **Given** a visitor who requests the PDF, **When** the request is granted, **Then** they receive
-   a download link that works for 5 minutes and then stops working.
-3. **Given** an expired or tampered PDF link, **When** someone opens it, **Then** the download is
-   refused and they are pointed back to the CV page to request a new link.
-4. **Given** the PDF itself, **When** someone guesses or browses for its location directly,
-   **Then** it is not reachable without a valid short-lived link.
+2. ~~**Given** a visitor who requests the PDF, **When** the request is granted, **Then** they receive
+   a download link that works for 5 minutes and then stops working.~~
+3. ~~**Given** an expired or tampered PDF link, **When** someone opens it, **Then** the download is
+   refused and they are pointed back to the CV page to request a new link.~~
+4. ~~**Given** the PDF itself, **When** someone guesses or browses for its location directly,
+   **Then** it is not reachable without a valid short-lived link.~~
+   *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
+5. *(Added 2026-12-11)* **Given** a visitor on the CV page or Home, **When** they activate
+   "Download CV", **Then** the PDF downloads, also without JavaScript.
 
 ---
 
@@ -298,11 +314,15 @@ no cookie or personal identifier was set in the browser.
 **CV**
 
 - **FR-007**: The CV page MUST present the full CV as a web page, with content matching the PDF.
-- **FR-008**: The PDF MUST be stored privately and be downloadable only through a link that
-  expires 5 minutes after it is issued.
-- **FR-009**: Any visitor who activates "Download CV" MUST receive a short-lived link, with no
-  form or sign-up, subject to the per-visitor limit in FR-032.
-- **FR-010**: Expired or invalid links MUST be refused with a message pointing back to the CV page.
+  *Amended 2026-12-11 (owner decision):* the PDF is public (`/cv.pdf`) and generated from the same
+  CV content (`content/cv.mdx`) at deploy time, so the two always match.
+- ~~**FR-008**: The PDF MUST be stored privately and be downloadable only through a link that
+  expires 5 minutes after it is issued.~~ *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.* The PDF is the public file `/cv.pdf`.
+- ~~**FR-009**: Any visitor who activates "Download CV" MUST receive a short-lived link, with no
+  form or sign-up, subject to the per-visitor limit in FR-032.~~ *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.* Any visitor who activates
+  "Download CV" downloads the PDF, with no form, sign-up or limit.
+- ~~**FR-010**: Expired or invalid links MUST be refused with a message pointing back to the CV page.~~
+  *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
 
 **AI assistant**
 
@@ -369,8 +389,8 @@ no cookie or personal identifier was set in the browser.
 - **FR-030**: Each assistant answer MUST be limited in length (default about 300 words).
 - **FR-031**: Each conversation MUST be limited to 10 visitor messages; after that the visitor is
   asked to start a new conversation.
-- **FR-032**: CV link requests MUST be limited per visitor (default 10 per hour); over-limit
-  requests are refused with a message saying when to try again.
+- ~~**FR-032**: CV link requests MUST be limited per visitor (default 10 per hour); over-limit
+  requests are refused with a message saying when to try again.~~ *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.* There are no CV links to limit.
 - **FR-033**: The owner MUST receive an email alert when total monthly hosting spend reaches $5
   and again at $8. Alerts notify only; FR-021 is what stops model spending.
 
@@ -395,7 +415,8 @@ no cookie or personal identifier was set in the browser.
   Trade-offs, Results, optional images with alt text.
 - **CV**: Structured experience, skills, education; the source for both the HTML page, the PDF and
   the assistant.
-- **CV download link**: Short-lived grant to download the PDF; issued time, expiry time.
+- ~~**CV download link**: Short-lived grant to download the PDF; issued time, expiry time.~~
+  *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
 - **Tool call**: One read-only lookup the assistant makes over the content: tool name, arguments,
   success or error. Replaces "Source passage" (amended 2026-11-21).
 - **Conversation turn**: Visitor message, assistant response, tool calls and rounds, model, tokens,
@@ -421,7 +442,7 @@ no cookie or personal identifier was set in the browser.
   download within 10 seconds of landing on Home.
 - **SC-007**: Every page passes an automated WCAG AA check with zero serious or critical issues,
   and every interactive element is operable by keyboard.
-- **SC-008**: An expired CV link fails 100% of the time after its 5-minute window.
+- ~~**SC-008**: An expired CV link fails 100% of the time after its 5-minute window.~~ *Replaced 2026-12-11 (owner decision): the PDF is public; see the amendment at the top.*
 
 ## Assumptions
 

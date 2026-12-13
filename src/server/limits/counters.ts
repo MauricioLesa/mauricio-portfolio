@@ -19,8 +19,8 @@ let counters: Counters | undefined;
 
 /**
  * The process-wide counters: DynamoDB when AWS_MODE=real, in memory otherwise. Shared by the
- * chat and CV limits, so in fake mode both count in the same place, as they do in the table.
- * This mode switch (also in cv/grants.ts) moves into getDeps() when T018 lands.
+ * chat's rate limit and spend caps, so in fake mode they count in one place, as they do in the table.
+ * This mode switch moves into getDeps() when T018 lands.
  */
 export function getCounters(): Counters {
   counters ??= getConfig().AWS_MODE === 'real' ? dynamoCounters(getTableName()) : memoryCounters();

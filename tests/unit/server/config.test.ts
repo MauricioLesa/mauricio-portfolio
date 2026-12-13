@@ -8,7 +8,6 @@ describe('parseConfig', () => {
       AWS_REGION: 'us-east-2',
       CHAT_PROVIDER: 'fake',
       RATE_LIMIT_CHAT_PER_HOUR: 20,
-      RATE_LIMIT_CV_PER_HOUR: 10,
       EVAL_MAX_COST_USD: 0.5,
     });
   });

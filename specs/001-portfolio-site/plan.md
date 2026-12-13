@@ -21,6 +21,16 @@ The site is a portfolio of nine pages plus an AI assistant grounded in the CV an
 > owner deploys the role stack himself and starts (and can approve) every deploy; a manual
 > `cdk deploy` from his machine still works. Cost: $0 (the OIDC provider and the role are free).
 
+> **Amendment 2026-12-11 (owner decision)**: the CV PDF is public and generated. `npm run cv:pdf`
+> renders `content/cv.mdx` to `public/cv.pdf` (gitignored) before `next build` and
+> `package:lambda`, in CI and in every deploy, so the PDF ships in the Lambda zip. The function
+> serves it as `/cv.pdf`: CloudFront keeps it a day (each deploy's `/*` invalidation clears it) and
+> browsers revalidate it every time. The private CV bucket, the CV grant and link routes, the CV
+> status pages, the CV rate limit and the `@aws-sdk/client-s3` / `@aws-sdk/s3-request-presigner`
+> dependencies are removed, so the entries below for them (the dependency lists, the zod check of
+> `/api/cv/file/{grantId}`, the `s3:GetObject` grant, the CV bucket, `/api/cv/*`, the status pages
+> and `private/cv.pdf`) are history, and the 2026-12-08 note's `private/cv.pdf` is now `public/cv.pdf`.
+
 - **Pages**: built with the Next.js App Router in strict TypeScript, with content in MDX files in
   the repo.
 - **Hosting**: a single Lambda function running the Next.js standalone server through the Lambda

@@ -6,7 +6,7 @@ import { CV_MAX_PAGES, countPdfPages, printHtmlToPdf, renderCvHtml } from '../..
 import { createContent, type Cv } from '../../../src/server/content';
 import { pdfTextPerFont } from '../helpers/pdf-text';
 
-// T122: `npm run cv:pdf` renders content/cv.mdx to the PDF that deploys upload (private/cv.pdf).
+// T122: `npm run cv:pdf` renders content/cv.mdx to public/cv.pdf, the PDF that deploys ship.
 const FIXTURE_ROOT = path.join(process.cwd(), 'tests', 'fixtures', 'content', 'valid', 'content');
 const loadFixtureCv = () => createContent(FIXTURE_ROOT).getCv();
 

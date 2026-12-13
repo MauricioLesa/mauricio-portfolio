@@ -19,9 +19,13 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 | 3 | `epic/polish` | 10 | 8 | cross-cutting; runs alone, after the others merge | 1, 2, us3-assistant-full |
 | 4 | `epic/optional-domain-analytics` | 11 | 5 | custom domain, US7 analytics | ask Mauricio before starting |
 | 5 | `epic/deploy-from-ci` | 11c | 6 | `.github/workflows/deploy.yml`, `ci.yml` (`workflow_call`), `infra/lib/github-deploy-stack.ts`, `infra/bin/github-deploy.ts`, `scripts/cv-pdf*.ts`, `docs/deploy.md` | none; T126 is the owner's |
-| 6 | `epic/custom-domain` | 11a | 2 | `infra/lib/certificate-stack.ts`, `custom-domain.ts`, `canonical-host-function.ts`, the domain parts of `portfolio-stack.ts` and `bin/portfolio.ts`, `deploy.yml` domain variables, `docs/deploy.md` "Custom domain" | `epic/deploy-from-ci`; T127 is the owner's |
+| 6 | `epic/custom-domain` | 11a | 2 | `infra/lib/certificate-stack.ts`, `custom-domain.ts`, `canonical-host-function.ts`, the domain parts of `portfolio-stack.ts` and `bin/portfolio.ts`, `deploy.yml` domain variables, `docs/deploy.md` "Custom domain" | `epic/deploy-from-ci` (merged); T128 is the owner's |
 
 Order 1 epics touch separate folders and can run in parallel.
+
+Amendment 2026-12-11 (owner decision): inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
+generated (`npm run cv:pdf` → `public/cv.pdf`), and the whole `epic/us2-cv-download` flow (bucket, routes, grants,
+status pages, CV rate limit) was removed (T127).
 
 Added 2026-12-08 (owner request): `epic/deploy-from-ci`, a GitHub Actions deploy that Mauricio starts by
 hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `AWS deploy`

@@ -22,8 +22,8 @@ describe('checkAndCountRate', () => {
   it('returns the seconds left to the next UTC hour when denied', async () => {
     const counters = memoryCounters();
     const now = at('2026-11-29T14:45:30Z');
-    await checkAndCountRate(counters, 'cv', 'v1', { limitPerHour: 1, now });
-    expect(await checkAndCountRate(counters, 'cv', 'v1', { limitPerHour: 1, now })).toEqual({
+    await checkAndCountRate(counters, 'chat', 'v1', { limitPerHour: 1, now });
+    expect(await checkAndCountRate(counters, 'chat', 'v1', { limitPerHour: 1, now })).toEqual({
       allowed: false,
       retryAfterSeconds: 14 * 60 + 30,
     });
@@ -36,12 +36,11 @@ describe('checkAndCountRate', () => {
     expect(await check(at('2026-11-29T15:00:00Z'))).toEqual({ allowed: true });
   });
 
-  it('counts each kind and each visitor separately', async () => {
+  it('counts each visitor separately', async () => {
     const counters = memoryCounters();
     const now = at('2026-11-29T14:00:00Z');
-    await checkAndCountRate(counters, 'cv', 'v1', { limitPerHour: 1, now });
-    expect(await checkAndCountRate(counters, 'chat', 'v1', { limitPerHour: 1, now })).toEqual({ allowed: true });
-    expect(await checkAndCountRate(counters, 'cv', 'v2', { limitPerHour: 1, now })).toEqual({ allowed: true });
+    await checkAndCountRate(counters, 'chat', 'v1', { limitPerHour: 1, now });
+    expect(await checkAndCountRate(counters, 'chat', 'v2', { limitPerHour: 1, now })).toEqual({ allowed: true });
   });
 
   it('adds 1 to RATE#<kind>#<visitorHash> / W#<yyyy-mm-ddThh>, expiring 2 h after the window start', async () => {
@@ -53,8 +52,8 @@ describe('checkAndCountRate', () => {
         return 1;
       },
     };
-    await checkAndCountRate(spy, 'cv', 'abc', { limitPerHour: 10, now: at('2026-11-29T14:45:30Z') });
+    await checkAndCountRate(spy, 'chat', 'abc', { limitPerHour: 10, now: at('2026-11-29T14:45:30Z') });
     const windowStart = Date.parse('2026-11-29T14:00:00Z') / 1000;
-    expect(calls).toEqual([['RATE#cv#abc', 'W#2026-11-29T14', 1, windowStart + 2 * 3600]]);
+    expect(calls).toEqual([['RATE#chat#abc', 'W#2026-11-29T14', 1, windowStart + 2 * 3600]]);
   });
 });

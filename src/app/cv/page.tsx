@@ -18,7 +18,7 @@ function Period({ start, end }: { start: string; end: string | null }) {
 }
 
 // The HTML CV (FR-007). It reads no query parameters, so it is fully static and cached like the
-// other content pages (analysis C1). "Download CV" points at /api/cv/link, which US2 implements.
+// other content pages (analysis C1). "Download CV" links to the public PDF, public/cv.pdf.
 export default async function CvPage() {
   const cv = await getCv();
 

@@ -2,9 +2,9 @@ import 'server-only';
 import { z } from 'zod';
 
 // T012: one zod schema for every app variable in .env.example. Some are read only by tasks that
-// aren't built yet (Bedrock, the CV download, seeded evals, analytics).
+// aren't built yet (Bedrock, seeded evals, analytics).
 // Variables that only one module needs are optional here and required by that module with
-// `requireConfig`, so the content pages run without any assistant, CV or AWS setting.
+// `requireConfig`, so the content pages run without any assistant or AWS setting.
 // Not here: PLAYWRIGHT_BASE_URL (read by playwright.config.ts), DOMAIN_NAME and
 // BUDGET_ALERT_EMAIL (read by infra/), and the Lambda Web Adapter variables (read by the adapter).
 
@@ -31,15 +31,12 @@ const ConfigSchema = z.object({
   BEDROCK_JUDGE_MODEL_ID: optional(z.string()),
 
   DYNAMO_TABLE_NAME: optional(z.string()),
-  CV_BUCKET_NAME: optional(z.string()),
-  CV_OBJECT_KEY: optional(z.string()),
   VISITOR_HASH_SECRET_PARAM: optional(z.string()),
 
   // No defaults for the caps: with a real provider they must be set at deploy time (limits.ts).
   SPEND_CAP_DAILY_USD: optional(usd),
   SPEND_CAP_MONTHLY_USD: optional(usd),
   RATE_LIMIT_CHAT_PER_HOUR: optional(perHour).default(20),
-  RATE_LIMIT_CV_PER_HOUR: optional(perHour).default(10),
   // 0.5, the eval runner's own default, rather than the spec's 1: the stricter of the two limits.
   EVAL_MAX_COST_USD: optional(usd).default(0.5),
   SEED_EVALS: optional(z.literal('1')),

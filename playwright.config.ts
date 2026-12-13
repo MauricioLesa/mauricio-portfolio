@@ -1,7 +1,15 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { BASE_URL_OVERRIDE, SEEDED_PORT } from './tests/e2e/helpers/servers';
 
 // When PLAYWRIGHT_BASE_URL is set (BASE_URL_OVERRIDE), run against that site and start no server.
+
+// public/cv.pdf is a build output (T127). Without it "Download CV" answers 404, so say so up front
+// instead of failing deep in the CV tests.
+if (!BASE_URL_OVERRIDE && !existsSync(path.join(__dirname, 'public', 'cv.pdf'))) {
+  throw new Error('public/cv.pdf is missing: run `npm run cv:pdf` before the e2e tests (they build the app).');
+}
 
 // Next.js's default port; src/server/site-url.ts (LOCAL_SITE_URL) assumes it for absolute URLs in fake mode.
 const port = 3000;

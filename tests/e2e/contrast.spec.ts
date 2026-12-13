@@ -24,13 +24,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoA11yViolations(page);
     });
 
-    test('/cv/link-expired: "Request a new link" is readable', async ({ page }) => {
-      await page.goto('/cv/link-expired');
-      const link = page.getByRole('main').getByRole('link', { name: 'Request a new link' });
-      await expectReadableText(link, '"Request a new link"');
-      await expectNoA11yViolations(page);
-    });
-
     test('the skip link is visible and readable while focused', async ({ page }) => {
       await page.goto('/');
       await page.keyboard.press('Tab');

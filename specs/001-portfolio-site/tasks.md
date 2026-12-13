@@ -206,6 +206,7 @@ required content, and "Contact me" opens an email to the public email (quickstar
 - [X] T041 [P] [US1] Create `src/components/ProjectCard.tsx`: a heading-level-aware card showing the title, summary and stack, with a link to `/projects/[slug]` whose accessible name is the project title.
 - [X] T042 [P] [US1] Create `src/components/Mdx.tsx`. It renders MDX source with `next-mdx-remote/rsc`, and its custom `img` component requires `alt` (an empty string is allowed for decorative images).
 - [X] T043 [P] [US1] Create `src/components/ContactLink.tsx` (`mailto:` the public email, `data-analytics-event="contact-click"`) and `src/components/CvDownloadLink.tsx` (`href="/api/cv/link"`, `rel="nofollow"`, `data-analytics-event="cv-download"`). The route itself comes in US2.
+  **Amended 2026-12-11 (owner decision, T127)**: `CvDownloadLink` is now a plain link to `/cv.pdf` with `download="Mauricio-Leano-CV.pdf"` (no `rel`, no `label` prop).
 - [X] T044 [US1] Create `src/app/page.tsx` (Home): `getPage("home").oneLiner`, the 3 cards from `getFeaturedProjects()`, `ContactLink` and `CvDownloadLink`.
 - [X] T045 [US1] Create `src/app/about/page.tsx`: background (MDX body), the stack list and the "Learning now" list from `getPage("about")`.
 - [X] T046 [US1] Create `src/app/projects/page.tsx`: every project from `getProjects()` as a list of `ProjectCard`s.
@@ -239,6 +240,13 @@ and notes only. The owner runs every AWS command.**
 ## Phase 5: User Story 2 - Recruiter gets the CV (Priority: P2)
 
 **Goal**: an HTML CV, and a PDF download through a link that expires after 5 minutes.
+
+> **Amended 2026-12-11 (owner decision, T127)**: the PDF is public and generated (`npm run cv:pdf` → `public/cv.pdf`, linked as `/cv.pdf`). The download flow below was
+> removed: T049, T051, T052, T053, T054, T120 and T056's bucket, upload, variables and `s3:GetObject`
+> grant, with their unit, infra and e2e tests. `/api/cv/link`, `/api/cv/file/{grantId}`,
+> `/api/cv/test-fixture`, `/cv/link-expired` and `/cv/too-many-requests` answer 404. Kept: T019,
+> T020 and T021 (the chat uses them; `RateKind` is now `'chat'` only), T050's HTML CV tests, T055.
+> The tasks stay ticked as history.
 
 **Independent Test**: the CV page renders. "Download CV" returns the PDF. The same
 `/api/cv/file/{id}` link redirects to `/cv/link-expired` after 5 minutes, and the S3 object can't
@@ -303,7 +311,7 @@ be fetched directly (V5–V7).
   - Deploy note (privacy): CDK also keeps the PDF as an asset, in `infra/cdk.out/` locally (gitignored) and in the CDK bootstrap assets bucket (`cdk-hnb659fds-assets-<account>-us-east-2`). When the CV is replaced, delete the old `asset.*` folders in `cdk.out` and the old CV asset object in that bucket, or old versions of the CV stay there.
 
 **Checkpoint**: US1 and US2 both work on their own. Before deploying, the owner creates the SSM
-parameter and places `private/cv.pdf`.
+parameter and places `private/cv.pdf`. *(Since 2026-12-11: no `private/`; `npm run cv:pdf` generates `public/cv.pdf`.)*
 
 ---
 
@@ -525,14 +533,15 @@ Reconciled 2026-11-29 (epic us6-evals-page). The Store (T015-T018) and the runne
 - [ ] T106 [P] Create `tests/e2e/keyboard.spec.ts` (V18): Tab through every page; every interactive element is reachable, focus is visible (outline is not `none`), there are no keyboard traps, and the skip link moves focus to `#main`.
 - [ ] T107 [P] Create `tests/e2e/no-js.spec.ts` (FR-029): with `javaScriptEnabled: false`, every content page renders its main content, the nav menu opens, and "Download CV" still leads to the PDF.
 - [ ] T108 [P] Create `tests/e2e/perf.spec.ts`: with CDP network throttling at a 4G profile (≈ 9 Mbps down, 1.5 Mbps up, 170 ms RTT), LCP is ≤ 2,000 ms for each page against `next start`. This is a local proxy for SC-001; the owner runs V17 against the deployed site.
-- [ ] T109 [P] Write `README.md`: what the site is; prerequisites (SSO, Bedrock model access); scripts; content editing and `content:check -- --strict`; `index:build`; `eval`; the deploy hand-off (`cdk diff`/`cdk deploy` by the owner only, and creating the SSM parameter); and a link to the plan's cost table.
+- [X] T109 [P] Write `README.md`: what the site is; prerequisites (SSO, Bedrock model access); scripts; content editing and `content:check -- --strict`; `index:build`; `eval`; the deploy hand-off (`cdk diff`/`cdk deploy` by the owner only, and creating the SSM parameter); and a link to the plan's cost table.
+  - Done 2026-12-10 with deviations: no SSO or Bedrock model-access prerequisites and no `index:build` (the assistant calls the Anthropic API and there is no generated index); the README lists the SSM parameters, spend-cap settings and `private/cv.pdf` the MVP checklist predates, and links the plan's cost table. T110 still mentions `index:build` and is stale for the same reason.
 - [ ] T110 Add a `release:check` script to `package.json` that runs `typecheck`, `lint`, `test`, `content:check -- --strict`, `index:build` and `package:lambda`. It must fail while any `TODO(owner)` remains, or if `content/.generated/index.json` is missing.
 - [ ] T111 Run quickstart.md validation V1–V14 and V18 and V15 locally in fake mode, plus V16 if US7 is built. Record pass or fail and any notes in `specs/001-portfolio-site/checklists/validation.md`. Leave V17 (deployed Lighthouse) for the owner.
 - [ ] T112 Write the full-release hand-off note in `specs/001-portfolio-site/checklists/deploy-handoff.md`, covering what was added since the MVP note (T118):
-  - every new AWS resource (CV bucket, Bedrock and SSM permissions, response-headers policy) with its plan.md cost line;
+  - every new AWS resource (Bedrock and SSM permissions, response-headers policy) with its plan.md cost line (the CV bucket was removed 2026-12-11; the owner deletes the retained bucket by hand, docs/deploy.md);
   - the SSM parameter to create;
   - the research.md **Verify** items to confirm (Haiku 5.5 in `us-east-2` and which model ID, Bedrock rates, and Umami limits if US7 is built);
-  - **CV version check** (FR-007, analysis G5): the `pdfVersion` in `content/cv.mdx` matches the version printed in `private/cv.pdf`, so the web CV and the PDF say the same thing;
+  - **CV version check** (FR-007, analysis G5): the `pdfVersion` in `content/cv.mdx` matches the version printed in `public/cv.pdf` (was `private/cv.pdf` until 2026-12-11), so the web CV and the PDF say the same thing;
   - **Umami, only if US7 is built** (FR-037, FR-038, analysis G6): the Umami dashboard is private (owner login only, no public share link), and the account is on the free Hobby plan;
   - **V8 on the deployed site**: ask 20 on-topic questions, including the first one after at least 15 minutes idle (a cold start), and confirm first-token p95 ≤ 6 s in the traces (SC-002, amended 2026-11-21);
   - the exact commands `npx cdk diff` and `npx cdk deploy --all`.
@@ -561,9 +570,11 @@ This section is not optional work; it sits here only because its IDs come after 
 
 - [X] T121 Specs: the 2026-12-08 amendment in spec.md and plan.md, the epic row in epics.md and these tasks.
 - [X] T122 `npm run cv:pdf` (`scripts/cv-pdf.ts`, rendering in `scripts/cv-pdf-render.ts`): renders `content/cv.mdx` to `private/cv.pdf`, overwriting it, with Playwright Chromium: one A4 page, one column, real text, footer "CV version <pdfVersion>". Tests first in `tests/unit/scripts/cv-pdf.test.ts` (HTML, plus a headless PDF render). `ci.yml` installs Chromium before `npm test`.
+  **Amended 2026-12-11 (owner decision, T127)**: it now writes `public/cv.pdf` (gitignored), which CI renders before e2e and the deploy before `next build`.
 - [X] T123 `infra/lib/github-deploy-stack.ts` + `infra/bin/github-deploy.ts`: a separate CDK app, so the main stack's synth is unchanged. It holds the GitHub OIDC provider (or imports one with `-c existingOidcProviderArn=…`) and a role trusted only by the `AWS deploy` environment of this repository, subject `repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS deploy` (GitHub's immutable subject form for this repository; StringEquals on `sub` and `aud`; the name is `DEPLOY_ENVIRONMENT`, and a test checks that `deploy.yml` uses it), max session 1 h, allowed only `sts:AssumeRole` on the four CDK bootstrap roles in `us-east-2`. Tests first in `infra/test/github-deploy-stack.test.ts`.
-- [X] T124 `.github/workflows/deploy.yml`: `workflow_dispatch` only; refuses any ref but `main`; calls `ci.yml` (now also `on: workflow_call`) first; builds the app, the Lambda zip and the CV PDF in a job with no environment and no `id-token`, then deploys that artifact in the `AWS deploy` environment with OIDC; concurrency group `deploy-production` without cancelling; actions pinned to commit SHAs; fails fast naming any missing secret or variable.
+- [X] T124 `.github/workflows/deploy.yml`: `workflow_dispatch` only; refuses any ref but `main`; calls `ci.yml` (now also `on: workflow_call`) first; builds the CV PDF (into `public/`, so into the Lambda zip since T127), the app and the Lambda zip in a job with no environment and no `id-token`, then deploys that artifact in the `AWS deploy` environment with OIDC; concurrency group `deploy-production` without cancelling; actions pinned to commit SHAs; fails fast naming any missing secret or variable.
 - [X] T125 `docs/deploy.md`: one-time setup, the secrets and variables, what stays in SSM, rollback, turning deploys off, and how to switch to automatic deploys later.
+- [X] T127 Amendment 2026-12-11 (owner decision: "Let's do everything in number 22", then "For now, let's keep it. Generated and public."): the CV PDF is public and generated. `npm run cv:pdf` writes `public/cv.pdf` (gitignored build output). CI renders it after `npm test` and before e2e (it is also the one-page check); the deploy build job renders it before `next build` and `package:lambda`, which fails without it, so the PDF ships in the Lambda zip. "Download CV" links to `/cv.pdf` (`download="Mauricio-Leano-CV.pdf"`, no JavaScript needed); `/cv.pdf` gets `Cache-Control: public, max-age=0, must-revalidate, s-maxage=86400`, and each deploy's `/*` invalidation clears CloudFront. Playwright refuses to start its own server without the PDF. Removed: the private CV bucket and `DeployCv`, `CV_BUCKET_NAME` / `CV_OBJECT_KEY` / `RATE_LIMIT_CV_PER_HOUR` and the `s3:GetObject` grant, `/api/cv/*`, the CV grants, the two status pages, `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`, with their tests. The e2e tests check the download (also without JavaScript), the cache header, and that the removed routes answer 404. The retained bucket stays in AWS until the owner deletes it (docs/deploy.md).
 - [ ] T126 **(Owner, not the agent.)** Deploy `GithubDeployStack` with `--profile dev` (redeploy it once if it was deployed before 2026-12-08, when it trusted `production`), give the `AWS deploy` environment its deployment branch rule set to `main` only (required: the role trusts the environment, not the branch) and its secrets and variables, add the `SITE_URL` repository variable, then run the workflow once (docs/deploy.md).
 
 ### 11a. Custom domain
@@ -578,7 +589,7 @@ bootstrap roles; without the settings the template is unchanged (snapshot test).
 
 - [X] T033 Create `infra/lib/certificate-stack.ts` (`us-east-1`): the ACM certificate and Route 53 hosted-zone lookup for `DOMAIN_NAME` (DNS validation). Wire `CertificateStack` into `infra/bin/portfolio.ts`, and have `PortfolioStack` attach the certificate, alternate domain name and alias record only when `DOMAIN_NAME` is set. Cost line: hosted zone $0.50/month plus the domain at about $1.25/month.
   Done 2026-12-11 (the hosted zone is taken by ID, not looked up; see the amendment above): `infra/lib/certificate-stack.ts`, `custom-domain.ts` (settings checks, `SITE_URL` = `https://<domain>`), `canonical-host-function.ts` (the 301), `portfolio-stack.ts` (aliases, A/AAAA records, function on every behavior), `bin/portfolio.ts`; `deploy.yml` passes `-c domainName/hostedZoneId` only when set; steps in `docs/deploy.md` "Custom domain". Tests in `infra/test/`.
-- [ ] T127 **(Owner, not the agent.)** Register the domain in Route 53, bootstrap `us-east-1`, redeploy `GithubDeployStack`, set `DOMAIN_NAME`, `HOSTED_ZONE_ID` and `SITE_URL=https://<domain>`, deploy, verify and update Search Console (docs/deploy.md, "Custom domain"). Decide the domain before spec 002 Phase 1 (Cognito URLs and passkeys are bound to it).
+- [ ] T128 **(Owner, not the agent.)** Register the domain in Route 53, bootstrap `us-east-1`, redeploy `GithubDeployStack`, set `DOMAIN_NAME`, `HOSTED_ZONE_ID` and `SITE_URL=https://<domain>`, deploy, verify and update Search Console (docs/deploy.md, "Custom domain"). Decide the domain before spec 002 Phase 1 (Cognito URLs and passkeys are bound to it).
 
 ### 11b. User Story 7 - Owner reviews traffic and visitor behavior (Priority: P7)
 
@@ -679,7 +690,7 @@ Task: "T073 traces in src/server/assistant/traces.ts"
 ### Incremental Delivery
 
 1. US1 + skeleton deploy: the MVP portfolio is live.
-2. US2: the owner creates the SSM parameter, places `private/cv.pdf` and deploys. The CV is downloadable.
+2. US2: the owner creates the SSM parameter, places `private/cv.pdf` and deploys. The CV is downloadable. (Since 2026-12-11 `npm run cv:pdf` generates `public/cv.pdf` at deploy.)
 3. US3: the owner enables the Bedrock models, runs `npm run eval` until it passes, then deploys. The assistant is live.
 4. US4 + US5: deploy the trust and engineering pages.
 5. US6: deploy the Evals page; it shows the runs recorded by `npm run eval`.

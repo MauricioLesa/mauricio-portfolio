@@ -129,6 +129,8 @@ be changed without code changes.
 
 ## R4. Private CV PDF with short-lived links
 
+*(Removed 2026-12-11, owner decision: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* The decision below is kept as history.
+
 **Decision**: A two-step link.
 
 1. `GET /api/cv/link`:

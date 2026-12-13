@@ -54,6 +54,8 @@ are injected so Vitest can test `chat()` with fakes and no AWS calls.
 
 ## CV (`src/server/cv/`)
 
+*(Removed 2026-12-11, owner decision: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* `checkAndCountRate` below takes `"chat"` only.
+
 ```ts
 issueCvLink(visitorHash: string): Promise<{ ok: true; grantId: string } | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }>
 resolveCvGrant(grantId: string): Promise<{ ok: true; url: string } | { ok: false; reason: "expired" | "not_found" }>
