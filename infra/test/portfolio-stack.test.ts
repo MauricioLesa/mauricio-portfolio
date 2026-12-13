@@ -11,20 +11,18 @@ type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
 
 let workDir: string;
 let template: Template;
-let buildDirs: { lambdaCodePath: string; nextStaticDir: string; publicDir: string };
+let buildDirs: { lambdaCodePath: string; nextStaticDir: string };
 
 beforeAll(() => {
   // Stand-ins for the build output, so the tests don't need `next build` or `package:lambda`.
   workDir = mkdtempSync(join(tmpdir(), 'portfolio-stack-'));
   const lambdaDir = join(workDir, 'lambda');
   const nextStatic = join(workDir, 'static');
-  const publicDir = join(workDir, 'public');
-  for (const dir of [lambdaDir, nextStatic, publicDir]) mkdirSync(dir);
+  for (const dir of [lambdaDir, nextStatic]) mkdirSync(dir);
   writeFileSync(join(lambdaDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n');
   writeFileSync(join(nextStatic, 'app.js'), '');
-  writeFileSync(join(publicDir, 'favicon.svg'), '');
 
-  buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic, publicDir };
+  buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic };
   template = synth();
   // A CDK synth takes about 5 s alone and can pass vitest's 10 s hook default when the whole suite
   // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
@@ -281,6 +279,11 @@ describe('PortfolioStack S3 access', () => {
 
   it('has one S3 bucket, the static one', () => {
     template.resourceCountIs('AWS::S3::Bucket', 1);
+  });
+
+  it('uploads only .next/static, the one prefix CloudFront routes to S3 (public/ is in the function zip)', () => {
+    template.resourceCountIs('Custom::CDKBucketDeployment', 1);
+    template.hasResourceProperties('Custom::CDKBucketDeployment', { DestinationBucketKeyPrefix: '_next/static/', Prune: false });
   });
 
   it('gives the server function no S3 permission and no CV bucket variables, but the visitor-hash parameter', () => {

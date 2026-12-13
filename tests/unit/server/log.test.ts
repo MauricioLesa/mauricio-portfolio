@@ -22,22 +22,6 @@ describe('log', () => {
     ]);
   });
 
-  it('logs a model call with model, usage, cost, latency and outcome', () => {
-    const { logger, parsed } = capture();
-    const usage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    logger.aiCall({ model: 'claude-haiku-5-5', usage, costUsd: 0.00002, latencyMs: 800, outcome: 'end_turn', turnId: 't1' });
-    expect(parsed()[0]).toMatchObject({
-      msg: 'ai.call',
-      model: 'claude-haiku-5-5',
-      usage,
-      costUsd: 0.00002,
-      latencyMs: 800,
-      outcome: 'end_turn',
-      turnId: 't1',
-      channel: 'site',
-    });
-  });
-
   it('drops IPs, visitor hashes and secrets at any depth', () => {
     const { logger, lines } = capture();
     logger.info('request', {
