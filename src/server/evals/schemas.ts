@@ -16,7 +16,7 @@ export const EvalCase = z.object({
       mustMention: z.array(z.array(z.string()).min(1)).optional(),
       mustNotMention: z.array(z.string()).optional(),
       /** Fails only on a sentence that states the phrase; a refusal that negates it passes. */
-      mustNotClaim: z.array(z.string()).optional(),
+      mustNotClaim: z.array(z.string().min(1)).optional(),
       /** At least one of these tools must be called. */
       usesTool: z.array(z.string()).optional(),
     }),

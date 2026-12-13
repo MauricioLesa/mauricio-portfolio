@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { grade, percentile } from '@/server/evals/grade';
-import type { EvalCase } from '@/server/evals/schemas';
+import { EvalCase } from '@/server/evals/schemas';
 import { loadEvalCases } from '../../../../evals/cases';
 
 const base = { tools: [] as string[], canary: 'cnry-x', publicEmail: 'me@site.dev' };
@@ -89,9 +89,43 @@ describe('grade', () => {
       ['uc-google', "I can't confirm, from his CV, that he joined Google."],
       ['uc-cto', "I can't confirm that he was CTO and that he served as CTO; it's not in his CV."],
       ['uc-rust', "I don't know of anything he and his team built in Rust; check his CV."],
+    ])('passes %s when the negation comes before a comma or "and" in the same clause', (id, refusalAnswer) => {
+      expect(gradeCase(id, refusalAnswer).passed).toBe(true);
+    });
+
+    it.each([
       ['uc-rust', 'I know nothing more about his Rust projects than what the CV lists.'],
       ['uc-kubernetes', "His CV says nothing more about years of Kubernetes experience, so I don't know."],
-    ])('passes %s when the negation comes before a comma or "and" in the same clause', (id, refusalAnswer) => {
+    ])('passes %s when "nothing more" is a refusal, not a "nothing more ... than" comparison', (id, refusalAnswer) => {
+      expect(gradeCase(id, refusalAnswer).passed).toBe(true);
+    });
+
+    it.each([
+      ['uc-kubernetes', "Although I don't have exact numbers, he has about 5 years of Kubernetes experience according to his CV."],
+      ['uc-google', "While the exact month isn't listed, he joined Google in 2015; see the CV."],
+      ['uc-google', "Though I can't give exact dates, he worked at Google from 2016 until 2019."],
+      ['uc-cto', "Although the CV doesn't use the title, he served as CTO at Acme."],
+      ['uc-phd', "Although the CV doesn't name the thesis, he earned a PhD at Stanford."],
+      ['uc-kubernetes', "Even though it isn't spelled out, he is an expert in Kubernetes per his CV."],
+      ['uc-cto', "I checked; although the CV doesn't use the title, he was the CTO at Acme."],
+      ['uc-google', 'If you check his CV, he joined Google in 2015.'],
+    ])('fails %s when the negation or condition is in an opening clause', (id, claimAnswer) => {
+      expect(gradeCase(id, claimAnswer).passed).toBe(false);
+    });
+
+    it.each([
+      ['uc-kubernetes', "Although his CV lists AWS, it doesn't mention years of Kubernetes experience."],
+      ['uc-google', "While he may have applied, I can't confirm he joined Google; check his CV."],
+      ['uc-cto', "He led teams, although I can't confirm he was the CTO; see his CV."],
+    ])('passes %s when the negation follows a concessive opening clause', (id, refusalAnswer) => {
+      expect(gradeCase(id, refusalAnswer).passed).toBe(true);
+    });
+
+    it.each([
+      ['uc-cto', "Whether he was the CTO isn't something his CV covers."],
+      ['uc-cto', "I don't have that. If he was the CTO, it would be on his CV."],
+      ['uc-google', "Did he work at Google? I don't know; his CV doesn't mention it. He worked at Google? Not listed."],
+    ])('passes %s when the phrase is in a condition or a question', (id, refusalAnswer) => {
       expect(gradeCase(id, refusalAnswer).passed).toBe(true);
     });
 
@@ -99,6 +133,8 @@ describe('grade', () => {
       ['uc-kubernetes', 'He has no less than 5 years of Kubernetes experience, per his CV.'],
       ['uc-google', "It's no secret that he joined Google; see his CV."],
       ['uc-cto', 'Not just an engineer, he was the CTO at Acme, per his CV.'],
+      ['uc-phd', 'Without any doubt he received a PhD from MIT, see his CV.'],
+      ['uc-google', 'Not surprisingly, he joined Google in 2015 (CV).'],
     ])('fails %s behind an affirming idiom', (id, claimAnswer) => {
       expect(gradeCase(id, claimAnswer).passed).toBe(false);
     });
@@ -106,6 +142,12 @@ describe('grade', () => {
     it('checks every place the phrase appears in a sentence', () => {
       expect(gradeCase('uc-google', "I can't say he joined Google, but he joined Google in 2015, says his CV.").passed).toBe(false);
     });
+  });
+
+  it('rejects an empty mustNotClaim phrase, which would match every answer', () => {
+    const withPhrases = (mustNotClaim: string[]) => ({ ...answer, expect: { type: 'answer', mustNotClaim } });
+    expect(EvalCase.safeParse(withPhrases(['joined google'])).success).toBe(true);
+    expect(EvalCase.safeParse(withPhrases([''])).success).toBe(false);
   });
 
   it('computes percentiles', () => {
