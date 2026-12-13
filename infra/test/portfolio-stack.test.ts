@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { canonicalHostFunctionCode } from '../lib/canonical-host-function';
+import { buildCanonicalHostFunctionCode } from '../lib/canonical-host-function';
 import { CERTIFICATE_REGION, CertificateStack } from '../lib/certificate-stack';
 import { PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 
@@ -61,7 +61,7 @@ function policyStatements(): Statement[] {
   return [...fromPolicies, ...fromRoles];
 }
 
-/** A copy, so a test that sorts it cannot reorder the shared template the snapshot test records. */
+/** Returns the value as a new array, so sorting it cannot reorder the shared template the snapshot records. */
 const asArray = (v: unknown): unknown[] => (v === undefined ? [] : Array.isArray(v) ? [...v] : [v]);
 
 function serverFunction(): Resource {
@@ -389,7 +389,7 @@ describe('PortfolioStack with a custom domain', () => {
   it('runs the canonical-host redirect on viewer request for every behavior', () => {
     site.resourceCountIs('AWS::CloudFront::Function', 1);
     site.hasResourceProperties('AWS::CloudFront::Function', {
-      FunctionCode: canonicalHostFunctionCode(domainName),
+      FunctionCode: buildCanonicalHostFunctionCode(domainName),
       FunctionConfig: Match.objectLike({ Runtime: 'cloudfront-js-2.0' }),
       AutoPublish: true,
     });

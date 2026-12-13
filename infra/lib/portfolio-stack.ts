@@ -22,10 +22,10 @@ import {
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { MonthlyBudget } from './budget';
-import { canonicalHostFunctionCode } from './canonical-host-function';
+import { buildCanonicalHostFunctionCode } from './canonical-host-function';
 import type { CustomDomain } from './custom-domain';
 
-/** T033: the custom domain plus its certificate from CertificateStack (us-east-1). */
+/** The custom domain plus its us-east-1 certificate from CertificateStack (T033). */
 export interface CustomDomainWithCertificate extends CustomDomain {
   readonly certificate: acm.ICertificate;
 }
@@ -79,7 +79,7 @@ export interface PortfolioStackProps extends StackProps {
    * at least 10 unreserved; at that quota the whole account is capped at 10 anyway.
    */
   readonly reservedConcurrency?: number;
-  /** T033: unset, the site is served on the distribution's *.cloudfront.net address only. */
+  /** Optional (T033); unset, the site is served on its *.cloudfront.net address only. */
   readonly customDomain?: CustomDomainWithCertificate;
   /** Lambda code: a zip written by `npm run package:lambda`. Overridable for tests. */
   readonly lambdaCodePath?: string;
@@ -257,23 +257,22 @@ export class PortfolioStack extends Stack {
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
     });
 
-    // T033: with a domain, every host but the apex (www, *.cloudfront.net) is redirected there.
-    const domain = props.customDomain;
+    const { customDomain } = props;
     const canonicalHostFunction =
-      domain &&
+      customDomain &&
       new cloudfront.Function(this, 'CanonicalHostFunction', {
-        comment: `Redirect www and *.cloudfront.net to ${domain.domainName}`,
+        comment: `Redirect www and *.cloudfront.net to ${customDomain.domainName}`,
         runtime: cloudfront.FunctionRuntime.JS_2_0,
-        code: cloudfront.FunctionCode.fromInline(canonicalHostFunctionCode(domain.domainName)),
+        code: cloudfront.FunctionCode.fromInline(buildCanonicalHostFunctionCode(customDomain.domainName)),
       });
-    const functionAssociations = canonicalHostFunction && [
+    const canonicalHostAssociations = canonicalHostFunction && [
       { function: canonicalHostFunction, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
     ];
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: 'Mauricio portfolio',
-      domainNames: domain && [domain.domainName, `www.${domain.domainName}`],
-      certificate: domain?.certificate,
+      domainNames: customDomain && [customDomain.domainName, `www.${customDomain.domainName}`],
+      certificate: customDomain?.certificate,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
@@ -283,7 +282,7 @@ export class PortfolioStack extends Stack {
         cachePolicy: pagesCachePolicy,
         originRequestPolicy: pagesOriginRequestPolicy,
         compress: true,
-        functionAssociations,
+        functionAssociations: canonicalHostAssociations,
       },
       additionalBehaviors: {
         '/_next/static/*': {
@@ -292,7 +291,7 @@ export class PortfolioStack extends Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           compress: true,
-          functionAssociations,
+          functionAssociations: canonicalHostAssociations,
         },
         '/api/*': {
           origin: lambdaOrigin,
@@ -301,21 +300,21 @@ export class PortfolioStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: apiOriginRequestPolicy,
           compress: true,
-          functionAssociations,
+          functionAssociations: canonicalHostAssociations,
         },
       },
     });
 
-    if (domain) {
-      const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
-        hostedZoneId: domain.hostedZoneId,
-        zoneName: domain.domainName,
+    if (customDomain) {
+      const hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
+        hostedZoneId: customDomain.hostedZoneId,
+        zoneName: customDomain.domainName,
       });
       const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(this.distribution));
-      new route53.ARecord(this, 'ApexAliasA', { zone, target });
-      new route53.AaaaRecord(this, 'ApexAliasAaaa', { zone, target });
-      new route53.ARecord(this, 'WwwAliasA', { zone, recordName: 'www', target });
-      new route53.AaaaRecord(this, 'WwwAliasAaaa', { zone, recordName: 'www', target });
+      new route53.ARecord(this, 'ApexAliasA', { zone: hostedZone, target });
+      new route53.AaaaRecord(this, 'ApexAliasAaaa', { zone: hostedZone, target });
+      new route53.ARecord(this, 'WwwAliasA', { zone: hostedZone, recordName: 'www', target });
+      new route53.AaaaRecord(this, 'WwwAliasAaaa', { zone: hostedZone, recordName: 'www', target });
     }
 
     // --- T116: upload static assets ------------------------------------------------------------
@@ -365,8 +364,8 @@ export class PortfolioStack extends Stack {
     });
     invalidation.node.addDependency(nextStaticDeployment, publicDeployment, this.serverFunction);
 
-    const siteUrlOutput = domain
-      ? { description: 'The site, on the custom domain', value: `https://${domain.domainName}` }
+    const siteUrlOutput = customDomain
+      ? { description: 'The site, on the custom domain', value: `https://${customDomain.domainName}` }
       : {
           description: 'CloudFront default URL. Pass it back as -c siteUrl=... to set NEXT_PUBLIC_SITE_URL.',
           value: `https://${this.distribution.distributionDomainName}`,

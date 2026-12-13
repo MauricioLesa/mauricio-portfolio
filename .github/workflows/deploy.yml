@@ -73,9 +73,10 @@ jobs:
             echo "::error::Set both DOMAIN_NAME and HOSTED_ZONE_ID repository variables, or neither (docs/deploy.md, custom domain)."
             exit 1
           fi
-          # Lowercase on both sides of the rule, as synth uses the domain lowercased.
-          if [ "$has_domain" = 1 ] && [ "${NEXT_PUBLIC_SITE_URL%/}" != "https://${DOMAIN_NAME,,}" ]; then
-            echo "::error::With DOMAIN_NAME set, the SITE_URL repository variable must be https://${DOMAIN_NAME,,} (lowercase)."
+          # Trimmed and lowercased, as synth reads the domain.
+          domain="${DOMAIN_NAME//[[:space:]]/}"
+          if [ "$has_domain" = 1 ] && [ "${NEXT_PUBLIC_SITE_URL%/}" != "https://${domain,,}" ]; then
+            echo "::error::With DOMAIN_NAME set, the SITE_URL repository variable must be https://${domain,,} (lowercase)."
             exit 1
           fi
       # The commit CI just checked, even if main moved since the run started.

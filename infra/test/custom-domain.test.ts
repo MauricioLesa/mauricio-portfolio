@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCustomDomain, resolveSiteUrl } from '../lib/custom-domain';
+import { parseCustomDomain, deriveSiteUrl } from '../lib/custom-domain';
 
 const ZONE = 'Z0123456789ABCDEFGHIJ';
 
@@ -40,21 +40,21 @@ describe('parseCustomDomain', () => {
   });
 });
 
-describe('resolveSiteUrl', () => {
+describe('deriveSiteUrl', () => {
   const domain = { domainName: 'example.com', hostedZoneId: ZONE };
 
   it('keeps the given URL, or none, without a domain', () => {
-    expect(resolveSiteUrl('https://d1234.cloudfront.net', undefined)).toBe('https://d1234.cloudfront.net');
-    expect(resolveSiteUrl(undefined, undefined)).toBeUndefined();
+    expect(deriveSiteUrl('https://d1234.cloudfront.net', undefined)).toBe('https://d1234.cloudfront.net');
+    expect(deriveSiteUrl(undefined, undefined)).toBeUndefined();
   });
 
   it('is https://<domain> with a domain, whether or not siteUrl repeats it', () => {
-    expect(resolveSiteUrl(undefined, domain)).toBe('https://example.com');
-    expect(resolveSiteUrl('https://example.com/', domain)).toBe('https://example.com');
+    expect(deriveSiteUrl(undefined, domain)).toBe('https://example.com');
+    expect(deriveSiteUrl('https://example.com/', domain)).toBe('https://example.com');
   });
 
   it('refuses a different siteUrl, such as the old CloudFront address', () => {
-    expect(() => resolveSiteUrl('https://d1234.cloudfront.net', domain)).toThrow(/must be https:\/\/example\.com/);
-    expect(() => resolveSiteUrl('https://www.example.com', domain)).toThrow(/must be https:\/\/example\.com/);
+    expect(() => deriveSiteUrl('https://d1234.cloudfront.net', domain)).toThrow(/must be https:\/\/example\.com/);
+    expect(() => deriveSiteUrl('https://www.example.com', domain)).toThrow(/must be https:\/\/example\.com/);
   });
 });

@@ -207,7 +207,7 @@ stack is exactly what it was. With them, a deploy also:
 - creates `PortfolioCertificateStack` in `us-east-1` (CloudFront only takes certificates from there):
   one free ACM certificate for `<domain>` and `www.<domain>`, validated by DNS records that
   CloudFormation adds to your hosted zone. `PortfolioStack` reads it through a CDK cross-region
-  reference (two small SSM parameters and a helper Lambda per stack, all free);
+  reference (one SSM parameter and a helper Lambda in each stack, all free);
 - adds both names to the CloudFront distribution, with A and AAAA alias records for each;
 - adds a CloudFront Function that answers every host but the apex with a **301** (a 308 for methods other than GET and HEAD, so a
   POST keeps its body) to
