@@ -18,9 +18,10 @@
  * Never packaged: `.env*` files. The script fails if one shows up. It also fails without
  * public/cv.pdf, so a deploy never ships without the CV: run `npm run cv:pdf` before `next build`.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { copyWithoutSymlinks } from './copy-without-symlinks';
 
 const root = resolve(__dirname, '..');
 const standalone = join(root, '.next', 'standalone');
@@ -28,11 +29,13 @@ const buildDir = join(root, 'infra', '.build');
 const outDir = join(buildDir, 'lambda');
 const zipPath = join(buildDir, 'lambda.zip');
 
+/** Prints a package-lambda error and exits with code 1. */
 function fail(message: string): never {
   console.error(`package-lambda: ${message}`);
   process.exit(1);
 }
 
+/** Lists every file under `dir`; exits if it finds a link or other non-regular entry. */
 function listFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -44,6 +47,15 @@ function listFiles(dir: string): string[] {
   return files;
 }
 
+/** Copies a build folder into the package with symlinks replaced by real files; exits on error. */
+function copyIntoPackage(from: string, to: string): void {
+  try {
+    copyWithoutSymlinks(from, to, root);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+}
+
 // --- 1. Assemble the function directory ----------------------------------------------------------
 if (!existsSync(join(standalone, 'server.js'))) {
   fail('.next/standalone/server.js not found. Run `npm run build` first (next.config.ts needs output: "standalone").');
@@ -52,13 +64,10 @@ if (!existsSync(join(standalone, 'server.js'))) {
 rmSync(buildDir, { recursive: true, force: true });
 mkdirSync(buildDir, { recursive: true });
 
-// `dereference` resolves the absolute symlinks Next writes under .next/standalone/.next/node_modules.
-cpSync(standalone, outDir, { recursive: true, dereference: true });
-cpSync(join(root, '.next', 'static'), join(outDir, '.next', 'static'), { recursive: true, dereference: true });
-if (existsSync(join(root, 'public'))) {
-  cpSync(join(root, 'public'), join(outDir, 'public'), { recursive: true, dereference: true });
-}
-
+// Next writes .next/node_modules/<package>-<hash> as a symlink; the zip needs the real folder.
+copyIntoPackage(standalone, outDir);
+copyIntoPackage(join(root, '.next', 'static'), join(outDir, '.next', 'static'));
+if (existsSync(join(root, 'public'))) copyIntoPackage(join(root, 'public'), join(outDir, 'public'));
 
 writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mode: 0o755 });
 
