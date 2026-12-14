@@ -11,7 +11,7 @@
  * so run.sh must be executable inside the zip. A zip made by CDK on Windows drops the execute bit and
  * the function would fail with "permission denied". Node's zlib is enough (no extra dependency).
  *
- * Analysis I2 (owner decision, 2026-11-14, option A): the standalone output omits `public/` and
+ * Analysis I2 (2026-11-14, option A): the standalone output omits `public/` and
  * `.next/static/`, so both are copied in and the function can serve any path. CloudFront still serves
  * `/_next/static/*` from S3.
  *

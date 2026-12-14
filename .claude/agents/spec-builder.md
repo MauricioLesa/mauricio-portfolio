@@ -26,3 +26,5 @@ How you work:
 
 Do not repeat code: look for an existing helper, component or schema before writing a new one.
 Match the style of the surrounding code. Comments say why, not what.
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

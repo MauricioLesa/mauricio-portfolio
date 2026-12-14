@@ -23,19 +23,19 @@ Until Mauricio merges it, epics branch from `build/fix`; their PRs still target 
 
 Order 1 epics touch separate folders and can run in parallel.
 
-Note 2026-12-11 (owner request): `epic/seo` (Phase 12, T130–T136) was added so the site can appear on Google for
-Mauricio's name before he sends his CV on Monday 2026-12-14. It touches every page's metadata, so it should not run
+Note 2026-12-11: `epic/seo` (Phase 12, T130–T136) was added so the site can appear on Google for
+Mauricio's name. It touches every page's metadata, so it should not run
 alongside an epic that edits the same page files. Manual Search Console steps are in `docs/seo.md`.
 
-Amendment 2026-12-11 (owner decision): inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
+Amendment 2026-12-11: inside `epic/deploy-from-ci` (PR #22), the CV PDF became public and
 generated (`npm run cv:pdf` → `public/cv.pdf`), and the whole `epic/us2-cv-download` flow (bucket, routes, grants,
 status pages, CV rate limit) was removed (T127).
 
-Added 2026-12-08 (owner request): `epic/deploy-from-ci`, a GitHub Actions deploy that Mauricio starts by
-hand (`workflow_dispatch`, `main` only, his decision the same day) and approves through the `AWS deploy`
-environment. He keeps control of the AWS setup. Tasks T121–T126, tasks.md section 11c.
+Added 2026-12-08: `epic/deploy-from-ci`, a GitHub Actions deploy that is started by
+hand (`workflow_dispatch`, `main` only) and approved through the `AWS deploy`
+environment. The AWS setup stays manual. Tasks T121–T126, tasks.md section 11c.
 
-Amendment 2026-12-02 (owner decision): the "How I work with AI" page that `epic/us5-engineering-pages` built
+Amendment 2026-12-02: the "How I work with AI" page that `epic/us5-engineering-pages` built
 was removed (route, content, schema, tests); its URL now answers 404. Its mentions in the table above and the notes below are history.
 
 ## Work already in the working tree (uncommitted, on build/fix, made on 2026-11-29)

@@ -15,7 +15,7 @@ getFeaturedProjects(): Promise<ProjectSummary[]>     // 1 to 3 (FR-002, since 20
 getProject(slug: string): Promise<Project | null>    // includes MDX body source
 getProjectSlugs(): Promise<string[]>                 // for generateStaticParams
 getCv(): Promise<Cv>
-getPage<N extends PageName>(name: N): Promise<PageContent<N>>  // home | about | architecture | guardrails (how-i-work-with-ai removed 2026-12-02, owner decision)
+getPage<N extends PageName>(name: N): Promise<PageContent<N>>  // home | about | architecture | guardrails (how-i-work-with-ai removed 2026-12-02)
 getPublicEmail(): Promise<string>                    // the single allowed contact detail
 ```
 
@@ -54,7 +54,7 @@ are injected so Vitest can test `chat()` with fakes and no AWS calls.
 
 ## CV (`src/server/cv/`)
 
-*(Removed 2026-12-11, owner decision: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* `checkAndCountRate` below takes `"chat"` only.
+*(Removed 2026-12-11: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* `checkAndCountRate` below takes `"chat"` only.
 
 ```ts
 issueCvLink(visitorHash: string): Promise<{ ok: true; grantId: string } | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }>

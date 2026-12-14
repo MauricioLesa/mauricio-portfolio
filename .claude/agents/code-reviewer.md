@@ -27,3 +27,5 @@ Output format:
 - If you found nothing, say what you checked.
 
 Never read `.env*` files. Never run deploys or real evals.
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

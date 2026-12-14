@@ -2,7 +2,7 @@ name: Deploy
 
 # T124: deploys `main` to AWS with `cdk deploy`, the same steps as a manual deploy
 # (specs/001-portfolio-site/checklists/deploy-handoff-mvp.md). Setup and rollback: docs/deploy.md.
-# It runs only when the owner starts it (owner decision 2026-12-08): Actions → Deploy → Run workflow,
+# It runs only when started by hand, so a merge never deploys by accident. Start it from Actions → Deploy → Run workflow,
 # or `gh workflow run deploy.yml --ref main`. To deploy on every merge instead, add under `on:`
 #   push:
 #     branches: [main]

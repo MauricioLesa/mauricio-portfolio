@@ -110,7 +110,7 @@ export class PortfolioStack extends Stack {
     // RETAIN, so it may still exist in the account until deleted by hand (docs/deploy.md, "The CV PDF").
 
     // --- T114: Lambda function + URL -----------------------------------------------------------
-    // Analysis G3 (owner decision, 2026-11-14): 30-day retention, matching the spec's 30-day log promise.
+    // Analysis G3 (2026-11-14): 30-day retention, matching the spec's 30-day log promise.
     const logGroup = new logs.LogGroup(this, 'ServerLogs', {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy: RemovalPolicy.DESTROY,
