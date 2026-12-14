@@ -55,7 +55,7 @@ export interface AssistantSettings {
 
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
-  /** Recipient of the $5 and $8 budget alerts (FR-033). */
+  /** Recipient of the monthly budget alerts (FR-033). */
   readonly budgetAlertEmail: string;
   /**
    * Canonical site URL, set as NEXT_PUBLIC_SITE_URL on the function. It can't be read from the

@@ -3,13 +3,6 @@
 // text use currentColor and the theme tokens, so contrast holds in light and dark mode.
 // A narrow viewBox keeps the labels readable when it scales down to a phone's width.
 
-/**
- * Mirrors the defaults of MonthlyBudget in infra/lib/budget.ts. The app can't import infra code,
- * so keep the two in step by hand.
- */
-const BUDGET = { limitUsd: 10, alertAtUsd: [5, 8] } as const;
-const BUDGET_ALERTS = BUDGET.alertAtUsd.map((usd) => `$${usd}`).join(' and ');
-
 const BOX_HEIGHT = 52;
 const BOX_RADIUS = 6;
 /** Text baselines, measured from a box's top edge: a 14px label over a 12px detail line. */
@@ -33,7 +26,7 @@ const BOXES = {
     y: 362,
     width: 276,
     label: 'AWS Budgets',
-    detail: `emails me at ${BUDGET_ALERTS} of $${BUDGET.limitUsd}/month`,
+    detail: 'monthly spend alerts by email',
   },
 } as const satisfies Record<string, Box>;
 
@@ -82,7 +75,7 @@ export function ArchitectureDiagram() {
         page and API requests to one Lambda function running Next.js, signing both with Origin Access Control. The
         Lambda reads the model API key and the visitor-hash secret from SSM Parameter Store, keeps rate limits and
         spend counters in DynamoDB, and calls the Anthropic API, outside AWS, for the assistant. AWS Budgets
-        emails me when the month's spend passes ${BUDGET_ALERTS} of a $${BUDGET.limitUsd} budget.`}
+        emails me when the month's spend passes its alert levels.`}
       </desc>
       <defs>
         <marker id={ARROWHEAD_ID} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
