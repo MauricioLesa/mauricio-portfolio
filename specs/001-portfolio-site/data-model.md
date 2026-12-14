@@ -35,7 +35,7 @@ in that order (FR-004). The build fails if any is missing.
 | Field | Type | Rules |
 |---|---|---|
 | `name`, `headline`, `location` | string | |
-| `publicEmail` | email | **The only contact detail allowed anywhere** (FR-005, FR-018) |
+| `publicEmail` | email | **The only contact channel and the only email allowed anywhere** (FR-005, FR-018) |
 | `experience` | `{ company, role, start, end \| null, highlights[] }[]` | Source of truth for "jobs held" (FR-019) |
 | `skills` | `{ group, items[] }[]` | Source of truth for "skills claimed" (FR-019) |
 | `education` | `{ institution, degree, year }[]` | |
