@@ -82,8 +82,7 @@ jobs:
       - run: npm run build
       - run: npm run package:lambda
       # Exactly what PortfolioStack reads from the build, at the same paths (lambdaCodePath and
-      # nextStaticDir defaults). The deploy job's own checkout supplies public/ for the static bucket
-      # upload (DeployPublic), which has no cv.pdf; /cv.pdf is served from the zip, not from S3.
+      # nextStaticDir defaults). Only .next/static goes to S3; public/ (with cv.pdf) ships inside lambda.zip.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deploy-build

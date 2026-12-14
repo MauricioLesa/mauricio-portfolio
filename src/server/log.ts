@@ -1,5 +1,4 @@
 import 'server-only';
-import type { ChatUsage } from '../shared/chat';
 
 // T013: structured JSON-line logs, one object per line, so CloudWatch Logs Insights can query
 // fields directly. Logs must never hold an IP, a visitor hash or a secret: those keys are dropped
@@ -7,27 +6,10 @@ import type { ChatUsage } from '../shared/chat';
 
 export type LogData = Record<string, unknown>;
 
-export interface AiCall {
-  model: string;
-  usage: ChatUsage;
-  costUsd: number;
-  latencyMs: number;
-  /**
-   * How this one model call ended: its `stop_reason` (`tool_use`, `end_turn`, …) or `error`.
-   * Not a ChatOutcome, because a turn has several calls and only the last one decides that.
-   */
-  outcome: string;
-  turnId: string;
-  /** `eval` for eval-runner calls, so they can be told apart from site traffic. */
-  channel?: 'site' | 'eval';
-}
-
 export interface Logger {
   info(msg: string, data?: LogData): void;
   warn(msg: string, data?: LogData): void;
   error(msg: string, data?: LogData): void;
-  /** One line per model call (constitution Principle VII). */
-  aiCall(call: AiCall): void;
 }
 
 // Keys are compared in lower case with `-` and `_` removed, so `visitor_hash`, `x-api-key` and
@@ -88,7 +70,6 @@ export function createLogger(write: (line: string) => void = (line) => console.l
     info: (msg, data) => emit('info', msg, data),
     warn: (msg, data) => emit('warn', msg, data),
     error: (msg, data) => emit('error', msg, data),
-    aiCall: ({ channel = 'site', ...call }) => emit('info', 'ai.call', { ...call, channel }),
   };
 }
 

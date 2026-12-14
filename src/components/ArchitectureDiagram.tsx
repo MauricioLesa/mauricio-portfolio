@@ -80,9 +80,9 @@ export function ArchitectureDiagram() {
       <desc id={DESC_ID}>
         {`Visitors reach CloudFront over HTTPS. CloudFront serves static files from a private S3 bucket and sends
         page and API requests to one Lambda function running Next.js, signing both with Origin Access Control. The
-        Lambda reads the model API key from SSM Parameter Store, keeps rate limits and spend counters in DynamoDB,
-        and calls the Anthropic API, outside AWS, for the assistant. AWS Budgets emails me when the month's
-        spend passes ${BUDGET_ALERTS} of a $${BUDGET.limitUsd} budget.`}
+        Lambda reads the model API key and the visitor-hash secret from SSM Parameter Store, keeps rate limits and
+        spend counters in DynamoDB, and calls the Anthropic API, outside AWS, for the assistant. AWS Budgets
+        emails me when the month's spend passes ${BUDGET_ALERTS} of a $${BUDGET.limitUsd} budget.`}
       </desc>
       <defs>
         <marker id={ARROWHEAD_ID} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">

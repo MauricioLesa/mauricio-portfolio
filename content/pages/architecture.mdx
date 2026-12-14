@@ -1,7 +1,7 @@
 ---
 practices:
   - name: Least-privilege access without long-lived credentials
-    where: I sign in with IAM Identity Center (short-lived SSO sessions, no access keys). The Lambda role can only read and write its own DynamoDB table and read one SSM parameter.
+    where: I sign in with IAM Identity Center (short-lived SSO sessions, no access keys). The Lambda role can only read and write its own DynamoDB table and read two SSM parameters, the Anthropic API key and the secret used to hash visitor IDs.
   - name: Secrets kept server-side
     where: The model API key is an SSM SecureString, read at runtime by the Lambda, never in the repo, the build output or an environment variable.
   - name: Infrastructure as code with human-reviewed deploys

@@ -2,7 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 
 // T012: one zod schema for every app variable in .env.example. Some are read only by tasks that
-// aren't built yet (Bedrock, seeded evals, analytics).
+// aren't built yet (seeded evals, analytics).
 // Variables that only one module needs are optional here and required by that module with
 // `requireConfig`, so the content pages run without any assistant or AWS setting.
 // Not here: PLAYWRIGHT_BASE_URL (read by playwright.config.ts), DOMAIN_NAME and
@@ -26,9 +26,6 @@ const ConfigSchema = z.object({
   CHAT_EFFORT: optional(z.enum(['low', 'medium', 'high'])),
   ANTHROPIC_API_KEY: optional(z.string()),
   ANTHROPIC_KEY_PARAM: optional(z.string()),
-  // For the Bedrock provider and the LLM judge (T074, T084), once Bedrock is unblocked.
-  BEDROCK_CHAT_MODEL_ID: optional(z.string()),
-  BEDROCK_JUDGE_MODEL_ID: optional(z.string()),
 
   DYNAMO_TABLE_NAME: optional(z.string()),
   VISITOR_HASH_SECRET_PARAM: optional(z.string()),
