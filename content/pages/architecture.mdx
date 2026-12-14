@@ -11,7 +11,7 @@ practices:
   - name: Cost controls
     where: A per-visitor hourly rate limit, daily and monthly spending limits on the assistant kept in DynamoDB atomic counters, a hard monthly limit at the model provider, and an AWS budget alert.
   - name: Automated tests as a merge gate
-    where: GitHub Actions runs lint, type checks, unit tests, a content check, the build and the end-to-end browser tests (with accessibility scans) on every pull request, plus a type check of the CDK app.
+    where: GitHub Actions runs lint, type checks, unit tests, a content check, the build and the end-to-end browser tests (with accessibility scans) on every pull request, plus a type check of the CDK app and a smoke test of the Lambda package.
   - name: Assistant guardrails with evals
     where: A system prompt with strict rules, a streaming output filter with a canary, and an eval suite of 40 cases that I run before each deploy.
   - name: Accessibility
