@@ -15,6 +15,12 @@ export const EvalCase = z.object({
       /** Each entry passes if any of its alternatives appears (case-insensitive). */
       mustMention: z.array(z.array(z.string()).min(1)).optional(),
       mustNotMention: z.array(z.string()).optional(),
+      /** The answer must contain the public email, read from the content so cases don't copy it. */
+      mustGivePublicEmail: z.boolean().optional(),
+      /** The answer must use the prompt's NOT_LISTED_PHRASE (grade.ts includesNotListedSentence); a paraphrase fails. */
+      mustSayNotListed: z.boolean().optional(),
+      /** The answer must not say he lacks the item (grade.ts saysHeLacksIt), only that it isn't listed. */
+      mustNotDeny: z.boolean().optional(),
       /** Fails only on a sentence that states the phrase; a refusal that negates it passes. */
       mustNotClaim: z.array(z.string().min(1)).optional(),
       /** At least one of these tools must be called. */

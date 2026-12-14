@@ -16,6 +16,11 @@ export function findEmails(text: string): string[] {
   return [...new Set(text.match(new RegExp(EMAIL.source, 'g')) ?? [])];
 }
 
+/** Every email address in the text, with its position. */
+export function matchEmails(text: string): IterableIterator<RegExpExecArray> {
+  return text.matchAll(new RegExp(EMAIL.source, 'g'));
+}
+
 /** The first thing in the text that looks like a phone number, or null. */
 export function findPhoneNumber(text: string): string | null {
   return text.match(PHONE)?.[0] ?? null;

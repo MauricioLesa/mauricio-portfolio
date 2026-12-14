@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { splitOnPublicEmail } from './publicEmailSegments';
 import { askAssistant, type ClientEvent } from './sseClient';
 
 type Step = Extract<ClientEvent, { type: 'step' }>;
@@ -15,9 +16,29 @@ interface Turn {
 
 const EXAMPLES = ['What has Mauricio built with React?', 'What is his AWS experience?', 'How can I contact him?'];
 
+/** An answer as plain text, with each copy of the public email as a mailto link. */
+function AnswerText({ answer, publicEmail }: { answer: string; publicEmail: string }) {
+  return splitOnPublicEmail(answer, publicEmail).map((segment, i) =>
+    segment.kind === 'email' ? (
+      <a key={i} href={`mailto:${publicEmail}`} className="underline" data-analytics-event="contact-click">
+        {segment.value}
+      </a>
+    ) : (
+      segment.value
+    ),
+  );
+}
+
+/** A turn's error, its answer, or "Thinking…" while the answer hasn't started. */
+function TurnBody({ turn, pending, publicEmail }: { turn: Turn; pending: boolean; publicEmail: string }) {
+  if (turn.error !== undefined) return turn.error;
+  if (turn.answer) return <AnswerText answer={turn.answer} publicEmail={publicEmail} />;
+  return pending ? 'Thinking…' : '';
+}
+
 // T078, first version: one question at a time, the answer streams in, and "How I answered"
 // shows the tool calls, tokens, cost and latency for each answer (T079).
-export function Chat() {
+export function Chat({ publicEmail }: { publicEmail: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +78,7 @@ export function Chat() {
           <li key={i} className="flex flex-col gap-2">
             <p className="font-semibold">You: {t.question}</p>
             <div className="whitespace-pre-wrap rounded border border-border p-3">
-              {t.error ?? (t.answer || (busy && i === turns.length - 1 ? 'Thinking…' : ''))}
+              <TurnBody turn={t} pending={busy && i === turns.length - 1} publicEmail={publicEmail} />
             </div>
             {t.done && (
               <details className="text-sm">

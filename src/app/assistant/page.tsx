@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Chat } from '@/components/chat/Chat';
+import { getPublicEmail } from '@/server/content';
 import { getPageMetadata } from '../_seo/page-seo';
 
 export function generateMetadata(): Promise<Metadata> {
@@ -8,12 +9,13 @@ export function generateMetadata(): Promise<Metadata> {
     path: '/assistant',
     title: 'AI assistant',
     description:
-      "Ask an AI assistant about my projects, skills and experience. It answers from my real CV and says so when it doesn't know.",
+      "Ask an AI assistant about my projects, skills and experience. It answers from my real CV, and when something isn't listed it says so and gives my email.",
   });
 }
 
 // T080: the assistant page.
-export default function AssistantPage() {
+export default async function AssistantPage() {
+  const publicEmail = await getPublicEmail();
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-bold">AI assistant</h1>
@@ -28,7 +30,7 @@ export default function AssistantPage() {
           have the same information.
         </p>
       </noscript>
-      <Chat />
+      <Chat publicEmail={publicEmail} />
     </div>
   );
 }

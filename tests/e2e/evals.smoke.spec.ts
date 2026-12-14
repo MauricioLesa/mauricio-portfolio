@@ -76,7 +76,7 @@ test.describe('Evals with seeded runs', () => {
     await expect(tile(page, 'Latency p50 / p95')).toHaveText('1,900 ms / 3,200 ms');
     const firstRun = page.getByRole('table', { name: 'Pass rate per run, as a table' }).getByRole('row').nth(1);
     await expect(firstRun.getByRole('rowheader')).toHaveText('2026-11-10');
-    await expect(firstRun.getByRole('cell').first()).toHaveText('92.1%');
+    await expect(firstRun.getByRole('cell').first()).toHaveText('92.5%'); // 37 of 40 cases: seed-1 fails 3 on-topic cases
   });
 
   test('has the pass-rate, cost and latency charts, each with a data table', async ({ page }) => {
