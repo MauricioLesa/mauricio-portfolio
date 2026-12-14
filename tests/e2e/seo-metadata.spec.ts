@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { NAV_ITEMS } from '../../src/components/nav-items';
 import { getCv, getProjectSlugs } from '../../src/server/content';
 import { CV_PDF } from '../../src/shared/cv';
+import { OWNER_PROFILES } from '../../src/shared/profile-links';
 import { caseStudyHref } from './helpers/paths';
 
 // T130-T135: the HTML as a crawler that runs no scripts sees it; stands in for Lighthouse's SEO audits.
@@ -119,7 +120,7 @@ test.describe('Search and link-preview metadata', () => {
     const person = doc!['@graph'].find((node) => node['@type'] === 'ProfilePage')!.mainEntity as Record<string, unknown>;
     expect(person).toMatchObject({ '@type': 'Person', name: cv.name, jobTitle: cv.headline });
     expect(person.alternateName).toEqual(expect.arrayContaining(['Mauricio Leaño', 'Mauricio Leano']));
-    expect(person.sameAs).toBeUndefined();
+    expect(person.sameAs).toEqual(OWNER_PROFILES.map((profile) => profile.href));
   });
 
   test('a case study is an article by the site owner, with breadcrumbs back to Projects', async ({ page }) => {

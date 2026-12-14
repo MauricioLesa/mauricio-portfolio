@@ -1,4 +1,4 @@
-// Contact details that must not appear anywhere on the site except the public email (FR-005).
+// Emails and phone numbers that must not appear anywhere on the site, except the public email (FR-005).
 // Used by content:check (the source files) and the contact e2e test (the served HTML). It lives in
 // src/shared so the assistant's output filter (T059/T070) and the eval grader can use the same
 // patterns instead of their own copies.

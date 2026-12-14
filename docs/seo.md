@@ -84,7 +84,7 @@ Links from pages Google already trusts are what get a new site crawled and ranke
 - **LinkedIn:** Edit intro → Website, and the Featured section (add the home page and a case study).
 - **GitHub:** the profile's Website field, and the profile README if you have one.
 
-When these profiles exist publicly, tell the agent their URLs: they can be added as `sameAs` in the
+The profile URLs live in `src/shared/profile-links.ts` and are already listed as `sameAs` in the
 `Person` structured data, which helps Google tie the profiles and the site to the same person.
 
 ## 6. Check the results after a few days
