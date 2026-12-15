@@ -25,6 +25,18 @@ function Period({ start, end }: { start: string; end: string | null }) {
   );
 }
 
+/** A role's bullets; nothing when there are none. */
+function HighlightList({ highlights }: { highlights: string[] }) {
+  if (highlights.length === 0) return null;
+  return (
+    <ul className="mt-1 list-disc space-y-1 pl-6">
+      {highlights.map((highlight) => (
+        <li key={highlight}>{highlight}</li>
+      ))}
+    </ul>
+  );
+}
+
 // The HTML CV (FR-007). It reads no query parameters, so it is fully static and cached like the
 // other content pages (analysis C1). "Download CV" links to the public PDF, public/cv.pdf.
 export default async function CvPage() {
@@ -60,13 +72,14 @@ export default async function CvPage() {
               {job.role}, {job.company}
             </h3>
             <Period start={job.start} end={job.end} />
-            {job.highlights.length > 0 && (
-              <ul className="mt-1 list-disc space-y-1 pl-6">
-                {job.highlights.map((highlight) => (
-                  <li key={highlight}>{highlight}</li>
-                ))}
-              </ul>
-            )}
+            {job.summary && <p>{job.summary}</p>}
+            <HighlightList highlights={job.highlights} />
+            {job.groups?.map((group) => (
+              <div key={group.heading} className="mt-1">
+                <h4 className="text-sm font-semibold text-muted">{group.heading}</h4>
+                <HighlightList highlights={group.highlights} />
+              </div>
+            ))}
           </article>
         ))}
       </section>
@@ -102,6 +115,11 @@ export default async function CvPage() {
           {cv.education.map((entry) => (
             <li key={`${entry.institution}-${entry.degree}`}>
               {entry.degree}, {entry.institution} ({entry.year})
+              {entry.details && (
+                <p className="mt-1">
+                  <strong>{entry.details.label}</strong> {entry.details.text}
+                </p>
+              )}
             </li>
           ))}
         </ul>

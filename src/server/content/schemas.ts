@@ -76,13 +76,23 @@ export const CvFrontmatter = z.strictObject({
         role: nonEmpty,
         start: nonEmpty,
         end: nonEmpty.nullable(),
+        // One line about the whole role, shown above its bullets.
+        summary: nonEmpty.optional(),
         highlights: z.array(nonEmpty),
+        // Bullets under sub-headings (such as one per client), shown after `highlights`.
+        groups: z.array(z.strictObject({ heading: nonEmpty, highlights: z.array(nonEmpty).min(1) })).optional(),
       }),
     )
     .min(1),
   skills: z.array(z.strictObject({ group: nonEmpty, items: z.array(nonEmpty).min(1) })).min(1),
   education: z.array(
-    z.strictObject({ institution: nonEmpty, degree: nonEmpty, year: z.union([nonEmpty, z.number().int()]) }),
+    z.strictObject({
+      institution: nonEmpty,
+      degree: nonEmpty,
+      year: z.union([nonEmpty, z.number().int()]),
+      // A labelled line under the degree, such as the thesis.
+      details: z.strictObject({ label: nonEmpty, text: nonEmpty }).optional(),
+    }),
   ),
   pdfVersion: nonEmpty,
 });

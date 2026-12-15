@@ -26,20 +26,32 @@ describe('renderCvHtml', () => {
       'Full-stack engineer',
       'Santiago, Chile',
       'mailto:test.person@example.com',
-      'Engineer, Example Co',
+      'Engineer | Example Co',
       'Jan 2020 – Present',
+      '<p class="role-summary">Built APIs for web applications.</p>',
       'Built things',
+      '<div class="group-head">Client A / Modernization</div><ul><li>Migrated pages</li></ul>',
       'TypeScript',
-      'BSc Computer Science',
-      'A short bio.',
+      'BSc Computer Science | Example University',
+      '<strong>Thesis (2018–2019)</strong> Studied things.',
     ]) {
       expect(html).toContain(text);
     }
   });
 
+  it('leaves out the MDX body, which is the site summary', async () => {
+    expect(renderCvHtml(await loadFixtureCv())).not.toContain('A short bio.');
+  });
+
+  it('links LinkedIn then GitHub, shown without scheme and with the ñ decoded', async () => {
+    expect(renderCvHtml(await loadFixtureCv())).toContain(
+      '>linkedin.com/in/mauricio-leaño-salles-094a19326</a> | <a href="https://github.com/MauricioLesa">github.com/MauricioLesa</a>',
+    );
+  });
+
   it('adds the site link only when a site URL is given', async () => {
     const cv = await loadFixtureCv();
-    expect(renderCvHtml(cv)).not.toContain('href="https://');
+    expect(renderCvHtml(cv)).not.toContain('example.cloudfront.net');
     expect(renderCvHtml(cv, 'https://example.cloudfront.net')).toContain(
       '<a href="https://example.cloudfront.net">example.cloudfront.net</a>',
     );

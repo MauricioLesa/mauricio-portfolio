@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import type { Cv } from '../src/server/content';
+import { GITHUB_PROFILE, LINKEDIN_PROFILE } from '../src/shared/profile-links';
 
 // T122: the CV as a one-page, one-column PDF with real text (so applicant tracking systems can read
 // it), rendered by headless Chromium. Kept apart from cv-pdf.ts so tests can render without a CLI.
@@ -23,26 +24,21 @@ function formatCvDate(date: string | null): string {
   return name ? `${name} ${year}` : date;
 }
 
-/**
- * The CV body is MDX, but cv.mdx holds plain paragraphs, so they are printed as escaped text
- * rather than pulling an MDX compiler into a print script. If the body ever gains Markdown
- * (bold, links), it shows up literally in the PDF: render it here before adding any.
- */
-const paragraphs = (body: string) =>
-  body
-    .trim()
-    .split(/\n\s*\n/)
-    .filter((p) => p.trim())
-    .map((p) => `<p>${escapeHtml(p.trim())}</p>`)
-    .join('');
+/** Displays a profile URL without scheme or "www.", with its percent-encoded ñ decoded. */
+const profileText = (href: string) => decodeURI(href).replace(/^https?:\/\/(www\.)?/, '');
+
+const bulletList = (items: string[]) => (items.length ? `<ul>${items.map((h) => `<li>${escapeHtml(h)}</li>`).join('')}</ul>` : '');
 
 const experienceHtml = (cv: Cv) =>
   cv.experience
     .map(
       (job) =>
-        `<div class="entry"><div class="entry-head"><span>${escapeHtml(job.role)}, ${escapeHtml(job.company)}</span>` +
+        `<div class="entry"><div class="entry-head"><span>${escapeHtml(job.role)} | ${escapeHtml(job.company)}</span>` +
         `<span>${formatCvDate(job.start)} – ${formatCvDate(job.end)}</span></div>` +
-        `<ul>${job.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join('')}</ul></div>`,
+        (job.summary ? `<p class="role-summary">${escapeHtml(job.summary)}</p>` : '') +
+        bulletList(job.highlights) +
+        (job.groups ?? []).map((group) => `<div class="group-head">${escapeHtml(group.heading)}</div>${bulletList(group.highlights)}`).join('') +
+        '</div>',
     )
     .join('');
 
@@ -53,8 +49,10 @@ const educationHtml = (cv: Cv) =>
   cv.education
     .map(
       (entry) =>
-        `<div class="entry"><div class="entry-head"><span>${escapeHtml(entry.institution)}</span>` +
-        `<span>${escapeHtml(entry.year)}</span></div><p>${escapeHtml(entry.degree)}</p></div>`,
+        `<div class="entry"><div class="entry-head"><span>${escapeHtml(entry.degree)} | ${escapeHtml(entry.institution)}</span>` +
+        `<span>${escapeHtml(entry.year)}</span></div>` +
+        (entry.details ? `<p><strong>${escapeHtml(entry.details.label)}</strong> ${escapeHtml(entry.details.text)}</p>` : '') +
+        '</div>',
     )
     .join('');
 
@@ -75,28 +73,36 @@ p { margin: 0 0 5px; }
 .entry-head span:last-child { font-weight: 400; color: #57606a; white-space: nowrap; }
 ul { margin: 2px 0 0 15px; padding: 0; }
 li { margin-bottom: 2px; }
+.role-summary { margin: 1px 0 2px; }
+.group-head { font-weight: 600; color: #57606a; margin-top: 3px; }
 .skills { display: grid; grid-template-columns: 11.5em 1fr; gap: 2px 10px; }
 .skills dt { font-weight: 600; }
 .skills dd { margin: 0; }
 footer { margin-top: 10px; color: #8c959f; font-size: 7.5pt; }
 `;
 
-/** The CV as a standalone HTML page. `siteUrl`, when given, is linked next to the email. */
+/**
+ * The CV as a standalone HTML page. `siteUrl`, when given, is linked next to the email. The page's
+ * MDX body (the site's summary) is not printed: the PDF goes straight to the experience.
+ */
 export function renderCvHtml(cv: Cv, siteUrl?: string): string {
   const site = siteUrl
-    ? ` · <a href="${escapeHtml(siteUrl)}">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}</a>`
+    ? ` | <a href="${escapeHtml(siteUrl)}">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}</a>`
     : '';
+  const profiles = [LINKEDIN_PROFILE, GITHUB_PROFILE]
+    .map((profile) => `<a href="${escapeHtml(profile.href)}">${escapeHtml(profileText(profile.href))}</a>`)
+    .join(' | ');
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${escapeHtml(cv.name)} CV</title><style>${STYLE}</style></head><body>
 <header>
 <h1>${escapeHtml(cv.name)}</h1>
 <div class="headline">${escapeHtml(cv.headline)}</div>
-<div class="contact">${escapeHtml(cv.location)} · <a href="mailto:${escapeHtml(cv.publicEmail)}">${escapeHtml(cv.publicEmail)}</a>${site}</div>
+<div class="contact">${escapeHtml(cv.location)} | <a href="mailto:${escapeHtml(cv.publicEmail)}">${escapeHtml(cv.publicEmail)}</a>${site}</div>
+<div class="contact">${profiles}</div>
 </header>
-<h2>Summary</h2>${paragraphs(cv.body)}
 <h2>Experience</h2>${experienceHtml(cv)}
-<h2>Skills</h2><dl class="skills">${skillsHtml(cv)}</dl>
+<h2>Technical Skills</h2><dl class="skills">${skillsHtml(cv)}</dl>
 <h2>Education</h2>${educationHtml(cv)}
 <footer>CV version ${escapeHtml(cv.pdfVersion)}</footer>
 </body></html>`;
