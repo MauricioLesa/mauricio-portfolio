@@ -45,6 +45,8 @@ next-env.d.ts
 # project (T007)
 content/.generated/
 private/
+# Rendered by `npm run cv:pdf` from content/cv.mdx before each build (T127).
+/public/cv.pdf
 infra/cdk.out/
 infra/.build/
 test-results/
@@ -55,3 +57,6 @@ playwright-report/
 
 # ui-enhancer screenshots, never committed
 artifacts/
+
+# local drafts kept out of the repo and the Lambda package
+drafts-later/

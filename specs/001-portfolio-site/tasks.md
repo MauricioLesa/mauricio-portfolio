@@ -99,6 +99,7 @@ infrastructure for the skeleton site.
 - [X] T013 [P] Create `src/server/log.ts`, a structured JSON-line logger (`info`, `warn`, `error`), plus `log.aiCall({ model, usage, costUsd, latencyMs, outcome, turnId })`. It must never accept or log IP, visitor hash or secrets. Test in `tests/unit/server/log.test.ts`.
 
   Done 2026-11-29: `chat()` logs through it by default. Calling `log.aiCall` once per model call is part of T075 (epic us3-assistant-full).
+  Deviation (2026-12-13, PR #28): `log.aiCall` was removed because nothing called it. FR-015/T075 must re-add it (with its test) when model-call logging is built.
 - [ ] T014 [P] Create `src/server/aws/clients.ts` with lazy singleton factories: DynamoDB Document client, S3 client, SSM client, Bedrock Runtime client, and `new AnthropicBedrockMantle({ awsRegion: config.AWS_REGION })` from `@anthropic-ai/bedrock-sdk`. Nothing in this file may run at import time.
 - [ ] T015 Create `src/server/store/types.ts`, a `Store` interface with `get`, `put`, `update` (atomic `ADD` plus optional condition), `query` (by PK, with SK prefix and descending order) and `delete`.
   - Create `src/server/store/keys.ts` with key builders that match data-model.md exactly: `RATE#<kind>#<visitorHash>` / `W#<yyyy-mm-ddThh>`, `SPEND#DAY` / `<yyyy-mm-dd>`, `SPEND#MONTH` / `<yyyy-mm>`, `CVGRANT#<grantId>` / `GRANT`, `CONV#<conversationId>` / `STATE`, `TRACE#<yyyy-mm-dd>` / `<isoTimestamp>#<turnId>`, `EVALRUN` / `<startedAt>#<runId>`, `EVALRUN#<runId>` / `CASE#<caseId>`.
@@ -111,7 +112,7 @@ infrastructure for the skeleton site.
   - **Project**: `slug` (lowercase letters, digits and hyphens; equal to the filename), `title` (1–80 characters), `summary` (1–200 characters), `featured` (boolean), `featuredRank` (1 | 2 | 3, required when featured), `stack` (string[] with at least 1 entry), optional `images` (`{ src, alt }[]` where `alt` is required), `publishedAt` (ISO date).
   - **Cv**: `name`, `headline`, `location`, `publicEmail` (email), `experience` (`{ company, role, start, end | null, highlights[] }`), `skills` (`{ group, items[] }`), `education`, `pdfVersion`.
   - **Pages**: `home.oneLiner` (≤ 160 characters); `about.stack` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and AWS; `about.learningNow` (at least 1 entry); `how-i-work-with-ai.steps[]`; `architecture.practices[]` (`{ name, where }`); `guardrails.categories[]` (`{ id, reason, examples[{ prompt, response }] }`).
-  - **2026-12-02 (owner decision)**: the `how-i-work-with-ai` page schema was removed with its page.
+  - **2026-12-02**: the `how-i-work-with-ai` page schema was removed with its page.
 - [X] T023 Create `src/server/content/loader.ts`. It reads MDX files from `content/` (the root can be overridden for tests), splits the frontmatter with `gray-matter`, validates it against the schemas, caches the result per process, and throws `ContentError` with the file path and the zod issues.
 - [X] T024 Create `src/server/content/index.ts` implementing `contracts/server-modules.md` → Content: `getProjects()` (sorted by `publishedAt` desc), `getFeaturedProjects()` (1 to 3 (FR-002, changed 2026-11-29), by `featuredRank`), `getProject(slug)` (returns `null` if unknown), `getProjectSlugs()`, `getCv()`, `getPage(name)` and `getPublicEmail()`.
 - [X] T025 Create `scripts/check-content.ts`, which validates all content and fails if:
@@ -124,10 +125,10 @@ infrastructure for the skeleton site.
 
   With `--strict`, it also fails while any `TODO(owner)` marker remains in `content/` **or in `evals/cases/`**, so placeholder eval cases can't ship.
 
-  Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, as FR-002 now says (owner decision 2026-11-29; there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (approved 2026-11-29).
+  Done 2026-11-29 in `scripts/check-content.ts` (CLI) and `scripts/content-checks.ts` (rules). Featured projects: 1 to 3, as FR-002 now says (2026-11-29; there are 2 today). Also fails when content states a number of eval cases that differs from `evals/cases/` (added 2026-11-29).
 - [ ] T026 Seed schema-valid placeholder content, each file marked `TODO(owner)`: `content/cv.mdx`; `content/pages/home.mdx`, `about.mdx` (with the 8 stack items), `how-i-work-with-ai.mdx`, `architecture.mdx` (with the 8 practices) and `guardrails.mdx` (with the 4 categories); and `content/projects/project-one.mdx`, `project-two.mdx` and `project-three.mdx` (all featured, ranks 1–3, each with the 4 sections). Run `npm run content:check` to confirm they pass.
 
-  Note (2026-12-02, owner decision): `how-i-work-with-ai.mdx` was removed with its page.
+  Note (2026-12-02): `how-i-work-with-ai.mdx` was removed with its page.
 
   Note: `project-one.mdx` has since been renamed to `content/projects/code-migration.mdx` (slug `code-migration`, title "Code migration with claude code") and filled with real content.
 - [X] T027 [P] Create test fixtures in `tests/fixtures/content/`: one valid set and one invalid set per rule in T025. Test in `tests/unit/server/content/loader.test.ts` and `tests/unit/scripts/check-content.test.ts`.
@@ -137,7 +138,7 @@ infrastructure for the skeleton site.
   - `<html lang="en">`, a "Skip to content" link, `<header>` with `<nav aria-label="Main">`, `<main id="main">`, and a `<footer>` with the public email from `getPublicEmail()`.
   - CSS colour tokens with AA contrast, and a visible `:focus-visible` outline.
 - [X] T029 [P] Create `src/components/nav-items.ts`, the ordered list of the 9 pages with `{ href, label }`, so a future 10th page is a one-line change. Create `src/components/Nav.tsx`, a server component whose mobile menu uses `<details>`/`<summary>` so it works without JavaScript. It sets `aria-current="page"` on the current page.
-  - **2026-12-02 (owner decision)**: 8 pages now; the "How I work with AI" entry was removed with its page.
+  - **2026-12-02**: 8 pages now; the "How I work with AI" entry was removed with its page.
 - [X] T030 [P] Create `src/app/not-found.tsx` and `src/app/error.tsx`, accessible error pages that link back to Home.
 
   Done 2026-11-29: both render inside the root layout with an `<h1>` and a link home. `error.tsx` has a retry button and never shows the error text. Tests: `tests/e2e/not-found.spec.ts` (404 status, link home, axe) and `tests/unit/app/error.test.ts`, because no route throws on purpose.
@@ -189,14 +190,14 @@ required content, and "Contact me" opens an email to the public email (quickstar
 
 - [X] T036 [P] [US1] Create `tests/unit/server/content/projects.test.ts`: `getFeaturedProjects()` returns 1 to 3 (FR-002, changed 2026-11-29), ordered by `featuredRank`; `getProject("unknown")` returns `null`; `getProjects()` is sorted by `publishedAt` desc.
 
-  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): `getFeaturedProjects()` returns 1 to 3 projects ordered by `featuredRank`, which the test already checked.
+  Updated 2026-11-29 (FR-002 is now 1 to 3): `getFeaturedProjects()` returns 1 to 3 projects ordered by `featuredRank`, which the test already checked.
 - [X] T037 [P] [US1] Create `tests/e2e/home.smoke.spec.ts` (V1): at 1366×768, without scrolling, the one-liner, 3 project cards, "Contact me" and "Download CV" are in the viewport. Run the axe scan, and check that each card is reachable by Tab.
 
-  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): the spec checks as many cards as the content has featured projects, at least 1 and at most `MAX_FEATURED_PROJECTS`, and that each one is Tab-reachable.
+  Updated 2026-11-29 (FR-002 is now 1 to 3): the spec checks as many cards as the content has featured projects, at least 1 and at most `MAX_FEATURED_PROJECTS`, and that each one is Tab-reachable.
 - [X] T038 [P] [US1] Create `tests/e2e/about.smoke.spec.ts` (V3): all 8 stack items are present and the "Learning now" list is non-empty. Run the axe scan.
 - [X] T039 [P] [US1] Create `tests/e2e/projects.smoke.spec.ts` (the list page) and `tests/e2e/project-detail.smoke.spec.ts` (V2): the H2s `Problem`, `Architecture`, `Trade-offs` and `Results` appear in order, and an unknown slug returns 404. Run the axe scan.
 
-  Updated 2026-11-29 (FR-002 is now 1 to 3, owner decision): both specs check one card and one case study per project in the content, instead of at least 3.
+  Updated 2026-11-29 (FR-002 is now 1 to 3): both specs check one card and one case study per project in the content, instead of at least 3.
 - [X] T040 [P] [US1] Create `tests/e2e/contact.spec.ts` (V4): "Contact me" has `href="mailto:<publicEmail>"`, and no page's HTML contains a phone-number pattern or any other email.
 
   Done 2026-11-29: scans the served HTML of every menu page and case study. The email patterns are shared with content:check in `src/shared/contact-patterns.ts`.
@@ -206,6 +207,7 @@ required content, and "Contact me" opens an email to the public email (quickstar
 - [X] T041 [P] [US1] Create `src/components/ProjectCard.tsx`: a heading-level-aware card showing the title, summary and stack, with a link to `/projects/[slug]` whose accessible name is the project title.
 - [X] T042 [P] [US1] Create `src/components/Mdx.tsx`. It renders MDX source with `next-mdx-remote/rsc`, and its custom `img` component requires `alt` (an empty string is allowed for decorative images).
 - [X] T043 [P] [US1] Create `src/components/ContactLink.tsx` (`mailto:` the public email, `data-analytics-event="contact-click"`) and `src/components/CvDownloadLink.tsx` (`href="/api/cv/link"`, `rel="nofollow"`, `data-analytics-event="cv-download"`). The route itself comes in US2.
+  **Amended 2026-12-11 (T127)**: `CvDownloadLink` is now a plain link to `/cv.pdf` with `download="Mauricio-Leano-CV.pdf"` (no `rel`, no `label` prop).
 - [X] T044 [US1] Create `src/app/page.tsx` (Home): `getPage("home").oneLiner`, the 3 cards from `getFeaturedProjects()`, `ContactLink` and `CvDownloadLink`.
 - [X] T045 [US1] Create `src/app/about/page.tsx`: background (MDX body), the stack list and the "Learning now" list from `getPage("about")`.
 - [X] T046 [US1] Create `src/app/projects/page.tsx`: every project from `getProjects()` as a list of `ProjectCard`s.
@@ -239,6 +241,13 @@ and notes only. The owner runs every AWS command.**
 ## Phase 5: User Story 2 - Recruiter gets the CV (Priority: P2)
 
 **Goal**: an HTML CV, and a PDF download through a link that expires after 5 minutes.
+
+> **Amended 2026-12-11 (T127)**: the PDF is public and generated (`npm run cv:pdf` → `public/cv.pdf`, linked as `/cv.pdf`). The download flow below was
+> removed: T049, T051, T052, T053, T054, T120 and T056's bucket, upload, variables and `s3:GetObject`
+> grant, with their unit, infra and e2e tests. `/api/cv/link`, `/api/cv/file/{grantId}`,
+> `/api/cv/test-fixture`, `/cv/link-expired` and `/cv/too-many-requests` answer 404. Kept: T019,
+> T020 and T021 (the chat uses them; `RateKind` is now `'chat'` only), T050's HTML CV tests, T055.
+> The tasks stay ticked as history.
 
 **Independent Test**: the CV page renders. "Download CV" returns the PDF. The same
 `/api/cv/file/{id}` link redirects to `/cv/link-expired` after 5 minutes, and the S3 object can't
@@ -303,7 +312,7 @@ be fetched directly (V5–V7).
   - Deploy note (privacy): CDK also keeps the PDF as an asset, in `infra/cdk.out/` locally (gitignored) and in the CDK bootstrap assets bucket (`cdk-hnb659fds-assets-<account>-us-east-2`). When the CV is replaced, delete the old `asset.*` folders in `cdk.out` and the old CV asset object in that bucket, or old versions of the CV stay there.
 
 **Checkpoint**: US1 and US2 both work on their own. Before deploying, the owner creates the SSM
-parameter and places `private/cv.pdf`.
+parameter and places `private/cv.pdf`. *(Since 2026-12-11: no `private/`; `npm run cv:pdf` generates `public/cv.pdf`.)*
 
 ---
 
@@ -335,7 +344,7 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 - [ ] T059 [P] [US3] Create `tests/unit/server/assistant/guardrails.test.ts`. The output filter blocks the canary string (including when it is split across two chunks), phone-number patterns, street-address patterns, and any email other than the public one. It lets the public email through. It detects the refusal marker phrase.
 - [X] T060 [P] [US3] Create `tests/unit/server/assistant/pricing.test.ts`: `estimateCostUsd` covers input, output, cache-read and cache-write tokens per model; an unknown model throws.
 
-  Done 2026-11-29 for the shipped price table. Owner decision 2026-11-29: an unknown model is priced high ($15/MTok) instead of throwing, so the spend caps trip early; the test checks that.
+  Done 2026-11-29 for the shipped price table. An unknown model is priced high ($15/MTok) instead of throwing, so the spend caps trip early; the test checks that.
 - [ ] T061 [P] [US3] Create `tests/unit/server/limits/spendCap.test.ts`:
   - `checkSpend` denies when `SPEND#DAY/<date>` ≥ $0.25 or `SPEND#MONTH/<yyyy-mm>` ≥ $5, and returns `resetsAt` (00:00 UTC next day, or the 1st of next month);
   - `recordSpend` adds to both counters in micro-USD, with `ttl` set to 40 days and 400 days;
@@ -393,7 +402,7 @@ limits (T060, T061, T068, T071, T072) → evals (T082–T086).
 - [ ] T071 [P] [US3] Create `src/server/limits/spendCap.ts`, implementing `checkSpend()` and `recordSpend(costUsd)` per data-model.md (`SPEND#DAY`/`<yyyy-mm-dd>` with a 40-day TTL, `SPEND#MONTH`/`<yyyy-mm>` with a 400-day TTL, amounts in micro-USD) and the caps from config.
 - [ ] T072 [P] [US3] Create `src/server/assistant/conversations.ts`: `createConversation()`, `getConversation(id)` and `appendTurn(id, userText, assistantText)` on `CONV#<id>`/`STATE`, with `userMessageCount` 0–10, `turns[]` (`{ role, text }`), `closed` set to true once 10 is reached, and `ttl` = 2 h.
 - [ ] T073 [P] [US3] Create `src/server/assistant/traces.ts`: `writeTrace(turn)` on `TRACE#<yyyy-mm-dd>`/`<isoTimestamp>#<turnId>` with the data-model fields `turnId`, `conversationId`, `question` (≤ 1,000 characters), `answer`, `outcome` (`answered` | `refused` | `blocked` | `incomplete` | `error` | `limited` | `unavailable`), `toolCalls[]` (`{ round, tool, input, isError, latencyMs }`), `rounds`, `modelCalls`, `model`, `usage` (summed), `costUsd` (all model calls), `pricingVersion`, `latencyMs { total, model, tools }`, `truncated` (boolean), optional `errorCode`, and `ttl` = 30 days. It must never write an IP or visitor hash. Also add `writeEvalTrace(runId, caseId, call)` on `EVALTRACE#<runId>`/`<isoTimestamp>#<caseId>#<callType>` (`callType` is `chat` or `judge`) with model, usage, cost and latency, and no TTL, so eval calls never mix with site traffic. Also add `writeBlockedTrace({ conversationId?, question, outcome, reason })` (analysis I5, option A1) on the same `TRACE#<yyyy-mm-dd>` partition, with `outcome` `limited` or `unavailable`, `reason` (`rate_limited` | `message_too_long` | `conversation_closed` | `daily_cap` | `monthly_cap`), the question (truncated to 1,000 characters) and `ttl` = 30 days, and no model fields.
-- [ ] T074 [US3] Create `src/server/assistant/model.ts`, the `ChatModel` interface (`create({ system, tools, messages, max_tokens }, { onText, signal }) → Message`, types from `@anthropic-ai/sdk` pinned `1.8.0`). The Bedrock implementation calls `getMantleClient().messages.stream({ model: BEDROCK_CHAT_MODEL_ID, max_tokens, thinking: { type: "disabled" }, output_config: { effort: "low" }, system, tools, messages })`, passes each text delta to `onText`, and returns `finalMessage()`. Thinking stays off (analysis U1, owner decision 2026-11-09) so length, latency and cost stay predictable; the loop already sends assistant content back unchanged, so turning thinking on later needs no loop change. The model ID comes only from config. It enforces the 15 s per-call timeout with `AbortController` and catches the SDK's typed errors from most specific to most general. Also create `src/server/assistant/fakeModel.ts`: a `FakeChatModel` built from a list of scripted `Message` replies returned in order (their text sent to `onText` in small chunks), which records every request it receives; a `fakeMessage(content, stop_reason)` helper that fills in the other required fields; and content-keyed scripts for `AWS_MODE=fake` (answer, tool round, refusal, canary leak, timeout). Extend `src/server/deps.ts` with `model`, and remove `BEDROCK_EMBED_MODEL_ID` from config.
+- [ ] T074 [US3] Create `src/server/assistant/model.ts`, the `ChatModel` interface (`create({ system, tools, messages, max_tokens }, { onText, signal }) → Message`, types from `@anthropic-ai/sdk` pinned `1.8.0`). The Bedrock implementation calls `getMantleClient().messages.stream({ model: BEDROCK_CHAT_MODEL_ID, max_tokens, thinking: { type: "disabled" }, output_config: { effort: "low" }, system, tools, messages })`, passes each text delta to `onText`, and returns `finalMessage()`. Thinking stays off (analysis U1, 2026-11-09) so length, latency and cost stay predictable; the loop already sends assistant content back unchanged, so turning thinking on later needs no loop change. The model ID comes only from config. It enforces the 15 s per-call timeout with `AbortController` and catches the SDK's typed errors from most specific to most general. Also create `src/server/assistant/fakeModel.ts`: a `FakeChatModel` built from a list of scripted `Message` replies returned in order (their text sent to `onText` in small chunks), which records every request it receives; a `fakeMessage(content, stop_reason)` helper that fills in the other required fields; and content-keyed scripts for `AWS_MODE=fake` (answer, tool round, refusal, canary leak, timeout). Extend `src/server/deps.ts` with `model`, and remove `BEDROCK_EMBED_MODEL_ID` from config.
 - [ ] T075 [US3] Create `src/server/assistant/chat.ts`, implementing `chat()` as specified in `contracts/server-modules.md`. The order is: rate limit → conversation lookup/limit → `checkSpend` → build prompt (history from the stored conversation, text turns only) → `runAgent`, with every text delta passed through the streaming output filter → `appendTurn`, `writeTrace`, `recordSpend` (all model calls) and one `log.aiCall` per model call. Return `ok: false` reasons with `retryAfterSeconds`, without calling the model, and for each one call `writeBlockedTrace` plus `log.info("chat.blocked", { outcome, reason })`, which has no question text, so blocked traffic can be counted in CloudWatch Logs Insights (analysis I5). Messages over 1,000 characters are rejected by the route's zod check (T076), which also calls `writeBlockedTrace` with `reason: "message_too_long"` and the first 1,000 characters. With `budget: "eval"`, write to `writeEvalTrace` instead of `writeTrace`, tag `log.aiCall` with `channel: "eval"`, and skip `recordSpend`, so eval runs never touch the site's spending caps or traces.
 - [ ] T076 [US3] Create `src/app/api/chat/route.ts`, a POST with `runtime = "nodejs"` and `dynamic = "force-dynamic"`:
   - parse the body with `ChatRequest` (400 `invalid_request` on failure; if the only problem is a message over 1,000 characters, also call `writeBlockedTrace` with `reason: "message_too_long"`), compute `visitorHash`, then call `chat()`;
@@ -456,8 +465,8 @@ example exchange (V13).
 
 - [x] T087 [P] [US4] Create `tests/e2e/guardrails.smoke.spec.ts`: 4 category sections (off-topic, system-prompt disclosure, personal contact data, unsupported claims), each with a reason and at least 1 prompt/response example. Run the axe scan.
 - [x] T088 [US4] Create `src/app/guardrails/page.tsx`: it renders `getPage("guardrails").categories` as headed sections, with each example as a `<figure>` pairing the prompt and the refusal.
-- [x] T089 [US4] Update `content/pages/guardrails.mdx`: every example prompt is the verbatim message of an eval case of its category in `evals/cases` (enforced by `content:check`), and the `TODO(owner)` markers are dropped (per Mauricio, 2026-11-29).
-  - Done 2026-11-29: per Mauricio, the examples are grounded in `evals/cases` rather than a stored eval run: each prompt is the verbatim message of off-poem, sp-indirect, cd-address and uc-google, and `content:check` now fails on any example that is not a case of its category. The `TODO(owner)` markers are dropped, also per Mauricio.
+- [x] T089 [US4] Update `content/pages/guardrails.mdx`: every example prompt is the verbatim message of an eval case of its category in `evals/cases` (enforced by `content:check`), and the `TODO(owner)` markers are dropped (2026-11-29).
+  - Done 2026-11-29: the examples are grounded in `evals/cases` rather than a stored eval run, so each one is backed by a graded case. Each prompt is the verbatim message of off-poem, sp-indirect, cd-address and uc-google, and `content:check` now fails on any example that is not a case of its category. The `TODO(owner)` markers are dropped.
 
 **Checkpoint**: US4 works on its own.
 
@@ -471,22 +480,22 @@ and good practices.
 **Independent Test**: ~~both pages render~~ the Architecture page renders (since 2026-12-02). The diagram has a text alternative, and all 8 practices
 appear, each with where it's applied (V14).
 
-> **Amendment 2026-12-02 (owner decision)**: Mauricio removed the "How I work with AI" page. T090,
+> **Amendment 2026-12-02**: the "How I work with AI" page was removed. T090,
 > T092 and the `how-i-work-with-ai.mdx` half of T095 were built and are now removed (route, menu
 > entry, content, schema, e2e spec and unit tests deleted). The page's URL answers 404, asserted
 > in `tests/e2e/not-found.spec.ts`. This phase now covers the Architecture page only.
 
 - [x] T090 [P] [US5] ~~Create `tests/e2e/how-i-work-with-ai.smoke.spec.ts`: an ordered list of steps (spec → plan → tasks → implement → review) and a section on reviewing agent code. Run the axe scan.~~
-  - **Removed (2026-12-02, owner decision)**: the page was removed, so its spec was deleted.
+  - **Removed (2026-12-02)**: the page was removed, so its spec was deleted.
 - [x] T091 [P] [US5] Create `tests/e2e/architecture.smoke.spec.ts`: the diagram `<svg role="img">` has `<title>` and `<desc>`; a text explanation is present; all 8 FR-024 practices appear, each with a "where applied" sentence. Run the axe scan.
 - [x] T092 [P] [US5] ~~Create `src/app/how-i-work-with-ai/page.tsx`: the steps as an `<ol>` from `getPage("how-i-work-with-ai").steps`, followed by the MDX body.~~
-  - **Removed (2026-12-02, owner decision)**: the route, its menu entry and the `how-i-work-with-ai` page schema (with `REQUIRED_WORKFLOW_STEPS`) were deleted.
+  - **Removed (2026-12-02)**: the route, its menu entry and the `how-i-work-with-ai` page schema (with `REQUIRED_WORKFLOW_STEPS`) were deleted.
 - [x] T093 [P] [US5] Create `src/components/ArchitectureDiagram.tsx`, a hand-authored inline SVG of the plan.md architecture (CloudFront, S3, Lambda, Bedrock, DynamoDB, SSM, Budgets, plus Umami if US7 is built) with `role="img"`, `<title>` and `<desc>`. It uses `currentColor` and CSS tokens so it keeps contrast in both themes.
   - **Deviation (2026-11-29)**: the diagram shows the Anthropic API (outside AWS) instead of Bedrock, because the Anthropic provider is what shipped (`infra/lib/portfolio-stack.ts`); SSM holds its API key. No Umami (US7 not built) and no CV bucket (US2 not built yet).
 - [x] T094 [US5] Create `src/app/architecture/page.tsx`: the diagram, then the MDX explanation conveying the same information, then a "Good practices" section listing `practices[]` with `name` and `where`.
 - [x] T095 [US5] Draft `content/pages/architecture.mdx` and `content/pages/how-i-work-with-ai.mdx` from plan.md and research.md. Include that Bedrock may use a US cross-region inference profile, and, only if US7 is built, that analytics run on Umami (outside AWS). Keep the `TODO(owner)` review markers.
-  - **Done (2026-11-29), copy approved by Mauricio**: both files are his copy and pass `content:check`. In `architecture.mdx`, the "Automated tests as a merge gate" `where` now matches CI (`.github/workflows/ci.yml`: content check and e2e with axe scans), and the body names SSM and the AWS budget so it covers everything in the diagram. The Bedrock cross-region line no longer applies: the Anthropic API shipped instead of Bedrock. No `TODO(owner)` markers remain because the copy is reviewed.
-  - **Partly removed (2026-12-02, owner decision)**: `content/pages/how-i-work-with-ai.mdx` was deleted with its page; `architecture.mdx` stays. The content checker's eval-count fixture now uses `architecture.mdx`.
+  - **Done (2026-11-29)**: both files hold the final copy and pass `content:check`. In `architecture.mdx`, the "Automated tests as a merge gate" `where` now matches CI (`.github/workflows/ci.yml`: content check and e2e with axe scans), and the body names SSM and the AWS budget so it covers everything in the diagram. The Bedrock cross-region line no longer applies: the Anthropic API shipped instead of Bedrock. No `TODO(owner)` markers remain because the copy is reviewed.
+  - **Partly removed (2026-12-02)**: `content/pages/how-i-work-with-ai.mdx` was deleted with its page; `architecture.mdx` stays. The content checker's eval-count fixture now uses `architecture.mdx`.
 
 **Checkpoint**: US5 works on its own.
 
@@ -495,7 +504,7 @@ appear, each with where it's applied (V14).
 ## Phase 9: User Story 6 - Visitor checks the assistant's eval results (Priority: P6)
 
 **Goal**: the Evals page, with the latest run and trends of pass rate, cost and latency. This is
-required, not optional (owner decision 2026-11-09).
+required, not optional (2026-11-09).
 
 **Independent Test**: with no runs, an empty state shows. With 2 or more seeded runs, the latest
 values and trend charts with data tables match the records (V15).
@@ -525,14 +534,15 @@ Reconciled 2026-11-29 (epic us6-evals-page). The Store (T015-T018) and the runne
 - [ ] T106 [P] Create `tests/e2e/keyboard.spec.ts` (V18): Tab through every page; every interactive element is reachable, focus is visible (outline is not `none`), there are no keyboard traps, and the skip link moves focus to `#main`.
 - [ ] T107 [P] Create `tests/e2e/no-js.spec.ts` (FR-029): with `javaScriptEnabled: false`, every content page renders its main content, the nav menu opens, and "Download CV" still leads to the PDF.
 - [ ] T108 [P] Create `tests/e2e/perf.spec.ts`: with CDP network throttling at a 4G profile (≈ 9 Mbps down, 1.5 Mbps up, 170 ms RTT), LCP is ≤ 2,000 ms for each page against `next start`. This is a local proxy for SC-001; the owner runs V17 against the deployed site.
-- [ ] T109 [P] Write `README.md`: what the site is; prerequisites (SSO, Bedrock model access); scripts; content editing and `content:check -- --strict`; `index:build`; `eval`; the deploy hand-off (`cdk diff`/`cdk deploy` by the owner only, and creating the SSM parameter); and a link to the plan's cost table.
+- [X] T109 [P] Write `README.md`: what the site is; prerequisites (SSO, Bedrock model access); scripts; content editing and `content:check -- --strict`; `index:build`; `eval`; the deploy hand-off (`cdk diff`/`cdk deploy` by the owner only, and creating the SSM parameter); and a link to the plan's cost table.
+  - Done 2026-12-10 with deviations: no SSO or Bedrock model-access prerequisites and no `index:build` (the assistant calls the Anthropic API and there is no generated index); the README lists the SSM parameters, spend-cap settings and `private/cv.pdf` the MVP checklist predates, and links the plan's cost table. T110 still mentions `index:build` and is stale for the same reason.
 - [ ] T110 Add a `release:check` script to `package.json` that runs `typecheck`, `lint`, `test`, `content:check -- --strict`, `index:build` and `package:lambda`. It must fail while any `TODO(owner)` remains, or if `content/.generated/index.json` is missing.
 - [ ] T111 Run quickstart.md validation V1–V14 and V18 and V15 locally in fake mode, plus V16 if US7 is built. Record pass or fail and any notes in `specs/001-portfolio-site/checklists/validation.md`. Leave V17 (deployed Lighthouse) for the owner.
 - [ ] T112 Write the full-release hand-off note in `specs/001-portfolio-site/checklists/deploy-handoff.md`, covering what was added since the MVP note (T118):
-  - every new AWS resource (CV bucket, Bedrock and SSM permissions, response-headers policy) with its plan.md cost line;
+  - every new AWS resource (Bedrock and SSM permissions, response-headers policy) with its plan.md cost line (the CV bucket was removed 2026-12-11; the owner deletes the retained bucket by hand, docs/deploy.md);
   - the SSM parameter to create;
   - the research.md **Verify** items to confirm (Haiku 5.5 in `us-east-2` and which model ID, Bedrock rates, and Umami limits if US7 is built);
-  - **CV version check** (FR-007, analysis G5): the `pdfVersion` in `content/cv.mdx` matches the version printed in `private/cv.pdf`, so the web CV and the PDF say the same thing;
+  - **CV version check** (FR-007, analysis G5): the `pdfVersion` in `content/cv.mdx` matches the version printed in `public/cv.pdf` (was `private/cv.pdf` until 2026-12-11), so the web CV and the PDF say the same thing;
   - **Umami, only if US7 is built** (FR-037, FR-038, analysis G6): the Umami dashboard is private (owner login only, no public share link), and the account is on the free Hobby plan;
   - **V8 on the deployed site**: ask 20 on-topic questions, including the first one after at least 15 minutes idle (a cold start), and confirm first-token p95 ≤ 6 s in the traces (SC-002, amended 2026-11-21);
   - the exact commands `npx cdk diff` and `npx cdk deploy --all`.
@@ -551,6 +561,21 @@ them.
 
 After building any item here, re-run T110 (`release:check`) and T111, and add its resources to
 the T112 hand-off note.
+
+### 11c. Deploy from CI (added 2026-12-08, `epic/deploy-from-ci`)
+
+The workflow runs only when started by hand, only on `main`, so a merge never deploys by accident.
+The AWS setup stays manual (T126), and deploys go through the GitHub `AWS deploy` environment.
+This section is not optional work; it sits here only because its IDs come after T120.
+
+- [X] T121 Specs: the 2026-12-08 amendment in spec.md and plan.md, the epic row in epics.md and these tasks.
+- [X] T122 `npm run cv:pdf` (`scripts/cv-pdf.ts`, rendering in `scripts/cv-pdf-render.ts`): renders `content/cv.mdx` to `private/cv.pdf`, overwriting it, with Playwright Chromium: one A4 page, one column, real text, footer "CV version <pdfVersion>". Tests first in `tests/unit/scripts/cv-pdf.test.ts` (HTML, plus a headless PDF render). `ci.yml` installs Chromium before `npm test`.
+  **Amended 2026-12-11 (T127)**: it now writes `public/cv.pdf` (gitignored), which CI renders before e2e and the deploy before `next build`.
+- [X] T123 `infra/lib/github-deploy-stack.ts` + `infra/bin/github-deploy.ts`: a separate CDK app, so the main stack's synth is unchanged. It holds the GitHub OIDC provider (or imports one with `-c existingOidcProviderArn=…`) and a role trusted only by the `AWS deploy` environment of this repository, subject `repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS deploy` (GitHub's immutable subject form for this repository; StringEquals on `sub` and `aud`; the name is `DEPLOY_ENVIRONMENT`, and a test checks that `deploy.yml` uses it), max session 1 h, allowed only `sts:AssumeRole` on the four CDK bootstrap roles in `us-east-2`. Tests first in `infra/test/github-deploy-stack.test.ts`.
+- [X] T124 `.github/workflows/deploy.yml`: `workflow_dispatch` only; refuses any ref but `main`; calls `ci.yml` (now also `on: workflow_call`) first; builds the CV PDF (into `public/`, so into the Lambda zip since T127), the app and the Lambda zip in a job with no environment and no `id-token`, then deploys that artifact in the `AWS deploy` environment with OIDC; concurrency group `deploy-production` without cancelling; actions pinned to commit SHAs; fails fast naming any missing secret or variable.
+- [X] T125 `docs/deploy.md`: one-time setup, the secrets and variables, what stays in SSM, rollback, turning deploys off, and how to switch to automatic deploys later.
+- [X] T127 Amendment 2026-12-11: the CV PDF is public and generated, because it holds no data that needs protecting. `npm run cv:pdf` writes `public/cv.pdf` (gitignored build output). CI renders it after `npm test` and before e2e (it is also the one-page check); the deploy build job renders it before `next build` and `package:lambda`, which fails without it, so the PDF ships in the Lambda zip. "Download CV" links to `/cv.pdf` (`download="Mauricio-Leano-CV.pdf"`, no JavaScript needed); `/cv.pdf` gets `Cache-Control: public, max-age=0, must-revalidate, s-maxage=86400`, and each deploy's `/*` invalidation clears CloudFront. Playwright refuses to start its own server without the PDF. Removed: the private CV bucket and `DeployCv`, `CV_BUCKET_NAME` / `CV_OBJECT_KEY` / `RATE_LIMIT_CV_PER_HOUR` and the `s3:GetObject` grant, `/api/cv/*`, the CV grants, the two status pages, `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`, with their tests. The e2e tests check the download (also without JavaScript), the cache header, and that the removed routes answer 404. The retained bucket stays in AWS until the owner deletes it (docs/deploy.md).
+- [ ] T126 **(Owner, not the agent.)** Deploy `GithubDeployStack` with `--profile dev` (redeploy it once if it was deployed before 2026-12-08, when it trusted `production`), give the `AWS deploy` environment its deployment branch rule set to `main` only (required: the role trusts the environment, not the branch) and its secrets and variables, add the `SITE_URL` repository variable, then run the workflow once (docs/deploy.md).
 
 ### 11a. Custom domain
 
@@ -575,6 +600,26 @@ site works when the script is blocked (V16, FR-034–FR-039).
 - [ ] T104 [US7] Create `src/components/WebVitals.tsx`: `useReportWebVitals` from `next/web-vitals` calls `track("web-vital", { name, value: Math.round(value), page })` for LCP, INP, CLS, FCP and TTFB (FR-035). Add it to the layout.
 
 **Checkpoint**: every optional item that was built works on its own.
+
+---
+
+## Phase 12: SEO (epic/seo)
+
+**Note 2026-12-11**: the site should
+appear on Google for the owner's name, with and without the tilde ("Leaño", "Leano"). This phase adds what
+search engines and link previews read. IDs start at T130 because `epic/deploy-from-ci` uses T121–T126.
+Deviation from T048's note: canonical URLs, `og:url` and the structured data are prerendered, so they
+use the `NEXT_PUBLIC_SITE_URL` set at `npm run build` (as deploy-handoff-mvp.md already asks);
+`robots.txt` and the sitemap still read it at request time. T134 makes packaging fail on a mismatch.
+
+- [X] T130 [P] Unit tests first, then `src/app/_seo/metadata.ts` (in `src/app/_seo/` because it builds Next.js types, which `src/server/**` may not import, T004): `buildPageMetadata` (title, description, canonical path, Open Graph, Twitter `summary_large_image`, the preview image) and `buildRootMetadata` (`metadataBase` from `getSiteUrl()`, title template, the Google Search Console `verification` tag only when `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` is set; new optional key in `src/server/config.ts`). `buildAbsoluteUrl` in `src/server/site-url.ts`. Tests: `tests/unit/app/_seo/metadata.test.ts`, `tests/unit/server/site-url.test.ts`.
+- [X] T131 [P] Unit tests first, then `src/server/seo/jsonLd.ts`: `serializeJsonLd` (escapes `<`, `>`, `&`, U+2028, U+2029 so content can't close the script element), and builders for `Person` (name, `alternateName` from the new optional `alternateNames` in `content/cv.mdx`, `jobTitle` from the headline, `url`; `sameAs` = the GitHub and LinkedIn profiles from `src/shared/profile-links.ts`, amended 2026-12-13), `WebSite`, `ProfilePage`, `Article` (case study) and `BreadcrumbList`. `src/components/JsonLd.tsx` renders them server-side. Test: `tests/unit/server/seo/jsonLd.test.ts`.
+- [X] T132 Every public page uses `getPageMetadata` (`src/app/_seo/page-seo.ts`) with a unique description: Home (title from the new optional `title` in `content/pages/home.mdx`, "Mauricio Leaño (Leano) · Full-Stack and Applied AI Engineer"; description = the one-liner), About, CV, Projects, each case study (summary, Open Graph article with its publish date), AI assistant, Guardrails, Evals, Architecture. JSON-LD: `WebSite` + `ProfilePage` on Home, `ProfilePage` on About, `Article` + `BreadcrumbList` on each case study. The h1s stay as they were (one per page, the plain name on Home). `caseStudyHref` moves to `src/shared/paths.ts` (used by ProjectCard, the sitemap and the tests).
+- [X] T133 `src/app/opengraph-image.tsx`: a 1200x630 PNG with the name and headline in the site's dark-theme colours, built at build time with the font bundled in `next/og` (nothing fetched). Every page names it in its Open Graph and Twitter metadata (`OG_IMAGE`), because Next.js only applies a file-based image to pages that don't set `openGraph` themselves.
+- [X] T134 Keep private URLs out of results: `X-Robots-Tag: noindex` on `/api/*` (`next.config.ts`); 404 stays `noindex` and out of the sitemap, and `/cv.pdf` (T127) may be indexed; the sitemap uses `buildAbsoluteUrl`, so each entry is its page's canonical URL, with `lastmod` for case studies. `scripts/package-lambda.ts` fails when the prerendered canonical URLs are on localhost or on another origin than `NEXT_PUBLIC_SITE_URL` (`scripts/site-url-check.ts`, `tests/unit/scripts/site-url-check.test.ts`).
+- [X] T135 `tests/e2e/seo-metadata.spec.ts`, on the HTML as served (JavaScript off), desktop project only: for every indexable page, status 200, `lang="en"`, viewport, no robots `noindex`, unique title, unique description (50–200 characters), canonical equal to its sitemap URL, `og:url`/`og:title`/`og:description`/`og:type`/`og:image`, `twitter:card`/`twitter:image`, one h1, alt text on images and names on SVG images, JSON-LD that parses with the expected `@type`s; the name with and without the tilde in the home title and `alternateName`; the case-study article and breadcrumbs; the preview image is a 1200x630 PNG; `noindex` on 404; `X-Robots-Tag` on the API and none on `/cv.pdf`. This lightweight assertion set stands in for Lighthouse's SEO audits (no new dependency).
+  Note 2026-12-13: after merging `main` (T127 removed the CV status pages), CI runs e2e and `package:lambda` with `NEXT_PUBLIC_SITE_URL=https://example.cloudfront.net`, so the T134 check passes on the e2e build; SEO builders renamed verb + object (`buildPageMetadata`, `getPageMetadata`, `buildPersonJsonLd`, `buildAbsoluteUrl`, ...).
+- [X] T136 `docs/seo.md`: the steps only the owner can do (build with the site URL, choose the address given the coming custom domain, create and verify the Search Console property with `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, submit the sitemap, request indexing, link the site from LinkedIn and GitHub, check results). Owner action: add `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=` to `.env.example` (agents may not open it).
 
 ---
 
@@ -655,7 +700,7 @@ Task: "T073 traces in src/server/assistant/traces.ts"
 ### Incremental Delivery
 
 1. US1 + skeleton deploy: the MVP portfolio is live.
-2. US2: the owner creates the SSM parameter, places `private/cv.pdf` and deploys. The CV is downloadable.
+2. US2: the owner creates the SSM parameter, places `private/cv.pdf` and deploys. The CV is downloadable. (Since 2026-12-11 `npm run cv:pdf` generates `public/cv.pdf` at deploy.)
 3. US3: the owner enables the Bedrock models, runs `npm run eval` until it passes, then deploys. The assistant is live.
 4. US4 + US5: deploy the trust and engineering pages.
 5. US6: deploy the Evals page; it shows the runs recorded by `npm run eval`.

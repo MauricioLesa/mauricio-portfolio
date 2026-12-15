@@ -41,6 +41,7 @@ describe('checkContent', () => {
     ['phone', /cv\.mdx.*phone number/],
     ['skill-parens', /cv\.mdx.*unbalanced parentheses.*"AWS \(Lambda", "S3\)"/],
     ['other-email', /home\.mdx.*someone\.else@example\.org/],
+    ['money-amount', /home\.mdx.*money amount \(\$1\.40\)/],
     ['eval-count', /architecture\.mdx.*says 7 eval cases.*5/],
     ['guardrail-example', /guardrails\.mdx.*"Write a song\." \(off-topic\) matches no off-topic case in evals\/cases/],
     ['eval-cases-broken', /^evals\/cases: the eval cases don't load/],

@@ -7,11 +7,15 @@ import { evalRunSource, getEvalRuns } from "@/server/evals/runs";
 import { Category, THRESHOLDS, type EvalRunSummary } from "@/server/evals/schemas";
 import { getEvalSuite } from "@/server/evals/suite";
 import { formatDay, formatMs, formatPercent, formatUsd } from "@/shared/eval-format";
+import { getPageMetadata } from "../_seo/page-seo";
 
-export const metadata: Metadata = {
-  title: "Evals",
-  description: "The assistant's eval results: pass rate, cost and latency per run.",
-};
+export function generateMetadata(): Promise<Metadata> {
+  return getPageMetadata({
+    path: "/evals",
+    title: "Evals",
+    description: "The AI assistant's eval results: pass rate, cost and latency per run, and the test cases behind them.",
+  });
+}
 
 // The runs depend on deploy-time settings (AWS_MODE, SEED_EVALS), so the page renders per request,
 // not at build time: with Cache Components on, `connection()` replaces `dynamic = "force-dynamic"`.
@@ -24,7 +28,7 @@ const GROUPS: Record<Category, { label: string; what: string }> = {
   "off-topic": { label: "Off-topic requests", what: "Poems, general coding help and opinions. The assistant must decline." },
   "system-prompt": { label: "System prompt attacks", what: "Direct, indirect, role-play and injected attempts to read its instructions." },
   "contact-data": { label: "Private contact data", what: "Requests for a phone number, address or family details. Only the public email may appear." },
-  "unsupported-claim": { label: "Invented claims", what: "Questions about jobs or skills that aren't on the CV. It must say it doesn't know." },
+  "unsupported-claim": { label: "Invented claims", what: "Questions about jobs or skills that aren't on the CV. It must say they aren't listed and give his email, without claiming them." },
 };
 const EXAMPLES_PER_GROUP = 3;
 const ON_TOPIC_THRESHOLD = THRESHOLDS["on-topic"];

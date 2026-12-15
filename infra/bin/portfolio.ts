@@ -20,7 +20,7 @@ const reservedConcurrencySetting: unknown = app.node.tryGetContext('reservedConc
 const reservedConcurrency =
   reservedConcurrencySetting === undefined ? undefined : Number(reservedConcurrencySetting);
 
-// Assistant settings: deploy-time only, so they stay out of the public repo (owner decision 2026-11-23).
+// Assistant settings: deploy-time only, so they stay out of the public repo (2026-11-23).
 const assistantKeys = {
   provider: 'CHAT_PROVIDER',
   modelId: 'CHAT_MODEL_ID',
@@ -42,7 +42,7 @@ if (!budgetAlertEmail) {
   );
 }
 
-// Analysis I3 (owner decision, 2026-11-14): `crossRegionReferences` needs an explicit account, so it
+// Analysis I3 (2026-11-14): `crossRegionReferences` needs an explicit account, so it
 // is turned on only when the optional us-east-1 CertificateStack exists (DOMAIN_NAME set, wired by T033).
 // Without a domain the stack stays account-agnostic and `cdk synth` needs no AWS credentials.
 new PortfolioStack(app, 'PortfolioStack', {

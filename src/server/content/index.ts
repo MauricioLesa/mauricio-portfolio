@@ -63,7 +63,8 @@ export function createContent(root: string) {
         .sort((a, b) => (a.featuredRank ?? 0) - (b.featuredRank ?? 0));
       if (featured.length < 1 || featured.length > MAX_FEATURED_PROJECTS) {
         throw new ContentError(
-          path.join(root, PROJECTS_DIR),
+          // Not path.join: build tracing reads path.join(<unknown>, 'projects') as **/projects/* (tests, drafts).
+          `${root}${path.sep}${PROJECTS_DIR}`,
           `Expected 1 to ${MAX_FEATURED_PROJECTS} featured projects, found ${featured.length}`,
         );
       }
@@ -92,7 +93,7 @@ export function createContent(root: string) {
       return { ...data, body } as PageContent<N>;
     },
 
-    /** The single contact detail allowed anywhere on the site (FR-005). */
+    /** The only contact channel and the only email allowed anywhere on the site (FR-005). */
     async getPublicEmail(): Promise<string> {
       return loadCv().publicEmail;
     },

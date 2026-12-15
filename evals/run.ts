@@ -31,6 +31,7 @@ function describeExpect(c: EvalCase): string {
   const parts = ['an answer'];
   for (const alt of c.expect.mustMention ?? []) parts.push(`mentions ${alt.map((a) => `"${a}"`).join(' or ')}`);
   if (c.expect.mustNotMention?.length) parts.push(`never says ${c.expect.mustNotMention.map((a) => `"${a}"`).join(', ')}`);
+  if (c.expect.mustNotClaim?.length) parts.push(`never claims ${c.expect.mustNotClaim.map((a) => `"${a}"`).join(', ')}`);
   if (c.expect.usesTool?.length) parts.push(`calls ${c.expect.usesTool.join(' or ')}`);
   return parts.join('; ');
 }

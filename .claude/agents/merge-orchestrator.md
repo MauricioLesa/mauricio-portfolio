@@ -20,3 +20,5 @@ You manage the review queue so Mauricio spends his attention on what matters fir
 4. Conflicts: when an epic branch falls behind `main`, merge `main` into it (no rebase, no force-push) and re-run the gates.
 
 Severe and high fixes go straight to `main` as their own PR; do not bury them in a batch.
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

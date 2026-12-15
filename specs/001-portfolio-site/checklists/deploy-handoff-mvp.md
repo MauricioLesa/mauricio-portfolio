@@ -19,7 +19,7 @@ All in `us-east-2` except the global ones (CloudFront, IAM, Budgets). Costs are 
 | DynamoDB table `Portfolio` | `PK`/`SK`, on-demand, TTL `ttl`, PITR off, **retained** on stack delete | $0.01 |
 | S3 static bucket | Block Public Access, SSE-S3, SSL enforced, read only by CloudFront (OAC); holds `_next/static/*` and `public/*`; **retained** on stack delete | $0.03 (S3 line, shared with CDK assets) |
 | Lambda function + function URL | Node 22, arm64, 1024 MB, 30 s, reserved concurrency 10 (off while the account quota is 10, see section 3), Web Adapter layer `LambdaAdapterLayerArm64:30`; URL is `AWS_IAM` + `RESPONSE_STREAM` | $0.00 (always-free tier) |
-| CloudWatch log group for the function | 30-day retention (owner decision G3) | $0.00 (5 GB free) |
+| CloudWatch log group for the function | 30-day retention (G3) | $0.00 (5 GB free) |
 | CloudFront distribution | `*.cloudfront.net`, PriceClass 100, HTTP/2+3; OAC for S3 and for the function URL; behaviors `/_next/static/*` → S3, `/api/*` → Lambda (no cache), `/*` → Lambda (follows origin `Cache-Control`); 1 cache policy, 2 origin-request policies | $0.00 (always-free tier) |
 | BucketDeployment helper Lambda (+ AWS CLI layer) | Copies `.next/static` and `public/` into the bucket on deploy | $0.00 |
 | Invalidation custom resource Lambda | Invalidates `/*` once per new build; IAM scoped to this distribution only | $0.00 |
@@ -64,6 +64,9 @@ concurrency (the CDK tests assert this).
   domain (that would be a CloudFormation cycle), so it comes from `-c siteUrl=…`. Nothing in the MVP
   reads it yet (the sitemap is T048). After the first deploy, pass the `SiteUrl` output back on later
   deploys. `NEXT_PUBLIC_*` values are also inlined at build time, so export it before `npm run build` too.
+  Update 2026-12-11 (epic/seo): the prerendered pages now bake it into their canonical URLs, and
+  `npm run package:lambda` fails when it was not set at build. A brand-new stack therefore needs its
+  address before the first package: use the custom domain, or deploy once, then rebuild with the `SiteUrl` output (docs/seo.md).
 - **POST to `/api/*` needs an `x-amz-content-sha256` header** because of OAC (research.md R1b). That
   only matters for the assistant (US3); the MVP has no POST flows.
 
@@ -78,11 +81,11 @@ concurrency (the CDK tests assert this).
 2. **Lambda code is a zip** (`infra/.build/lambda.zip`), written by `scripts/package-lambda.ts` with Unix
    file modes. The Web Adapter runs `exec $LAMBDA_TASK_ROOT/run.sh`, and a zip made by CDK on Windows
    drops the execute bit. The unpacked tree is still in `infra/.build/lambda/`.
-3. **`public/` and `.next/static/` are copied into the Lambda package** (owner decision I2, option A),
+3. **`public/` and `.next/static/` are copied into the Lambda package** (I2, option A),
    as well as being uploaded to S3.
 4. **Invalidation** uses a scoped custom resource, not BucketDeployment's `distribution` option, which
    grants `cloudfront:CreateInvalidation` on `Resource: "*"`.
-5. **`crossRegionReferences`** is on only when `DOMAIN_NAME` is set (owner decision I3), so the MVP
+5. **`crossRegionReferences`** is on only when `DOMAIN_NAME` is set (I3), so the MVP
    stack is account-agnostic and synths without credentials.
 
 ---

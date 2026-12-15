@@ -4,6 +4,7 @@ import { loadEvalCases } from '../evals/cases';
 import type { EvalCase } from '../src/server/evals/schemas';
 import { ContentError, createContent, MAX_FEATURED_PROJECTS, type Content, type Project } from '../src/server/content';
 import { findEmails, findPhoneNumber } from '../src/shared/contact-patterns';
+import { findMoneyAmounts } from '../src/shared/money-amounts';
 import { GUARDRAIL_CATEGORY_IDS, PAGE_NAMES, REQUIRED_PRACTICES } from '../src/server/content/schemas';
 
 // T025: the content rules the zod schemas can't express on their own, because they span several
@@ -158,7 +159,7 @@ async function checkGuardrailExamples({ content, problems, rel, attempt }: Conte
   });
 }
 
-/** The raw text of every content file: contact data (FR-005), stated eval counts (when the cases load), TODO markers. */
+/** The raw text of every content file: contact data (FR-005), money amounts, stated eval counts (when the cases load), TODO markers. */
 async function checkRawText(
   { content, problems, rel, attempt }: Context,
   contentRoot: string,
@@ -173,6 +174,10 @@ async function checkRawText(
   for (const file of filesUnder(contentRoot, '.mdx')) {
     const text = readFileSync(file, 'utf8');
     if (findPhoneNumber(text)) problems.push(`${rel(file)}: contains what looks like a phone number (FR-005)`);
+    const amounts = findMoneyAmounts(text);
+    if (amounts.length) {
+      problems.push(`${rel(file)}: states a money amount (${amounts.join(', ')}); describe limits and costs without amounts`);
+    }
     for (const email of findEmails(text)) {
       if (publicEmail && email.toLowerCase() !== publicEmail) {
         problems.push(`${rel(file)}: contains ${email}; the only email allowed is the public one (FR-005)`);

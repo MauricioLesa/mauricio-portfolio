@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { NAV_ITEMS } from '../../src/components/nav-items';
 import { getProjectSlugs } from '../../src/server/content';
-import { API_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from '../../src/shared/cache';
+import { API_CACHE_CONTROL, CV_PDF_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from '../../src/shared/cache';
+import { CV_PDF } from '../../src/shared/cv';
 import { caseStudyHref } from './helpers/paths';
 
 // T048: CloudFront caches what the origin's Cache-Control allows, so these headers are the cache
@@ -34,6 +35,13 @@ test.describe('Caching headers', () => {
     const response = await request.get('/evals');
     expect(response.status()).toBe(200);
     expect(response.headers()['cache-control']).toBe(EVALS_CACHE_CONTROL);
+  });
+
+  test('browsers revalidate the CV PDF on every download, so they never keep an old CV (T127)', async ({ request }) => {
+    expect(CV_PDF_CACHE_CONTROL).toBe('public, max-age=0, must-revalidate, s-maxage=86400');
+    const response = await request.get(CV_PDF.href);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe(CV_PDF_CACHE_CONTROL);
   });
 
   test('the API is never cached', async ({ request }) => {

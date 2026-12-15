@@ -27,3 +27,5 @@ in `specs/001-portfolio-site/`.
 You own no files exclusively. State the files each fix touches, so the coordinator can avoid overlaps with other agents.
 Do not change content wording (content-suggester, after Mauricio approves) or visual design beyond what a bug needs
 (ui-enhancer).
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

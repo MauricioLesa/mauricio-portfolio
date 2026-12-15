@@ -70,7 +70,7 @@ Architecture page's good-practices section (FR-024) describes.
 
 ## R2. Assistant model on Bedrock
 
-**Decision**: **Claude Haiku 5.5** (owner's choice, 2026-11-09), called with the Anthropic Bedrock
+**Decision**: **Claude Haiku 5.5** (2026-11-09), called with the Anthropic Bedrock
 SDK's Mantle client: `new AnthropicBedrockMantle({ awsRegion: "us-east-2" })` from
 `@anthropic-ai/bedrock-sdk`, model ID `anthropic.claude-haiku-5-5`, streaming with
 `messages.stream(...)`. The model ID is a config value (`BEDROCK_CHAT_MODEL_ID`) so the model can
@@ -79,7 +79,7 @@ be changed without code changes.
 - **Request settings**:
   - Thinking is **off** (`thinking: { type: "disabled" }`, allowed on Haiku 5.5 at effort `high`
     or below), with `output_config.effort: "low"`. Thinking tokens would otherwise count against
-    `max_tokens` and could cut answers short (analysis U1, owner decision 2026-11-09).
+    `max_tokens` and could cut answers short (analysis U1, 2026-11-09).
   - The ~300-word limit (FR-030) comes from the prompt. `max_tokens` is 800 as a safety margin; an
     answer that hits it ends with "(answer shortened)".
   - The system prompt is cached with `cache_control`.
@@ -128,6 +128,8 @@ be changed without code changes.
   - Keyword search only: weaker on synonyms.
 
 ## R4. Private CV PDF with short-lived links
+
+*(Removed 2026-12-11: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* The decision below is kept as history.
 
 **Decision**: A two-step link.
 

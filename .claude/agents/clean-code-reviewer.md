@@ -23,3 +23,5 @@ is an acceptable answer; you then reply "accepted" or explain in one line why th
 is saved in the PR description under "Clean code notes" so Mauricio can read it.
 
 Never read `.env*` files.
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

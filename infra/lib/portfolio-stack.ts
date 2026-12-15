@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import {
   Annotations,
@@ -36,29 +35,9 @@ const ANTHROPIC_KEY_PARAM = '/portfolio/anthropic-api-key';
 /** T056: the HMAC key for visitor hashes, a SecureString created by hand like the API key. */
 const VISITOR_HASH_SECRET_PARAM = '/portfolio/visitor-hash-secret';
 
-/** T056: the CV PDF, uploaded from the gitignored `private/` folder to this key of the CV bucket. */
-const CV_FILE_NAME = 'cv.pdf';
-const CV_KEY_PREFIX = 'cv/';
-const CV_OBJECT_KEY = `${CV_KEY_PREFIX}${CV_FILE_NAME}`;
-/** Any size but the default 128 MB, so the CV upload gets its own BucketDeployment handler. */
-const CV_DEPLOY_MEMORY_MB = 256;
-
-/** The folder holding cv.pdf (default `<repo>/private`); synth stops with a clear message without it. */
-function cvSourceDir(privateDir = path.join(REPO_ROOT, 'private')): string {
-  const cvPath = path.join(privateDir, CV_FILE_NAME);
-  if (!existsSync(cvPath)) {
-    throw new Error(
-      `${cvPath} is missing. Put the CV PDF there before cdk synth/diff/deploy ` +
-        '(the folder is gitignored, so the PDF never goes into the repo).',
-    );
-  }
-  return privateDir;
-}
-
-/** Defaults from .env.example (FR-020, FR-021, FR-032). */
+/** Defaults from .env.example (FR-020). */
 const APP_LIMITS = {
   RATE_LIMIT_CHAT_PER_HOUR: '20',
-  RATE_LIMIT_CV_PER_HOUR: '10',
 } as const;
 
 /**
@@ -76,7 +55,7 @@ export interface AssistantSettings {
 
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
-  /** Recipient of the $5 and $8 budget alerts (FR-033). */
+  /** Recipient of the monthly budget alerts (FR-033). */
   readonly budgetAlertEmail: string;
   /**
    * Canonical site URL, set as NEXT_PUBLIC_SITE_URL on the function. It can't be read from the
@@ -94,16 +73,11 @@ export interface PortfolioStackProps extends StackProps {
   readonly lambdaCodePath?: string;
   /** Next.js build output `.next/static`. Overridable for tests. */
   readonly nextStaticDir?: string;
-  /** The app's `public/` directory. Overridable for tests. */
-  readonly publicDir?: string;
-  /** The gitignored folder holding `cv.pdf` (default `<repo>/private`). Overridable for tests. */
-  readonly privateDir?: string;
 }
 
 export class PortfolioStack extends Stack {
   readonly table: dynamodb.Table;
   readonly staticBucket: s3.Bucket;
-  readonly cvBucket: s3.Bucket;
   readonly serverFunction: lambda.Function;
   readonly functionUrl: lambda.FunctionUrl;
   readonly distribution: cloudfront.Distribution;
@@ -132,19 +106,11 @@ export class PortfolioStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
-    // --- T056: private CV bucket ---------------------------------------------------------------
-    // Read only by the server function, through 60-second presigned links (src/server/cv/presign.ts).
-    // No website hosting and no CloudFront origin: nothing reaches it without a signature.
-    this.cvBucket = new s3.Bucket(this, 'CvBucket', {
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      enforceSSL: true,
-      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
-      removalPolicy: RemovalPolicy.RETAIN,
-    });
+    // No CV bucket: the CV PDF is public (public/cv.pdf, in the function code). The old CvBucket was
+    // RETAIN, so it may still exist in the account until deleted by hand (docs/deploy.md, "The CV PDF").
 
     // --- T114: Lambda function + URL -----------------------------------------------------------
-    // Analysis G3 (owner decision, 2026-11-14): 30-day retention, matching the spec's 30-day log promise.
+    // Analysis G3 (2026-11-14): 30-day retention, matching the spec's 30-day log promise.
     const logGroup = new logs.LogGroup(this, 'ServerLogs', {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy: RemovalPolicy.DESTROY,
@@ -166,8 +132,6 @@ export class PortfolioStack extends Stack {
       SPEND_CAP_MONTHLY_USD: props.assistant.spendCapMonthlyUsd,
       ANTHROPIC_KEY_PARAM,
       VISITOR_HASH_SECRET_PARAM,
-      CV_BUCKET_NAME: this.cvBucket.bucketName,
-      CV_OBJECT_KEY,
       ...APP_LIMITS,
     };
     if (props.siteUrl) environment.NEXT_PUBLIC_SITE_URL = props.siteUrl;
@@ -235,15 +199,6 @@ export class PortfolioStack extends Stack {
       new iam.PolicyStatement({
         actions: ['ssm:GetParameter'],
         resources: [parameterArn(ANTHROPIC_KEY_PARAM), parameterArn(VISITOR_HASH_SECRET_PARAM)],
-      }),
-    );
-
-    // T056: presigned links act with the signer's rights, so the function may read the one CV
-    // object and nothing else in the bucket (no List, no other keys, no writes).
-    this.serverFunction.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ['s3:GetObject'],
-        resources: [this.cvBucket.arnForObjects(CV_OBJECT_KEY)],
       }),
     );
 
@@ -320,7 +275,8 @@ export class PortfolioStack extends Stack {
     });
 
     // --- T116: upload static assets ------------------------------------------------------------
-    // Two deployments write different prefixes of the same bucket, so neither may prune the other's files.
+    // Only `/_next/static/*` is routed to S3; public/ (cv.pdf, icons) is served by the function from its zip.
+    // prune: false keeps the previous build's hashed files for pages still open in a browser.
     const nextStaticDeployment = new s3deploy.BucketDeployment(this, 'DeployNextStatic', {
       sources: [s3deploy.Source.bucket(nextStaticAsset.bucket, nextStaticAsset.s3ObjectKey)],
       destinationBucket: this.staticBucket,
@@ -329,28 +285,8 @@ export class PortfolioStack extends Stack {
       prune: false,
     });
 
-    const publicDeployment = new s3deploy.BucketDeployment(this, 'DeployPublic', {
-      sources: [s3deploy.Source.asset(props.publicDir ?? path.join(REPO_ROOT, 'public'))],
-      destinationBucket: this.staticBucket,
-      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=3600')],
-      prune: false,
-    });
-
-    // T056: only cv.pdf from private/, whatever else is in that folder, to cv/cv.pdf. Pruning is
-    // limited to the cv/ prefix, so a replaced CV leaves nothing behind.
-    new s3deploy.BucketDeployment(this, 'DeployCv', {
-      sources: [s3deploy.Source.asset(cvSourceDir(props.privateDir), { exclude: ['*', `!${CV_FILE_NAME}`] })],
-      destinationBucket: this.cvBucket,
-      destinationKeyPrefix: CV_KEY_PREFIX,
-      contentType: 'application/pdf',
-      prune: true,
-      // BucketDeployments share one handler Lambda per memory size, and that handler's role gets
-      // write access to every destination. A size of its own gives the CV upload its own handler,
-      // so the static-asset handler can't touch the CV bucket (and this one only the CV bucket).
-      memoryLimit: CV_DEPLOY_MEMORY_MB,
-    });
-
     // Invalidate '/*' once per new build, after the function code and the hashed assets are in place.
+    // A changed public/cv.pdf is a new function build, so CloudFront never serves the old PDF after a deploy.
     // Not BucketDeployment's `distribution` option: that grants cloudfront:CreateInvalidation on
     // Resource "*". This call is scoped to this distribution only.
     const buildHash = `${lambdaAsset.assetHash.slice(0, 16)}-${nextStaticAsset.assetHash.slice(0, 16)}`;
@@ -374,7 +310,7 @@ export class PortfolioStack extends Stack {
         }),
       ]),
     });
-    invalidation.node.addDependency(nextStaticDeployment, publicDeployment, this.serverFunction);
+    invalidation.node.addDependency(nextStaticDeployment, this.serverFunction);
 
     new CfnOutput(this, 'SiteUrl', {
       description: 'CloudFront default URL. Pass it back as -c siteUrl=... to set NEXT_PUBLIC_SITE_URL.',
