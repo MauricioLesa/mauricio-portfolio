@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CV_MAX_PAGES, countPdfPages, printHtmlToPdf, renderCvHtml } from '../../../scripts/cv-pdf-render';
 import { createContent, type Cv } from '../../../src/server/content';
+import { GITHUB_PROFILE, LINKEDIN_PROFILE } from '../../../src/shared/profile-links';
 import { pdfTextPerFont } from '../helpers/pdf-text';
 
 // T122: `npm run cv:pdf` renders content/cv.mdx to public/cv.pdf, the PDF that deploys ship.
@@ -44,8 +45,10 @@ describe('renderCvHtml', () => {
   });
 
   it('links LinkedIn then GitHub, shown without scheme and with the ñ decoded', async () => {
+    const linkedInText = decodeURI(LINKEDIN_PROFILE.href).replace(/^https:\/\/www\./, '');
+    expect(linkedInText).toContain('ñ');
     expect(renderCvHtml(await loadFixtureCv())).toContain(
-      '>linkedin.com/in/mauricio-leaño-salles-094a19326</a> | <a href="https://github.com/MauricioLesa">github.com/MauricioLesa</a>',
+      `>${linkedInText}</a> | <a href="${GITHUB_PROFILE.href}">${GITHUB_PROFILE.href.replace(/^https:\/\//, '')}</a>`,
     );
   });
 

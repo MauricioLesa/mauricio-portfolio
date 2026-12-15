@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { PRIMARY_BUTTON } from "@/components/button-styles";
 import { CvDownloadLink } from "@/components/CvDownloadLink";
-import { Mdx } from "@/components/Mdx";
 import { getCv } from "@/server/content";
 import { getPageMetadata } from "../_seo/page-seo";
 
@@ -53,15 +52,6 @@ export default async function CvPage() {
         </div>
       </header>
 
-      {cv.body.trim() && (
-        <section aria-labelledby="summary-heading" className="flex flex-col gap-3">
-          <h2 id="summary-heading" className={sectionHeading}>
-            Summary
-          </h2>
-          <Mdx source={cv.body} />
-        </section>
-      )}
-
       <section aria-labelledby="experience-heading" className="flex flex-col gap-4">
         <h2 id="experience-heading" className={sectionHeading}>
           Experience
@@ -69,7 +59,7 @@ export default async function CvPage() {
         {cv.experience.map((job) => (
           <article key={`${job.company}-${job.start}`} className="flex flex-col gap-1">
             <h3 className="font-semibold">
-              {job.role}, {job.company}
+              {job.role} | {job.company}
             </h3>
             <Period start={job.start} end={job.end} />
             {job.summary && <p>{job.summary}</p>}
@@ -86,7 +76,7 @@ export default async function CvPage() {
 
       <section aria-labelledby="skills-heading" className="flex flex-col gap-4">
         <h2 id="skills-heading" className={sectionHeading}>
-          Skills
+          Technical Skills
         </h2>
         {cv.skills.map((group) => {
           const headingId = `skills-${group.group.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
@@ -114,7 +104,7 @@ export default async function CvPage() {
         <ul className="space-y-1">
           {cv.education.map((entry) => (
             <li key={`${entry.institution}-${entry.degree}`}>
-              {entry.degree}, {entry.institution} ({entry.year})
+              {entry.degree} | {entry.institution} ({entry.year})
               {entry.details && (
                 <p className="mt-1">
                   <strong>{entry.details.label}</strong> {entry.details.text}
