@@ -1,3 +1,5 @@
+> **Superseded** (2026-12-15): describes the earlier Next.js-only design; [spec.md](./spec.md) now specifies a NestJS API, and this file is rewritten after that spec is approved.
+
 # Research: Private Dashboard, Login, Roles and Security
 
 **Feature**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md) | **Date**: 2026-12-10

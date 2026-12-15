@@ -1,3 +1,5 @@
+> **Superseded** (2026-12-15): describes the earlier Next.js-only design; [spec.md](./spec.md) now specifies a NestJS API, and this file is rewritten after that spec is approved.
+
 ---
 
 description: "Task list for the private dashboard: Phase 1 (identity and access) in detail, later phases as outline epics"
