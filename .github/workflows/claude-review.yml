@@ -72,7 +72,7 @@ jobs:
       # Advisory: posts high-confidence findings as inline comments and never fails the job.
       # Inline comments need a pull_request event, so a manual run writes its findings to the log only.
       # --permission-mode default replaces the action's auto mode, so only the listed tools run.
-      # Reading /proc is denied because the session reads public PR comments and holds the tokens.
+      # Reading /proc and .git is denied: the session reads public PR comments, and the action puts the GitHub token in .git/config.
       - name: Code-review plugin
         if: steps.preflight.outputs.should_review == 'true'
         continue-on-error: true
@@ -90,7 +90,7 @@ jobs:
             --max-turns 40
             --permission-mode default
             --allowedTools "Agent,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
-            --disallowedTools "Read(//proc/**)"
+            --disallowedTools "Read(//proc/**),Read(./.git/**)"
 
       # The merge gate: the repo's code-reviewer agent returns PASS or BLOCK.
       # The schema mirrors the output format in .claude/agents/code-reviewer.md.
@@ -111,8 +111,8 @@ jobs:
             --agent code-reviewer
             --max-turns 30
             --permission-mode default
-            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*)"
-            --disallowedTools "Read(//proc/**)"
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --disallowedTools "Read(//proc/**),Read(./.git/**)"
             --json-schema '{"type":"object","required":["verdict","summary","findings"],"properties":{
             "verdict":{"type":"string","enum":["PASS","BLOCK"]},
             "summary":{"type":"string"},
@@ -131,6 +131,10 @@ jobs:
             jq -r '"## Code-reviewer: \(.verdict)\n\n\(.summary)\n\n" +
               (.findings | map("- **\(.severity)** `\(.location)`: \(.problem)" + (if .fix then " Fix: \(.fix)" else "" end)) | join("\n"))' \
               <<< "$REVIEW_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # A PASS that lists blocker or should-fix findings is a BLOCK, as in code-reviewer.md.
+          if [[ $verdict == PASS ]] && jq -e 'any(.findings[]; .severity != "note")' <<< "$REVIEW_RESULT" > /dev/null; then
+            verdict=BLOCK
           fi
           case $verdict in
             PASS) echo "Code-reviewer verdict: PASS" ;;

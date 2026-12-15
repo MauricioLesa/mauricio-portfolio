@@ -9,14 +9,15 @@ subscription token.
 It runs when a pull request is opened, reopened or marked ready for review. New pushes to an open
 pull request do not start a review, so a pull request is not re-reviewed on every push. Drafts and
 pull requests from forks are skipped; a skipped fork pull request shows the check as passing without
-a review.
+a review. Because a new push gets no **Claude review** check, a pull request that must pass it
+needs a re-run (below) after its last push.
 
 The job, named **Claude review**, runs two passes:
 
 1. **Code-review plugin** (advisory). The official
    [`code-review`](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review)
    plugin posts each high-confidence finding as an inline comment, or one "No issues found" comment.
-   It never fails the job. It skips a pull request it has already commented on, so delete its earlier
+   It never fails the job. It usually skips a pull request it has already commented on, so delete its earlier
    comment to get a fresh one.
 2. **Code-reviewer verdict** (blocking). The repository's own reviewer,
    [`.claude/agents/code-reviewer.md`](../.claude/agents/code-reviewer.md), returns `PASS` or `BLOCK`
@@ -54,8 +55,9 @@ review** check and read the job summary, fix the findings, then re-run the revie
    - `Claude review`
 
 To use the code-review plugin locally too, run once per clone:
-`claude plugin install code-review@claude-plugins-official --scope project`. The project settings
-already enable it, but enabling does not download it.
+`claude plugin install code-review@claude-plugins-official --scope local`, or accept the install
+prompt Claude Code shows when you trust the folder. The project settings
+already enable it.
 
 ## Switch to an API key
 
