@@ -23,7 +23,7 @@ describe('estimateCostUsd', () => {
     expect(estimateCostUsd('claude-haiku-5-5', none)).toBe(0);
   });
 
-  // Owner decision 2026-11-29: an unknown model is priced high on purpose, not rejected, so the
+  // An unknown model is priced high on purpose, not rejected, so the
   // spend caps trip early instead of the assistant failing.
   it('prices an unknown model at $15 per million input or output tokens', () => {
     const usage = { ...none, inputTokens: 1000, outputTokens: 1000 };

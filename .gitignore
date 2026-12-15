@@ -57,3 +57,6 @@ playwright-report/
 
 # ui-enhancer screenshots, never committed
 artifacts/
+
+# local drafts kept out of the repo and the Lambda package
+drafts-later/

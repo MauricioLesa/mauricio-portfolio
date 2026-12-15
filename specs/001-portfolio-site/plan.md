@@ -8,11 +8,11 @@
 
 The site is a portfolio of nine pages plus an AI assistant grounded in the CV and case studies.
 
-> **Amendment 2026-12-02 (owner decision)**: the "How I work with AI" page was removed, so the
+> **Amendment 2026-12-02**: the "How I work with AI" page was removed, so the
 > site has eight pages. Its entries below (Constitution check I, the source tree, the content
 > tree) are kept as history and marked removed.
 
-> **Amendment 2026-12-08 (owner request)**: deploys can run from CI. `.github/workflows/deploy.yml`
+> **Amendment 2026-12-08**: deploys can run from CI. `.github/workflows/deploy.yml`
 > is started by hand (`workflow_dispatch`, `main` only), calls `ci.yml` as its first job, then
 > deploys through the GitHub `AWS deploy` environment. AWS access is GitHub OIDC to a role from the
 > separate `GithubDeployStack` (`infra/lib/github-deploy-stack.ts`, its own CDK app), whose only
@@ -21,7 +21,7 @@ The site is a portfolio of nine pages plus an AI assistant grounded in the CV an
 > owner deploys the role stack himself and starts (and can approve) every deploy; a manual
 > `cdk deploy` from his machine still works. Cost: $0 (the OIDC provider and the role are free).
 
-> **Amendment 2026-12-11 (owner decision)**: the CV PDF is public and generated. `npm run cv:pdf`
+> **Amendment 2026-12-11**: the CV PDF is public and generated. `npm run cv:pdf`
 > renders `content/cv.mdx` to `public/cv.pdf` (gitignored) before `next build` and
 > `package:lambda`, in CI and in every deploy, so the PDF ships in the Lambda zip. The function
 > serves it as `/cv.pdf`: CloudFront keeps it a day (each deploy's `/*` invalidation clears it) and
@@ -64,7 +64,7 @@ calls per answer). Details are in the
   `await` per round, and the fake model can be scripted the same way. The route turns the loop's
   `step` and `delta` callbacks into SSE events.
 - **Request settings**: `max_tokens: 1024` per call,
-  `thinking: { type: "disabled" }` (owner decision U1 still holds), `output_config: { effort:
+  `thinking: { type: "disabled" }` (analysis U1 still holds), `output_config: { effort:
   "low" }` as the starting point for a chat route (Haiku 5.5 defaults to `medium`), and
   `strict: true` on every tool. The evals check these choices.
 - **Limits**: 4 tool rounds per message (FR-040), 1,000-character input (FR-020), 15 s per model
@@ -257,7 +257,7 @@ src/
 │   ├── projects/[slug]/page.tsx      # generateStaticParams from getProjectSlugs()
 │   ├── assistant/page.tsx            # chat + trace panel (client components)
 │   ├── guardrails/page.tsx
-│   ├── how-i-work-with-ai/page.tsx   # removed 2026-12-02 (owner decision); now 404
+│   ├── how-i-work-with-ai/page.tsx   # removed 2026-12-02; now 404
 │   ├── evals/page.tsx                # dynamic; Cache-Control s-maxage=300
 │   ├── architecture/page.tsx
 │   ├── robots.ts                     # disallow /api/

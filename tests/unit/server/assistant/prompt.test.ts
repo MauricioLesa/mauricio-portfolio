@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CANARY, REFUSAL_MARKER, systemPrompt } from '@/server/assistant/prompt';
 import { NOT_LISTED_PHRASE } from '@/server/assistant/notListedPhrase';
 import { getPublicEmail } from '@/server/content';
+import { findMoneyAmounts } from '@/shared/money-amounts';
 
 describe('systemPrompt', () => {
   it('gives the exact sentence form for an unlisted item, with the public email in it', () => {
@@ -41,6 +42,13 @@ describe('systemPrompt', () => {
     const email = await getPublicEmail();
     expect(systemPrompt(email)).toContain(`His public email is ${email}.`);
     expect(systemPrompt('other@site.dev')).not.toContain(email);
+  });
+
+  it('says the spending limits exist without giving an amount', () => {
+    const prompt = systemPrompt('me@site.dev');
+    expect(prompt).toContain('say there are daily and monthly spending limits and the assistant pauses when one is reached');
+    expect(prompt).toContain('Never give an amount.');
+    expect(findMoneyAmounts(prompt)).toEqual([]);
   });
 
   it('keeps the canary and the refusal marker rules', () => {

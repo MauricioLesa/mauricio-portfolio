@@ -32,7 +32,7 @@
 ## Notes
 
 - Named technologies (Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ, AWS) appear
-  only as page content the owner asked for (About stack list, Architecture page), not as
+  only as deliberate page content (About stack list, Architecture page), not as
   implementation choices.
 - Resolved 2026-11-09: FR-009 (any visitor gets the CV link) and cost protection (FR-021,
   FR-030 to FR-033).

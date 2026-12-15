@@ -59,6 +59,7 @@ merge-orchestrator. A request for an agent that is not active yet: tell Mauricio
 - Never merge into `main`, never force-push, never delete branches that have unmerged work.
 - Never skip, disable or weaken a test to get green.
 - Read `node_modules/next/dist/docs/` before using a Next.js API (see AGENTS.md).
+- Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.
 
 ## Reporting
 
