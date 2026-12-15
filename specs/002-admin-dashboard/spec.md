@@ -20,11 +20,11 @@ a REST API and an MCP endpoint so coding agents can read and update them.
 |---|---|
 | API | A NestJS application in `api/`, an npm workspace of this repository. It owns all private data and features. |
 | Site | The Next.js site keeps its public pages unchanged and gains `/admin`: not in the navigation, the sitemap or any search index. Direction: over time Next.js becomes a front end only. |
-| Hosting | The API runs on AWS Lambda in us-east-2, behind the existing CloudFront distribution, on the same domain under `/api/*`. CloudFront never caches `/admin` or `/api/*`. |
+| Hosting | The API runs on AWS Lambda in us-east-2, behind the existing CloudFront distribution, on the same domain. It serves only `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health`; the public `/api/chat` stays on Next.js. CloudFront never caches `/admin` or any API path. |
 | Deploys | Two separate workflows: one deploys the site, one deploys the API. Each has its own trigger paths, approval and AWS role. |
 | Identity | One Amazon Cognito user pool, managed login, self-signup off, an admin account with MFA required. |
-| Sign-in flow | Authorization code flow with PKCE; the callback is on the site; tokens are kept in `HttpOnly`, `Secure`, `SameSite` cookies and are never readable by browser JavaScript. |
-| Authorization | A global, deny-by-default Nest guard checks every request: signature, issuer, audience (client ID), expiry, token use and role. State-changing requests also need CSRF protection. |
+| Sign-in flow | Authorization code flow with PKCE, handled by the API under `/api/auth/*` on the site's domain. Cognito tokens stay server-side; the browser holds only an opaque session ID in an `HttpOnly`, `Secure`, `SameSite` cookie, never readable by browser JavaScript. |
+| Authorization | A global, deny-by-default Nest guard checks every request: a valid, unexpired, unrevoked server-side session (browser) or personal access token (MCP), then the route's permission. Cognito tokens are fully verified (signature, issuer, client ID, token use, expiry) when they are received and on every refresh. State-changing browser requests also need CSRF protection. |
 | Database | Amazon Aurora DSQL in us-east-2, accessed with Drizzle ORM, authenticated by the Lambda's IAM role with short-lived tokens. No database password is stored anywhere. |
 | Feature order | (1) sign-in and an empty `/admin`; (2) Kanban with REST API and admin UI; (3) Kanban MCP endpoint; (4) job-search applications tracker with admin UI and MCP endpoint. |
 | MCP | MCP endpoints live in the API under `/api/mcp/...`, use Streamable HTTP in stateless mode, and call the same services and permission checks as the REST API. Fallback if Lambda proves unsuitable for MCP: host only the MCP endpoints on a small always-on VM. |
@@ -68,22 +68,24 @@ admin shell showing who is signed in and a sign-out button. Nobody else can reac
 **Why this priority**: every other story sits behind this gate.
 
 **Independent Test**: with only this story built, sign-in, sign-out and the shell work, and the
-authorization test suite (FR-030 to FR-039) proves every `/api/*` route rejects anonymous, expired,
-tampered and wrong-audience callers.
+authorization test suite (FR-030 to FR-039) proves every route served by the API rejects anonymous,
+expired, revoked and wrong-credential callers.
 
 **Acceptance Scenarios**:
 
 1. **Given** no session, **When** anyone opens `/admin` or any page under it, **Then** they are sent
    to the Cognito sign-in page and no admin content is returned.
-2. **Given** no session, **When** any request reaches `/api/*` (other than the health check),
-   **Then** it gets 401 with no data.
+2. **Given** no session, **When** any request reaches a route served by the API (other than the
+   health check and the sign-in entry points), **Then** it gets 401 with no data.
 3. **Given** a correct password but a missing or wrong second factor, **Then** no session is created.
-4. **Given** a successful sign-in, **Then** the browser holds only `HttpOnly` cookies, and the admin
-   shell shows the signed-in user.
-5. **Given** a signed-in admin, **When** they sign out, **Then** the refresh token is revoked at
-   Cognito, the cookies are cleared, and the next `/api/*` call with the old cookies gets 401.
-6. **Given** a signed-in admin, **When** a public page is requested, **Then** the response is
-   identical to an anonymous visitor's and is cacheable as today.
+4. **Given** a successful sign-in, **Then** the browser holds only the `HttpOnly` session cookie and
+   a CSRF cookie, a new session ID is issued, and the admin shell shows the signed-in user.
+5. **Given** a signed-in admin, **When** they sign out, **Then** the server-side session is revoked,
+   the refresh token is revoked at Cognito, the cookies are cleared, and the next API call with the
+   old session cookie gets 401.
+6. **Given** a signed-in admin, **When** a public page is requested, **Then** CloudFront forwards no
+   cookie to the public origin, and the response is identical to an anonymous visitor's and is
+   cacheable as today.
 
 ### User Story 2 - Admin manages a private Kanban board (Priority: P2)
 
@@ -145,12 +147,14 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 2. **Given** a token with `jobs:write`, **When** an agent updates an application's status, **Then** the
    change is stored and audited with the token's identity.
 3. **Given** an application with a salary range, **Then** that field is returned only to the admin
-   session and to tokens that hold `jobs:read`, never in any public response.
+   session (permission `jobs:salary:read`, which no personal access token can hold), never through
+   MCP and never in any public response.
 
 ### Edge Cases
 
-- A Cognito access token that expires mid-session: the site refreshes it server-side with the refresh
-  token; if the refresh fails, the user is sent to sign-in and no partial data is shown.
+- A Cognito access token that expires mid-session: the API refreshes it server-side with the refresh
+  token, once per session at a time (concurrent requests wait for the same refresh); if the refresh
+  fails, the session ends and the user is sent to sign-in with no partial data shown.
 - A DSQL connection older than one hour or an expired authentication token: the API reconnects
   transparently once; a second failure returns 503 without details.
 - Repeated optimistic-concurrency conflicts (`40001`): retried up to a fixed number of times, then
@@ -158,7 +162,8 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - A cold start on the first request after idle: the request still completes within the API timeout.
 - An MCP client that sends a session ID or expects server-sent events across requests: the stateless
   endpoint answers each request on its own and never keeps per-client state in memory.
-- The public site's `/api/chat` route, which today lives under `/api/*` on Next.js (open question E).
+- The public site's `/api/chat` route stays on Next.js with its own CloudFront behavior that forwards
+  no cookies, so the admin session cookie never reaches the public function.
 
 ---
 
@@ -174,24 +179,42 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   or write the private database directly.
 - **FR-003**: The site MUST serve an admin area at `/admin` that is not linked from any navigation,
   is not in the sitemap, and is not listed in `robots.txt` (listing it would advertise it).
-- **FR-004**: `/admin` and `/api/*` responses MUST carry `Cache-Control: private, no-store` and
-  `X-Robots-Tag: noindex, nofollow`.
+- **FR-004**: `/admin` and API responses MUST carry `Cache-Control: private, no-store`,
+  `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`. The site's catch-all cache
+  header rule (`next.config.ts`) MUST be overridden for `/admin/:path*` by a rule placed after it.
 - **FR-005**: The API MUST expose an unauthenticated health check (`GET /api/health`) that returns
-  only a status and version, no data.
+  only a status and at most a short commit hash, no data.
+- **FR-006**: The whole site, public pages included, MUST send a strict Content-Security-Policy
+  (nonce-based scripts, no `unsafe-inline` scripts, `base-uri 'none'`, `frame-ancestors 'none'`,
+  `form-action 'self'` plus the Cognito domain), because public pages share an origin with `/admin`
+  and the API.
 
 **Hosting and delivery**
 
-- **FR-010**: The API MUST run on AWS Lambda in us-east-2, reached only through the existing
-  CloudFront distribution on the same domain, under `/api/*`.
-- **FR-011**: The API Lambda function URL MUST use `AWS_IAM` auth and accept only requests signed by
-  CloudFront Origin Access Control, as the site's function does today.
-- **FR-012**: CloudFront cache behaviors for `/admin*` and `/api/*` MUST use a caching-disabled
-  policy. Cookies MUST be forwarded only on these behaviors, never on public page behaviors.
+- **FR-010**: The API MUST run on AWS Lambda in us-east-2, reached through the existing CloudFront
+  distribution on the same domain, on the paths `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and
+  `/api/health` only. `/api/chat` keeps its own behavior to the site's origin.
+- **FR-011**: The API origin MUST accept only requests that came through CloudFront, and MUST pass
+  the viewer's request body and credential headers through unchanged. The mechanism is chosen in the
+  plan (open question H), because CloudFront Origin Access Control on a Lambda function URL, as used
+  by the site today, needs a client-computed `x-amz-content-sha256` header on every POST and signs the
+  `Authorization` header itself; MCP clients can't add the first and would lose the second.
+- **FR-012**: CloudFront behaviors for `/admin*` and the API paths MUST use a caching-disabled
+  policy. Their origin request policy MUST forward the cookies, `Origin`, `Content-Type`, `Accept`,
+  the CSRF header, `Mcp-Protocol-Version`, `Mcp-Session-Id` and the credential header, and MUST NOT
+  forward `Host`. Public page behaviors and `/api/chat` MUST forward no cookies.
 - **FR-013**: There MUST be two deploy workflows: one for the site (trigger: site paths) and one for
-  the API (trigger: `api/` paths). Each MUST run its own checks, need its own approval, and assume its
-  own AWS role through GitHub OIDC with permissions limited to its own stack.
-- **FR-014**: The API and its data resources MUST be a separate CDK stack from the site, so a site
-  deploy can't change the database or the API's IAM role.
+  the API (trigger: `api/` paths). Each MUST run its own checks, run in its own GitHub environment
+  that allows only `main` and needs approval, and assume its own AWS role through GitHub OIDC.
+- **FR-014**: The API and its data resources MUST be a separate CDK stack from the site. The site's
+  deploy role MUST NOT be able to modify the API stack, its database or its IAM role, enforced by a
+  separate CloudFormation execution role per stack (custom CDK bootstrap or permission boundary)
+  and a `cloudformation:StackName` condition on each deploy role. The site stack owns the
+  distribution and its behaviors, including the routes to the API; the API stack owns the API
+  function, its origin permission, its database and its roles.
+- **FR-015**: Database migrations MUST run as a separate, approved step of the API deploy, with a
+  migration role allowed `dsql:DbConnectAdmin`. The API function's role MUST NOT be allowed
+  `dsql:DbConnectAdmin`.
 
 **Identity and sessions**
 
@@ -199,39 +222,50 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   Accounts are created only by the admin.
 - **FR-021**: The admin account MUST have MFA required (TOTP or passkey; never SMS).
 - **FR-022**: Sign-in MUST use the authorization code flow with PKCE (S256) through Cognito managed
-  login, with exact-match callback and sign-out URLs registered for the site's domain only.
-- **FR-023**: The callback MUST be handled server-side by the site, which validates `state` and the
-  PKCE verifier before exchanging the code.
-- **FR-024**: Tokens MUST be stored only in cookies with `HttpOnly`, `Secure`, `SameSite=Lax` or
-  stricter, the `__Host-` prefix, and `Path=/`. No token MUST ever be written to browser storage,
-  rendered into HTML, or put in a URL.
-- **FR-025**: Access tokens MUST live at most 15 minutes. Sign-out MUST call Cognito token revocation
-  for the refresh token.
-- **FR-026**: Sessions MUST end after 30 minutes idle and 8 hours absolute, after which a new sign-in
-  is required.
+  login, with exact-match callback and sign-out URLs registered for the site's domain only. Local
+  development MUST use a separate app client; the production client never lists a localhost URL.
+- **FR-023**: The API MUST handle sign-in, the callback, refresh and sign-out under `/api/auth/*`.
+  The callback MUST check that `state` is single-use, at most 10 minutes old and bound to the
+  browser by a short-lived cookie, and MUST send the PKCE verifier when exchanging the code. After
+  sign-in it MUST redirect only to a relative path under `/admin`, never to a URL taken from input.
+- **FR-024**: The browser MUST hold only an opaque session ID (at least 256 random bits) and a CSRF
+  value, in cookies with `HttpOnly` (session), `Secure`, `SameSite=Lax`, the `__Host-` prefix and
+  `Path=/`. Cognito tokens MUST stay server-side, encrypted at rest, and MUST never be written to
+  browser storage, rendered into HTML, or put in a URL. The authorization `code` MUST be removed from
+  the address bar by an immediate redirect after the callback.
+- **FR-025**: A new session ID MUST be issued at every sign-in. Access tokens MUST live at most 15
+  minutes and are refreshed server-side, one refresh per session at a time. Sign-out MUST revoke the
+  server-side session and call Cognito token revocation for the refresh token.
+- **FR-026**: Sessions are rows in the database with last-seen time, absolute expiry and a revoked
+  flag. A session MUST end after 30 minutes idle and 8 hours absolute; the guard checks the row on
+  every request, so revocation takes effect on the next request.
 
 **Authorization**
 
 - **FR-030**: A global Nest guard MUST run on every route and deny by default. A route is reachable
-  without credentials only if it is explicitly marked public; the only public route in this spec is
-  the health check.
-- **FR-031**: For a Cognito token, the guard MUST verify the signature against the pool's JWKS, the
-  issuer (this pool only), the audience or client ID (this app client only), `token_use`, expiry and
-  not-before, and MUST derive the role from the `cognito:groups` claim.
-- **FR-032**: For a personal access token, the guard MUST look up its hash, and reject it if it is
-  unknown, revoked or expired.
+  without credentials only if it is explicitly marked public; the only public routes in this spec are
+  the health check and the sign-in entry points (`/api/auth/login`, `/api/auth/callback`).
+- **FR-031**: When the API receives Cognito tokens (callback and refresh), it MUST accept only an
+  access token with `token_use=access` and verify its signature (RS256) against the pool's JWKS, the
+  issuer (this pool only), `client_id` (this app client only) and `exp`, with at most 60 seconds of
+  clock skew. The JWKS is cached by key ID and refetched at most once a minute for an unknown key.
+  The role comes from the `cognito:groups` claim and is stored on the session.
+- **FR-032**: For a personal access token, the guard MUST first reject a value with the wrong prefix
+  or length without a database call, then look up its hash and reject it if it is unknown, revoked
+  or expired.
 - **FR-033**: Every route MUST declare the permission it needs (for example `kanban:read`,
-  `kanban:write`, `jobs:read`, `jobs:write`, `tokens:manage`). A test MUST fail if any route has no
-  declared permission or public marker.
+  `kanban:write`, `jobs:read`, `jobs:write`, `jobs:salary:read`, `tokens:manage`). A test MUST fail if
+  any route has no declared permission or public marker.
 - **FR-034**: Roles map to permissions in one table in code. In this spec only the `admin` role
   exists; the model MUST allow adding a read-only `guest` role later without changing route code.
 - **FR-035**: A personal access token's scopes MUST be a subset of `kanban:read`, `kanban:write`,
-  `jobs:read`, `jobs:write`, and MUST never include `tokens:manage` or any future user, session or
-  cost permission.
-- **FR-036**: State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) authenticated by cookie MUST
-  carry a CSRF token that matches a value bound to the session (double-submit or synchronizer
-  pattern), and MUST have an `Origin` header equal to the site's origin. Requests authenticated by a
-  bearer token are exempt, because browsers don't attach bearer tokens automatically.
+  `jobs:read`, `jobs:write`, and MUST never include `jobs:salary:read`, `tokens:manage` or any future
+  user, session or cost permission.
+- **FR-036**: Each route group accepts exactly one kind of credential: the session cookie on
+  `/api/v1/*` and `/api/auth/*`, a personal access token on `/api/mcp/*`. A request that presents the
+  other kind, or both, MUST be rejected with 400. State-changing requests (`POST`, `PUT`, `PATCH`,
+  `DELETE`) with the session cookie MUST carry a CSRF header that matches a value bound to the session,
+  and MUST have an `Origin` header equal to the site's origin. The API MUST send no CORS headers.
 - **FR-037**: Every request body, query and path parameter MUST be validated with a schema, and
   unknown fields MUST be rejected.
 - **FR-038**: Error responses MUST NOT include stack traces, SQL, tokens or internal identifiers.
@@ -244,19 +278,28 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   A token has a name, scopes, and an expiry of at most 90 days.
 - **FR-041**: A token MUST be at least 256 bits of randomness, shown once at creation, stored only as
   a SHA-256 hash, and have a recognisable prefix so secret scanners can detect leaks.
-- **FR-042**: Revocation MUST take effect on the next request.
+- **FR-042**: Revocation MUST take effect on the next request. `last used` is recorded at most once
+  a minute per token.
 
 **Data and audit**
 
 - **FR-050**: Data MUST be stored in Amazon Aurora DSQL in us-east-2, accessed through Drizzle ORM.
-- **FR-051**: The API MUST connect with an IAM authentication token generated from the Lambda's role
-  at connection time. No database password MUST exist in code, configuration, SSM or GitHub.
+- **FR-051**: The API MUST connect over TLS with certificate verification, using an IAM
+  authentication token generated from the Lambda's role (`dsql:DbConnect` only) at connection time,
+  with a token lifetime no longer than the connection's. No database password MUST exist in code,
+  configuration, SSM or GitHub.
 - **FR-052**: The API's database role MUST have only the privileges it needs. On audit tables it MUST
-  have `INSERT` and `SELECT` only. Schema changes MUST use a separate migration role that the API
-  Lambda can't assume.
+  have `INSERT` and `SELECT` only. Schema changes MUST use the migration role of FR-015.
 - **FR-053**: Every write (create, update, move, archive, delete, token creation and revocation, sign-in
-  and sign-out) MUST write an audit entry: time, actor (user or token ID, never the token itself),
-  action, resource ID and outcome.
+  and sign-out) MUST write an audit entry in the same transaction as the change: time, actor (user or
+  token ID, never the token itself), action, resource ID and outcome. Rejected requests (401, 403)
+  are audited too, rate-limited per source so they can't flood the table.
+- **FR-056**: Logs MUST redact the `Authorization`, `Cookie` and `Set-Cookie` headers, query strings
+  of `/api/auth/*`, tokens and request bodies, and MUST have a retention period (30 days unless the
+  plan justifies another). CloudFront access logs, if enabled, MUST exclude query strings and cookies.
+- **FR-057**: Backups, restore and deletion: the plan MUST state how the database is backed up and
+  restored, how long application, job and audit data are kept, and how a record is permanently
+  deleted.
 - **FR-054**: The data access layer MUST retry transactions that fail with SQLSTATE `40001` a bounded
   number of times, and MUST use UUID primary keys.
 - **FR-055**: Queries MUST use parameterised statements through the ORM. No SQL MUST be built by
@@ -275,15 +318,22 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - **FR-063** (Jobs MCP): `/api/mcp/jobs` with tools `list_applications`, `get_application`,
   `add_application`, `update_status`, `add_note`.
 - **FR-064**: MCP endpoints MUST use Streamable HTTP in stateless mode and the same guard, permission
-  checks, validation and audit as REST.
+  checks, validation and audit as REST. They MUST reject a request whose `Origin` header is present
+  and not on an allow list (DNS rebinding protection required by the MCP transport), and MUST reject
+  an unsupported `Mcp-Protocol-Version`.
 - **FR-065**: MCP tool results MUST mark stored user text as untrusted data, so a client model doesn't
   treat card or note text as instructions.
-- **FR-066**: Cost, spend, budget and price data, when added in a later phase, MUST be admin-only,
-  behind its own permission and endpoints.
+- **FR-066**: Money data MUST be admin-only, behind its own permission: the salary range of an
+  application (`jobs:salary:read`, never held by a personal access token) now, and cost, spend,
+  budget and price data in later phases, behind their own endpoints.
+- **FR-067**: The API function MUST have its own reserved concurrency, so a flood of requests to it
+  can't take capacity from the public site, and can't exceed a known cost.
 
 ### Key entities
 
 - **User**: a Cognito identity with a role (`admin` now; `guest` possible later).
+- **Session**: opaque ID (stored hashed), user, role, encrypted Cognito tokens, CSRF value, created,
+  last seen, absolute expiry, revoked.
 - **Personal access token**: name, hash, prefix, scopes, created, expires, revoked, last used.
 - **Board, Column, Card, Label**: the Kanban; a card belongs to one column of one board.
 - **Application**: one job application, with its status history and notes.
@@ -322,8 +372,8 @@ turns each into a task.
 
 | ID | Boundary | Entry points |
 |---|---|---|
-| B1 | Internet to CloudFront | `/admin*`, `/api/*`, `/api/mcp/*`, public pages |
-| B2 | CloudFront to the API Lambda (OAC-signed) | the function URL |
+| B1 | Internet to CloudFront | `/admin*`, `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health`, public pages and `/api/chat` |
+| B2 | CloudFront to the API origin (open question H) | the API function |
 | B3 | Browser to Cognito managed login | sign-in, MFA, callback to the site |
 | B4 | API Lambda to Aurora DSQL (IAM token over TLS) | database connections |
 | B5 | GitHub Actions to AWS (OIDC roles) | site deploy, API deploy |
@@ -332,39 +382,45 @@ turns each into a task.
 
 | ID | Threat | Control (requirement) | Verified by |
 |---|---|---|---|
-| SR-01 | Session cookie stolen through XSS | `HttpOnly`, `Secure`, `__Host-` cookies (FR-024); a Content-Security-Policy on `/admin` without `unsafe-inline` scripts; React escaping, no raw HTML from stored data | test reads `Set-Cookie` attributes; e2e checks `document.cookie` holds no token; header test checks the CSP |
-| SR-02 | Cross-site request forgery | `SameSite` cookies plus CSRF token and `Origin` check on state-changing cookie requests (FR-036) | tests: write without CSRF token → 403; wrong `Origin` → 403; valid → 2xx |
-| SR-03 | Tokens or secrets in logs | log redaction of `authorization`, `cookie`, `set-cookie`, tokens and query strings; tokens never in URLs (FR-024) | unit test feeds a request with secrets through the logger and asserts none appear; a CI grep of test logs for the token prefix |
-| SR-04 | Private responses cached by CloudFront or the browser | caching-disabled behaviors and `no-store` (FR-004, FR-012) | CDK assertion on the behaviors' cache policy; e2e checks the response headers of `/admin` and `/api/*` |
-| SR-05 | Broken access control on a route | global deny-by-default guard (FR-030), declared permission per route (FR-033) | a test enumerates every route and calls it anonymous, with an expired token, a tampered signature, the wrong audience and a token with the wrong scope; each must fail |
-| SR-06 | Forged or confused JWT (wrong pool, wrong client, `alg` tricks) | full claim checks with a maintained JWT library pinned to RS256 (FR-031) | tests with tokens from another issuer, another client, `alg: none`, expired, not-yet-valid → 401 |
+| SR-01 | Session cookie used through XSS on any page of the shared origin (public pages, including the chat that renders model output, share the origin with `/admin` and the API) | `HttpOnly` session cookie, tokens server-side (FR-024); strict CSP on the whole site (FR-006); React escaping, no raw HTML from stored or model text | test reads `Set-Cookie` attributes; e2e checks `document.cookie` holds no session ID; header test checks the CSP on a public page, `/admin` and the API |
+| SR-02 | Cross-site request forgery | `SameSite=Lax` cookies plus CSRF header and `Origin` check on state-changing cookie requests; no CORS headers (FR-036) | tests: write without CSRF header → 403; wrong `Origin` → 403; valid → 2xx; no response carries `Access-Control-*` |
+| SR-03 | Tokens, codes or personal data in logs | redaction and retention (FR-056); tokens and codes never kept in URLs (FR-024) | unit test feeds a request with secrets, an auth `code` and a job note through the logger and asserts none appear; a CI grep of test logs for the token prefix |
+| SR-04 | Private responses cached by CloudFront or the browser | caching-disabled behaviors and `no-store` (FR-004, FR-012) | CDK assertion on the behaviors' cache policy; e2e checks the response headers of `/admin` and API paths, and that `/admin` is not given the catch-all `public` header |
+| SR-05 | Broken access control on a route | global deny-by-default guard (FR-030), declared permission per route (FR-033) | a test enumerates every API route and calls it anonymous, with an expired session, a revoked session, a revoked token and a token with the wrong scope; each must fail |
+| SR-06 | Forged or confused Cognito token (wrong pool, wrong client, ID token instead of access token, `alg` tricks) | full claim checks with a maintained JWT library pinned to RS256 (FR-031) | tests with tokens from another issuer, another client, `token_use=id`, `alg: none`, expired beyond the skew → rejected, no session created |
 | SR-07 | Leaked MCP token | hashed storage, prefix for secret scanning, scopes, 90-day maximum expiry, instant revocation, audit (FR-040 to FR-042, FR-053) | tests: revoked → 401; out-of-scope call → 403; database row holds no plaintext token; GitHub secret scanning enabled with a custom pattern for the prefix |
-| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster and read its own parameters; the deploy roles are limited to their stack (FR-013, FR-051) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs; `cdk-nag` or an equivalent check in CI |
+| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster (never `DbConnectAdmin`) and read its own parameters; migrations use their own role (FR-015, FR-051); each deploy role and execution role is limited to its stack (FR-014) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs, no `DbConnectAdmin` on the API role; `cdk-nag` or an equivalent check in CI; a test that the site deploy role is denied changes to the API stack |
 | SR-09 | SQL or other injection | ORM with parameterised queries (FR-055), schema validation with unknown fields rejected (FR-037) | tests send injection payloads and unknown fields → 400, data unchanged; a lint rule forbids raw SQL helpers outside the migrations folder |
-| SR-10 | Brute force or credential stuffing on sign-in | Cognito lockout and MFA required (FR-021); rate limits on the site's auth endpoints; AWS WAF rate rule on `/admin*` and `/api/*` if within the cost ceiling (open question F) | CDK assertion on the pool's MFA setting; test: auth endpoint answers 429 past its limit |
-| SR-11 | Compromised dependency or Action in CI or deploy | Actions pinned to commit SHAs; `npm ci` with the lockfile; Dependabot alerts; deploy jobs run only on `main` after approval; separate least-privilege deploy roles (FR-013) | CI check that every `uses:` is a 40-character SHA; OIDC trust policy limited to this repository and the `main` ref, checked by a CDK assertion |
+| SR-10 | Brute force, credential stuffing or request floods | Cognito lockout and MFA required (FR-021); cheap rejection of malformed tokens before any database call (FR-032); reserved concurrency on the API (FR-067); AWS WAF rate rule if within the cost ceiling (open question F) | CDK assertions on the pool's MFA setting and the API's reserved concurrency; test: a malformed token is rejected with no database call |
+| SR-11 | Compromised dependency or Action in CI or deploy | Actions pinned to commit SHAs; `npm ci` with the lockfile; Dependabot alerts; deploys only from GitHub environments that allow only `main` and need approval; separate least-privilege deploy roles (FR-013, FR-014) | CI check that every `uses:` is a 40-character SHA; each OIDC trust policy limited to this repository and its environment's subject (`repo:<owner>/<repo>:environment:<name>`), checked by a CDK assertion; environment branch rules checked once by hand and recorded |
 | SR-12 | Secrets committed to the public repository | no secrets in code or config; IAM auth for the database (FR-051); only `.env.example` committed; secret scanning and push protection on | GitHub secret scanning with push protection enabled; a CI scan (for example gitleaks) on every pull request |
 | SR-13 | Prompt injection through stored text into agents | MCP results mark stored text as untrusted (FR-065); tokens limited to Kanban and jobs scopes (FR-035) | test: a tool result wraps card text in the untrusted-data marker; a token can't call `tokens:manage` |
-| SR-14 | Tampering with the audit log | the API's database role has no `UPDATE` or `DELETE` on audit tables (FR-052) | integration test: `UPDATE` or `DELETE` on an audit row as the API role fails |
+| SR-14 | Tampering with the audit log | the API's database role has no `UPDATE` or `DELETE` on audit tables (FR-052); audit written in the same transaction as the change (FR-053); the migration role is used only by the approved migration step (FR-015) | integration tests: `UPDATE` or `DELETE` on an audit row as the API role fails; a change whose audit insert fails is rolled back |
 | SR-15 | Error responses leaking internals | generic errors (FR-038), same answer for unknown and forbidden resources (FR-039) | tests: a forced database error returns a generic body; unknown and forbidden IDs give the same status and body |
-| SR-16 | Direct calls to the function URL bypassing CloudFront | `AWS_IAM` auth with OAC only (FR-011) | CDK assertion on the function URL auth type and the resource policy principal |
-| SR-17 | Session that never ends | short access tokens, idle and absolute timeouts, revocation on sign-out (FR-025, FR-026) | tests with a fake clock: idle 31 minutes → sign-in required; after sign-out the old cookie → 401 |
+| SR-16 | Direct calls to the API origin bypassing CloudFront | the API origin accepts only requests that came through CloudFront (FR-011, mechanism per open question H) | a deployed check: a direct request to the origin is refused; a CDK assertion on the origin's auth setting |
+| SR-17 | Session that outlives sign-out or inactivity | server-side sessions with idle and absolute expiry and revocation (FR-025, FR-026) | tests with a fake clock: idle 31 minutes → 401; 8 hours → 401; after sign-out the old session cookie → 401 on the next request |
 | SR-18 | Admin area found and probed | not linked, not in sitemap or robots, `noindex` (FR-003, FR-004); access still fully gated by SR-05 | e2e: sitemap and navigation contain no `/admin`; response headers include `noindex` |
+| SR-19 | Open redirect, login CSRF or session fixation in the sign-in flow | single-use, short-lived, browser-bound `state`; PKCE; relative-path redirects only; new session ID at sign-in (FR-023, FR-025) | tests: reused or foreign `state` → rejected; absolute or `//` redirect target → replaced by `/admin`; the session ID changes across sign-in |
+| SR-20 | DNS rebinding or cross-site calls to MCP endpoints | `Origin` allow list and protocol version check (FR-064); bearer token required (FR-036) | tests: disallowed `Origin` → 403; unsupported `Mcp-Protocol-Version` → 400 |
+| SR-21 | Credential confusion (a bearer token used to skip CSRF on a cookie route, or a cookie used on MCP) | one credential kind per route group, both → 400 (FR-036) | tests: cookie on `/api/mcp/*` → 400; bearer on `/api/v1/*` → 400; both → 400 |
+| SR-22 | Salary data reaching an agent or a public response | `jobs:salary:read` is admin-session only (FR-035, FR-066) | test: no MCP tool result and no token-authenticated response contains the salary field |
 
 ---
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: Every `/api/*` route except the health check rejects all five invalid-caller cases of
-  SR-05 in the automated suite, and the suite fails if a new route lacks a declared permission.
-- **SC-002**: No response from `/admin` or `/api/*` is ever stored by CloudFront (verified by headers
-  and CDK assertions).
+- **SC-001**: Every route served by the API, except the public ones of FR-030, rejects all five
+  invalid-caller cases of SR-05 in the automated suite, and the suite fails if a new route lacks a
+  declared permission.
+- **SC-002**: No response from `/admin` or an API path is ever stored by CloudFront (verified by
+  headers and CDK assertions).
 - **SC-003**: No database password, API key or token exists in the repository, SSM or GitHub
   configuration for the API's data access.
-- **SC-004**: An agent can create and move a Kanban card through MCP in under 5 seconds, including a
-  cold start.
-- **SC-005**: The new resources add no more than about $1 a month at current traffic (DSQL free tier,
-  Lambda and Cognito within free usage; *verify* in the plan).
+- **SC-004**: Measured from the MCP client, one `create_card` call completes in under 5 seconds after
+  the API function has been idle for 30 minutes (cold start), and in under 1 second when warm.
+- **SC-005**: The new resources add less than $2 a month at current traffic, checked against the AWS
+  bill one month after release (DSQL free tier, Lambda and Cognito within free usage; *verify* in the
+  plan).
 
 ---
 
@@ -377,8 +433,10 @@ Each has a recommended answer. None is decided until confirmed.
 | A | Kanban visibility | (a) private, in `/admin` only; (b) also a public read-only page with private cards hidden | **(a)**. A public view can follow later as its own feature, with filtering tested in the data layer. |
 | B | Job-search contents | (a) applications tracker only; (b) also contacts, interview events, saved searches | **(a)**. Add the rest after the tracker is in use. |
 | C | Read-only guest accounts (for recruiters) | (a) later; (b) in the first version | **(a)**. The role model (FR-034) allows adding `guest` without changing route code. |
-| D | MCP client authentication in the first version | (a) personal bearer token, stored hashed and revocable; (b) OAuth 2.1 from the start | **(a)**. Cognito has no dynamic client registration, which most MCP OAuth clients expect; revisit when a remote client needs it. |
-| E | Where the existing public `/api/chat` route goes once `/api/*` points to the API | (a) keep it on Next.js through a more specific CloudFront behavior ordered before `/api/*`; (b) move it into the API | **(a)** for now, so this feature doesn't touch the public assistant; (b) when Next.js becomes front end only. |
+| D | MCP client authentication in the first version | (a) personal bearer token, stored hashed and revocable; (b) OAuth 2.1 from the start | **(a)**. It is the smallest attack surface for one user and one client. OAuth needs an authorization server that MCP clients can register with (dynamic client registration or client ID metadata documents); revisit when a remote client needs it. |
+| E | The public `/api/chat` route | (a) stays on Next.js with its own cookie-free behavior, the API serving only its listed paths; (b) moves into the API | **(a)** for now, so this feature doesn't touch the public assistant; (b) when Next.js becomes front end only. |
+| H | How the API origin accepts only CloudFront traffic while letting MCP clients send POST bodies and their own credential header | (a) keep OAC with the function URL if the plan can confirm a CloudFront signing mode that passes the body unsigned and keeps the viewer's credential header; (b) function URL with auth `NONE` and a secret header that CloudFront adds and the guard checks, rotated from SSM; (c) API Gateway HTTP API as origin, with the same secret header | Confirm **(a)** against current AWS documentation in the plan; otherwise **(b)**, the simplest, with the secret never logged and a deployed test that requests without it are refused. |
+| I | A separate subdomain for `/admin` and the API (for example `admin.` and `api.`) once the custom domain exists | (a) yes, so no public page shares their origin; (b) no, rely on the site-wide CSP | **(a)** when the custom domain is set up; until then **(b)** with FR-006. |
 | F | AWS WAF rate-based rule on `/admin*` and `/api/*` | (a) add it; (b) rely on Cognito lockout and app rate limits | **(b)** first: WAF has a fixed monthly cost (*verify*); add (a) if probing shows up in the logs. |
 | G | Database foreign keys versus application checks | (a) foreign keys with `NO ACTION`/`RESTRICT`; (b) relationships checked in application code only | **(a)** where child counts are small (card → column → board), decided per relationship in the plan. |
 
@@ -399,5 +457,7 @@ Each has a recommended answer. None is decided until confirmed.
 - The site keeps its current CloudFront distribution and domain; Cognito callback URLs are updated if
   the domain changes.
 - One admin user; traffic is personal use plus occasional visitors to the public site.
+- The AWS account's Lambda concurrency quota may be as low as 10; the site's and the API's reserved
+  concurrency must fit inside it (the plan checks the current quota).
 - Aurora DSQL, Cognito and the Nest Lambda stay within their free usage at this traffic (*verify*
   current pricing in the plan).
