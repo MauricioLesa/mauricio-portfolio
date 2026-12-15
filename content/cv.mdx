@@ -1,50 +1,66 @@
 ---
 name: Mauricio Leaño Salles
 alternateNames: [Mauricio Leaño, Mauricio Leano, Mauricio Leano Salles]
-headline: Software Engineer · Full-Stack and Applied AI (Node.js, React, AWS)
-location: Cochabamba, Bolivia (remote, GMT-4)
+headline: Software Engineer | Applied AI
+location: Cochabamba, Bolivia (UTC−4) | Remote
 publicEmail: maulsalles@gmail.com
 experience:
   - company: Jalasoft
     role: Software Engineer
     start: "2025-09"
     end: "2026-11"
+    summary: Built REST APIs in Node.js (Express) and C# for web applications using PostgreSQL, MongoDB and Redis.
+    highlights: []
+    groups:
+      - heading: US client / Application modernization
+        highlights:
+          - Built shared navigation between .NET Razor Pages and React during a phased migration. Worked with the client team to release the new TypeScript pages alongside existing ones.
+          - Reviewed generated code and verified role-based permissions by testing the original and migrated pages.
+          - Helped write and review Claude Code skills that guided the migration of data access, application state and UI components.
+          - Prototyped a WebGL renderer for thousands of visual elements, with a React fallback for unsupported browsers. Presented performance and compatibility trade-offs to management.
+      - heading: Internal products / Reliability and performance
+        highlights:
+          - Fixed a race condition in a React, Express and MongoDB application by using transactions and limiting each user to one pending update at a time. This prevented duplicate and out-of-order updates.
+          - Reduced page memory usage with pagination. Diagnosed and fixed a separate React memory leak using Chrome DevTools heap snapshots.
+  - company: Jalasoft
+    role: Software Engineer Trainee
+    start: "2025-04"
+    end: "2025-08"
     highlights:
-      - Worked remotely and fully in English inside the teams of two US clients, on large production web applications.
-      - Built new REST APIs and features end to end across React and Next.js front ends and Node.js (Express) and C# back ends, with PostgreSQL, MongoDB and Redis.
-      - Improved the performance of slow list views and code paths, and changed existing features as client needs evolved.
-      - Migrated 10+ pages of a .NET Razor Pages front end to React with the team, using layered Claude Code skills (one per architectural layer); a typical page took about a day including review.
+      - Built chat and file uploads with TypeScript, React and Express. Used Prisma to access PostgreSQL and stored uploaded files in Azure.
+      - Used Keycloak for identity management and Elasticsearch for search.
+      - Wrote Azure Bicep templates to provision a database, virtual machines and an API gateway.
   - company: Universidad Mayor de San Simón (UMSS)
-    role: Intern
+    role: Software Engineering Intern
     start: "2022-03"
-    end: "2023-01"
+    end: "2022-06"
     highlights:
-      - Maintained and built new features on a distributed back end in PHP and Java (Spring Boot) that served several of the university's web applications and internal tools.
+      - Worked with university staff to preserve keyboard shortcuts and familiar workflows while moving a desktop application to the web.
+      - Maintained Java (Spring Boot) and PHP services. Built CRUD endpoints using existing session controls and fixed a SQL injection vulnerability.
 skills:
   - group: Languages
-    items: [TypeScript, JavaScript, Python, SQL, C# (working knowledge)]
-  - group: Backend
-    items: [Node.js, Express, REST APIs, PostgreSQL, MongoDB, Redis]
+    items: [TypeScript, JavaScript, SQL, "C#", Java, PHP, Python]
+  - group: Backend and data
+    items: [Node.js, Express.js, REST APIs, PostgreSQL, Prisma, MongoDB, Redis, Elasticsearch, Keycloak]
   - group: Frontend
-    items: [React, Next.js, Redux, React Query]
-  - group: Cloud and DevOps
-    items: ["AWS (Lambda, CloudFront, S3, DynamoDB, CDK)", GitHub Actions]
-  - group: From the internship
-    items: [PHP, Java, Spring Boot]
-  - group: From personal projects and a bootcamp
-    items: [Docker, RabbitMQ]
-  - group: AI engineering
-    items: [Claude API, tool calling and agent loops, streaming (SSE), guardrails, evals, Claude Code, PyTorch, OpenCV]
-  - group: Languages spoken
-    items: [Spanish (native), English (B2)]
+    items: [React, Next.js, React Query, Redux]
+  - group: AI and machine learning
+    items: [PyTorch, OpenCV, NumPy, Claude API, tool calling, LLM evaluations]
+  - group: Cloud and tools
+    items: ["AWS (Lambda, CloudFront, DynamoDB, CDK)", Azure Bicep, Docker, Git, GitHub Actions, Vitest]
+  - group: Spoken languages
+    items: [Spanish (native), English (daily collaboration with a US client team)]
 education:
-  - institution: Universidad Mayor de San Simón (UMSS), Cochabamba
-    degree: "Systems Engineering degree. Final project: video frame interpolation with a small neural network (Python, PyTorch, OpenCV, NumPy)"
+  - institution: Universidad Mayor de San Simón
+    degree: Bachelor's degree in Systems Engineering
     year: 2024
-pdfVersion: "1.2.0"
+    details:
+      label: Thesis (2022–2024)
+      text: Built a frame interpolation model for animation. Estimated motion by grouping regions of similar color and trained a convolutional neural network in PyTorch to refine the optical flow.
+pdfVersion: "1.3.0"
 ---
 
-Software engineer with a systems engineering degree and about 14 months of professional experience at Jalasoft, working inside the teams of two US clients, remotely and in English. I build across React and Next.js front ends and Node.js and C# back ends, with PostgreSQL, MongoDB and Redis.
+Software engineer with a systems engineering degree and about 20 months at Jalasoft: a trainee period building chat, file uploads and search, then a software engineer role on a US client's application modernization and on internal products, remotely and in English. I build React front ends and Node.js and C# back ends, with PostgreSQL, MongoDB and Redis.
 
 I use AI coding agents every day to move fast, and I rely on fundamentals to keep the result right: I read and debug code I didn't write, work from a spec, review every change, and test AI features with evals.
 
