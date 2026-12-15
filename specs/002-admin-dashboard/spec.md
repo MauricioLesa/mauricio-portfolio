@@ -191,7 +191,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   no `unsafe-inline` scripts, `base-uri 'none'`, `frame-ancestors 'none'` and `form-action 'self'`
   plus the Cognito domain, because public pages share an origin with `/admin` and the API. Public
   pages stay statically cacheable by using hash-based script allowances (`'strict-dynamic'` with
-  script hashes or subresource integrity); `/admin` may use per-request nonces.
+  script hashes or subresource integrity); the static `/admin` shell (FR-002) uses the same approach.
 
 **Hosting and delivery**
 
@@ -203,7 +203,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   plan (open question H), because CloudFront Origin Access Control on a Lambda function URL, as used
   by the site today, needs a client-computed `x-amz-content-sha256` header on every POST and signs the
   `Authorization` header itself; MCP clients can't add the first and would lose the second.
-- **FR-012**: CloudFront behaviors for `/admin*` and the API paths MUST use a caching-disabled
+- **FR-012**: CloudFront behaviors for `/admin*` and the API paths MUST use a caching-disabled or zero-TTL custom
   policy. Their origin request policy MUST forward the cookies, `Origin`, `Content-Type`, `Accept`,
   the CSRF header and `Mcp-Protocol-Version`, and MUST NOT forward `Host`. The
   personal access token travels in `Authorization` only if the chosen origin (open question H) and a
@@ -309,7 +309,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   number of times, and MUST use UUID primary keys.
 - **FR-055**: Queries MUST use parameterised statements through the ORM. No SQL MUST be built by
   concatenating input.
-- **FR-056**: Logs MUST redact the `Authorization`, `Cookie` and `Set-Cookie` headers, query strings
+- **FR-056**: Logs MUST redact the credential header (`Authorization` or the custom header of FR-012), the `Cookie` and `Set-Cookie` headers, query strings
   of `/api/auth/*`, tokens and request bodies, MUST NOT store raw client IP addresses, and MUST have a
   retention period (30 days unless the plan justifies another). CloudFront access logs, if enabled,
   MUST exclude query strings and cookies.
@@ -403,7 +403,7 @@ turns each into a task.
 | SR-05 | Broken access control on a route | global deny-by-default guard (FR-030), declared permission per route (FR-033) | a test enumerates every API route and calls it anonymous, with an expired session, a revoked session, a revoked token and a token with the wrong scope; each must fail |
 | SR-06 | Forged or confused Cognito token (wrong pool, wrong client, ID token instead of access token, `alg` tricks) | full claim checks with a maintained JWT library pinned to RS256 (FR-031) | tests with tokens from another issuer, another client, `token_use=id`, `alg: none`, expired beyond the skew → rejected, no session created |
 | SR-07 | Leaked MCP token | hashed storage, prefix for secret scanning, scopes, 90-day maximum expiry, instant revocation, audit (FR-040 to FR-042, FR-053) | tests: revoked → 401; out-of-scope call → 403; database row holds no plaintext token; GitHub secret scanning enabled with a custom pattern for the prefix |
-| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster (never `DbConnectAdmin`) and read its own parameters; migrations use their own role (FR-015, FR-051); each deploy role and execution role is limited to its stack (FR-014) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs, no `DbConnectAdmin` on the API role; `cdk-nag` or an equivalent check in CI; a test that the site deploy role is denied changes to the API stack |
+| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster (never `DbConnectAdmin`), read its own parameters, and encrypt/decrypt with the FR-024 key; migrations use their own role (FR-015, FR-051); each deploy role and execution role is limited to its stack (FR-014) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs, no `DbConnectAdmin` on the API role; `cdk-nag` or an equivalent check in CI; a test that the site deploy role is denied changes to the API stack |
 | SR-09 | SQL or other injection | ORM with parameterised queries (FR-055), schema validation with unknown fields rejected (FR-037) | tests send injection payloads and unknown fields → 400, data unchanged; a lint rule forbids raw SQL helpers outside the migrations folder |
 | SR-10 | Brute force, credential stuffing or request floods | Cognito lockout and MFA required (FR-021); cheap rejection of malformed tokens before any database call (FR-032); reserved concurrency on the API (FR-067); AWS WAF rate rule if within the cost ceiling (open question F) | CDK assertions on the pool's MFA setting and the API's reserved concurrency; test: a malformed token is rejected with no database call |
 | SR-11 | Compromised dependency or Action in CI or deploy | Actions pinned to commit SHAs; `npm ci` with the lockfile; Dependabot alerts; deploys only from GitHub environments that allow only `main` and need approval; separate least-privilege deploy roles (FR-013, FR-014) | CI check that every `uses:` is a 40-character SHA; each OIDC trust policy limited to the repository's OIDC subject prefix (as in `infra/lib/github-deploy-stack.ts`) plus `:environment:<name>`, checked by a CDK assertion; environment branch rules checked once by hand and recorded |
