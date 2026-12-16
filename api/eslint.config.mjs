@@ -3,6 +3,13 @@ import tseslint from 'typescript-eslint';
 
 // Import boundaries of the hexagonal layout (specs/002-admin-dashboard research R13). Written as bans
 // of everything outside an allow-list: packages and node: modules, and relative paths that leave it.
+// domain/ and application/ stay flat (only application/ports/ below them), so `../` always leaves the folder.
+/** Paths that climb after descending (`a/../b`) or start with `./..` could slip past the patterns below. */
+const NORMALIZED_PATHS_ONLY = {
+  regex: '(^\\./\\.\\.)|(^|/)[^./][^/]*/(.*/)?\\.\\.(/|$)',
+  message: 'Write relative imports without ./.. or a/../b.',
+};
+
 const NO_PACKAGES = { regex: '^[^.]', message: 'domain/ and application/ may not import packages or node: modules.' };
 
 /** domain/ may import its own folder, its module's domain/ and shared/domain/ only. */
@@ -29,11 +36,11 @@ export default defineConfig([
   },
   {
     files: ['src/**/domain/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [NO_PACKAGES, DOMAIN_ALLOWED_ONLY] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [NORMALIZED_PATHS_ONLY, NO_PACKAGES, DOMAIN_ALLOWED_ONLY] }] },
   },
   {
     files: ['src/**/application/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [NO_PACKAGES, APPLICATION_ALLOWED_ONLY] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [NORMALIZED_PATHS_ONLY, NO_PACKAGES, APPLICATION_ALLOWED_ONLY] }] },
   },
   globalIgnores(['dist/**']),
 ]);

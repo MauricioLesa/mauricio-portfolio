@@ -39,4 +39,17 @@ describe('JsonLogger', () => {
     logger.info('sign-in failed', { cookie: 'secret', reason: 'state_mismatch' });
     expect(lines[0]).toMatchObject({ cookie: '[redacted]', reason: 'state_mismatch' });
   });
+
+  it('never lets a field overwrite time, level or msg', () => {
+    const { logger, lines } = capture('info');
+    logger.info('real', { level: 'debug', msg: 'fake', time: 'never' });
+    expect(lines[0]).toMatchObject({ level: 'info', msg: 'real' });
+    expect(lines[0]!.time).not.toBe('never');
+  });
+
+  it('writes a fallback line when a field cannot be serialised', () => {
+    const { logger, lines } = capture('info');
+    logger.info('with bigint', { count: 10n });
+    expect(lines[0]).toMatchObject({ level: 'info', msg: 'log_entry_not_serializable' });
+  });
 });

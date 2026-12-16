@@ -47,13 +47,21 @@ export class JsonLogger implements LoggerService {
 
   private write(level: LogLevel, message: unknown, context: unknown[]): void {
     if (LEVEL_ORDER[level] < LEVEL_ORDER[this.minimumLevel]) return;
-    const entry: LogFields = { time: new Date().toISOString(), level, ...describeMessage(message) };
+    const fields: LogFields = {};
     for (const item of context) {
-      if (typeof item === 'string') entry.context = item;
-      else if (item instanceof Error) entry.error = describeError(item);
-      else if (item && typeof item === 'object') Object.assign(entry, item);
+      if (typeof item === 'string') fields.context = item;
+      else if (item instanceof Error) fields.error = describeError(item);
+      else if (item && typeof item === 'object') Object.assign(fields, item);
     }
-    this.writeLine(JSON.stringify(redact(entry)));
+    // time, level and msg come last, so no field can overwrite them.
+    const entry: LogFields = { ...fields, ...describeMessage(message), time: new Date().toISOString(), level };
+    let line: string;
+    try {
+      line = JSON.stringify(redact(entry));
+    } catch {
+      line = JSON.stringify({ time: entry.time, level, msg: 'log_entry_not_serializable' });
+    }
+    this.writeLine(line);
   }
 }
 

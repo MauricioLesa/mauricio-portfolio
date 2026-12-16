@@ -31,8 +31,10 @@ describe('domain/ import boundaries', () => {
     '../../config/config.js',
     '../../shared/adapters/system-clock.js',
     '../../kanban/domain/card.js',
+    './../application/x.js',
+    '../domain/../adapters/x.js',
   ])('rejects %s', async (path) => {
-    expect(await importErrors(file, path)).toBe(1);
+    expect(await importErrors(file, path)).toBeGreaterThan(0);
   });
 });
 
@@ -62,7 +64,9 @@ describe('application/ import boundaries', () => {
     '../../shared/adapters/crypto-random-source.js',
     '../../kanban/application/move-card.js',
     '../../kanban/domain/card.js',
+    './../adapters/x.js',
+    '../../shared/domain/../adapters/x.js',
   ])('rejects %s', async (path) => {
-    expect(await importErrors(useCase, path)).toBe(1);
+    expect(await importErrors(useCase, path)).toBeGreaterThan(0);
   });
 });

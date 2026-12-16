@@ -5,14 +5,14 @@ describe('redact', () => {
   it('replaces sensitive keys at any depth, whatever their case', () => {
     const input = {
       headers: { Authorization: 'Bearer abc', Cookie: 'a=b', 'X-CSRF-Token': 'c', 'X-Forwarded-For': '1.2.3.4', accept: 'json' },
-      tokens: [{ refresh_token: 'r', id_token: 'i' }],
+      grants: [{ refresh_token: 'r', id_token: 'i' }],
       query: { code: 'c', state: 's' },
       body: { text: 'hi' },
       ip: '1.2.3.4',
     };
     expect(redact(input)).toStrictEqual({
       headers: { Authorization: REDACTED, Cookie: REDACTED, 'X-CSRF-Token': REDACTED, 'X-Forwarded-For': REDACTED, accept: 'json' },
-      tokens: [{ refresh_token: REDACTED, id_token: REDACTED }],
+      grants: [{ refresh_token: REDACTED, id_token: REDACTED }],
       query: { code: REDACTED, state: REDACTED },
       body: REDACTED,
       ip: REDACTED,
@@ -34,6 +34,23 @@ describe('redact', () => {
     const input = { cookie: 'x' };
     redact(input);
     expect(input).toStrictEqual({ cookie: 'x' });
+  });
+});
+
+describe('redact key matching', () => {
+  it.each(['accessToken', 'refreshToken', 'idToken', 'clientSecret', 'sessionId', 'apiKey', 'x-api-key', 'x-real-ip', 'remoteAddress', 'X_CSRF_TOKEN', 'Set-Cookie'])(
+    'redacts %s',
+    (key) => {
+      expect(redact({ [key]: 'value' })).toStrictEqual({ [key]: REDACTED });
+    },
+  );
+
+  it.each(['status', 'method', 'path', 'durationMs', 'reason', 'context'])('keeps %s', (key) => {
+    expect(redact({ [key]: 'value' })).toStrictEqual({ [key]: 'value' });
+  });
+
+  it('removes credentials from connection strings in text', () => {
+    expect(redact('connect postgres://api:s3cret@db.example:5432/app failed')).toBe(`connect postgres://${REDACTED}@db.example:5432/app failed`);
   });
 });
 
