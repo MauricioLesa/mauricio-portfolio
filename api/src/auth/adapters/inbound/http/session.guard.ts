@@ -26,7 +26,7 @@ function refuse(status: number, code: string): HttpException {
 }
 
 /** Reads a single-valued header. */
-function header(request: GuardedRequest, name: string): string | undefined {
+export function header(request: GuardedRequest, name: string): string | undefined {
   const value = request.headers[name];
   return Array.isArray(value) ? value[0] : value;
 }

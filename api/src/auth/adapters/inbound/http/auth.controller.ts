@@ -15,19 +15,19 @@ import {
   signInCookie,
 } from './auth-cookies.js';
 import { Public, RequireSession } from './permission.decorators.js';
-import type { GuardedRequest } from './session.guard.js';
+import { type GuardedRequest, header } from './session.guard.js';
 
 /** Where a failed sign-in lands, with no detail (contract: callback). */
 export const SIGN_IN_FAILED_URL = '/admin/signed-out?reason=signin_failed';
 
-/** The response methods the controller uses. */
-interface RedirectingResponse {
+/** The response methods the controller uses: setting cookies and redirecting. */
+interface CookieResponse {
   setHeader(name: string, value: string | string[]): void;
   redirect(status: number, url: string): void;
 }
 
-/** A query value only when it was sent once, as text. */
-function single(value: unknown): string | undefined {
+/** A query value when it was sent once as text; a repeated or nested parameter counts as missing. */
+function textQueryValue(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -43,8 +43,8 @@ export class AuthController {
 
   @Get('login')
   @Public()
-  login(@Query('returnTo') returnTo: unknown, @Res() response: RedirectingResponse): void {
-    const { redirectUrl, signIn } = this.startSignIn.execute({ returnTo: single(returnTo) });
+  login(@Query('returnTo') returnTo: unknown, @Res() response: CookieResponse): void {
+    const { redirectUrl, signIn } = this.startSignIn.execute({ returnTo: textQueryValue(returnTo) });
     response.setHeader('Set-Cookie', signInCookie(signIn));
     response.redirect(302, redirectUrl);
   }
@@ -55,13 +55,13 @@ export class AuthController {
     @Query('code') code: unknown,
     @Query('state') state: unknown,
     @Req() request: GuardedRequest,
-    @Res() response: RedirectingResponse,
+    @Res() response: CookieResponse,
   ): Promise<void> {
-    const cookies = typeof request.headers.cookie === 'string' ? request.headers.cookie : undefined;
+    const cookies = header(request, 'cookie');
     const result = await this.completeSignIn.execute({
       signIn: parseSignInCookie(readCookie(cookies, SIGN_IN_COOKIE)),
-      code: single(code),
-      state: single(state),
+      code: textQueryValue(code),
+      state: textQueryValue(state),
       previousSessionKey: readCookie(cookies, SESSION_COOKIE),
     });
     if (!result.ok) {
@@ -84,8 +84,9 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @RequireSession()
-  async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: RedirectingResponse): Promise<void> {
-    const cookies = typeof request.headers.cookie === 'string' ? request.headers.cookie : undefined;
+  async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: CookieResponse): Promise<void> {
+    const cookies = header(request, 'cookie');
+    // If the store is down this throws and answers 500 without clearing the cookies: the session is still live.
     const result = await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
     if (result.signedOut && !result.providerRevoked) this.logger.warn('provider_revoke_failed');
     response.setHeader('Set-Cookie', clearedSessionCookies());

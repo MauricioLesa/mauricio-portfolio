@@ -3,7 +3,8 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import { ROUTE_ACCESS } from './permission.decorators.js';
 
-/** Every route handler, as `Controller.method`, that declares neither public access, a session nor a permission (FR-033, SC-001). */
+/** Every route handler, as `Controller.method`, that declares neither public access, a session nor a permission (FR-033, SC-001).
+ * Checks the controller's own methods; an inherited handler is still refused by the guard at runtime. */
 export function findUndeclaredRoutes(app: INestApplicationContext): string[] {
   const undeclared: string[] = [];
   for (const module of app.get(ModulesContainer).values()) {

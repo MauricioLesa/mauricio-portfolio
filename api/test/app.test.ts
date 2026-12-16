@@ -91,6 +91,12 @@ describe('request log', () => {
     expect(output).not.toContain(session.sessionKey);
   });
 
+  it('never writes a bearer value or cookie to the log', async () => {
+    await testApp.send('/api/health', { headers: { Authorization: 'Bearer secret-token', cookie: '__Host-session=secret-cookie' } });
+    await nextRequestLog();
+    expect(testApp.logLines.join('\n')).not.toMatch(/secret-(token|cookie)/);
+  });
+
   it('logs a 4xx at warn level', async () => {
     await testApp.send('/api/unknown');
     expect(await nextRequestLog()).toMatchObject({ level: 'warn', path: '/api/unknown', status: 404 });

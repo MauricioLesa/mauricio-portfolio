@@ -65,11 +65,20 @@ describe('access-control matrix', () => {
 
   it('refuses a cookie write from another origin or without one, before reading the session', async () => {
     const { sessionKey, csrfToken } = await testApp.signIn();
+    const { sessionStore } = testApp;
+    let lookups = 0;
+    const findByKey = sessionStore.findByKey.bind(sessionStore);
+    sessionStore.findByKey = async (key) => {
+      lookups += 1;
+      return findByKey(key);
+    };
     for (const origin of [undefined, 'https://evil.example']) {
       const headers: Record<string, string> = { cookie: `__Host-session=${sessionKey}`, 'X-CSRF-Token': csrfToken };
       if (origin) headers.Origin = origin;
       expect((await testApp.send('/api/auth/logout', { method: 'POST', headers })).status).toBe(403);
     }
+    sessionStore.findByKey = findByKey;
+    expect(lookups).toBe(0);
   });
 
   it('refuses a cookie write with a wrong CSRF token', async () => {
