@@ -1,338 +1,211 @@
-> **Superseded** (2026-12-15): describes the earlier Next.js-only design; [spec.md](./spec.md) now specifies a NestJS API, and this file is rewritten after that spec is approved.
+# Tasks: Private API and Admin Area (stages 1 and 2)
+
+**Input**: [plan.md](./plan.md), [research.md](./research.md), [data-model.md](./data-model.md),
+[contracts/api-stages-1-2.md](./contracts/api-stages-1-2.md), [quickstart.md](./quickstart.md).
+
+**Format**: `- [ ] T### [P?] Description (covers) → verified by`. `[P]` means it can be done in
+parallel with the other `[P]` tasks of the same PR. Each `### PR` heading is one pull request.
+**Owner** marks a step only the repository owner can do.
 
 ---
 
-description: "Task list for the private dashboard: Phase 1 (identity and access) in detail, later phases as outline epics"
----
+## Stage 1: server and delivery path
 
-# Tasks: Private Dashboard, Login, Roles and Security
+Goal: an empty NestJS server answers through the real CloudFront distribution, deployed by its own
+workflow and role; open question H settled by a deployed check. No security features yet.
 
-**Input**: [spec.md](./spec.md), [plan.md](./plan.md), [research.md](./research.md)
+### PR 1.1: API workspace and placeholder server
 
-**Status**: Draft. Phase 1 tasks assume the recommended answers to spec Q2 to Q7 (7-day guests, two
-Cognito pools, email one-time codes for guests, passkey + TOTP for the admin, `/dashboard` on a second
-Lambda function). Tasks that depend on an answer say so; if Mauricio answers differently, those tasks
-change before any epic starts.
+- [ ] T001 Amend the constitution's technology section to add "NestJS for the private API in `api/`" (version bump, sync report); add `api` to the root `workspaces` (constitution VIII) → review
+- [ ] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace api lint` and `typecheck` pass
+- [ ] T003 `api/src/main.ts` and `app.module.ts`: Express platform, port from `PORT`, `x-powered-by` off, JSON body limit 100 KB, graceful shutdown (FR-001) → unit test boots the app with `@nestjs/testing`
+- [ ] T004 [P] `GET /api/health` returning only status and a 7-character commit (FR-005) → unit test asserts the exact body keys
+- [ ] T005 [P] Placeholder endpoints of the contract with a zod validation pipe (unknown fields and oversize bodies rejected) (FR-037) → unit tests: valid → 200; unknown field → 400; 101 KB → 413
+- [ ] T006 [P] A response interceptor adding `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, and no CORS (FR-004, FR-036 no CORS part) → unit test over every route checks the headers and the absence of `Access-Control-*`
 
-**Tests**: required by the constitution (Principle I). Within each milestone, write the tests first and
-confirm they fail before implementing.
+### PR 1.2: API CI
 
-**Infrastructure rule (Principle V)**: tasks under `infra/` write CDK code and CDK assertion tests
-only. Agents never run `cdk deploy`, never create Cognito users, SSM parameters, secrets or AWS
-resources. The owner reviews the diff, runs `cdk diff` and deploys (by hand or through the PR #22
-workflow).
+- [ ] T007 `.github/workflows/api-ci.yml`: on pull requests and pushes that change `api/**`, `package-lock.json` or the workflow; also `workflow_call`; `contents: read` only; Actions pinned to SHAs; `npm ci`, lint, type check, test (FR-013 checks, SR-11) → the workflow runs on this PR; a docs-only PR doesn't trigger it
+- [ ] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged in duration; the site's `package:lambda` guard test fails if `api/` appears in the site zip
 
-**Fake mode**: every task must work with `AWS_MODE=fake` (dev, CI, e2e) through the fake identity
-provider and in-memory stores; no test touches AWS or Cognito.
+### PR 1.3: Lambda packaging
 
-## Format: `[ID] [P?] [Story] Description`
+- [ ] T009 `api/scripts/package-lambda.ts`: `nest build`, stage `dist/` with production dependencies only, a start script for the Lambda Web Adapter (`AWS_LWA_PORT`), write `infra/.build/api.zip`; refuse to package `test/`, `src/`, `.env*` (FR-001) → unit test of the guard; the zip lists no forbidden paths
+- [ ] T010 Smoke test the package in `api-ci.yml`: run the staged server, `curl` health and the placeholder routes → CI step passes
 
-- **[P]**: can run in parallel (different files, no dependency on unfinished tasks)
-- **[Story]**: US1 (admin sign-in), US2 (guests) from spec.md
+### PR 1.4: API stack
 
-## Epics
+- [ ] T011 `infra/bin/api.ts` and `infra/lib/api-stack.ts`: the API function (Node 22, arm64, 512 MB, Web Adapter layer, `COMMIT` env), role under IAM path `/portfolio-api/`, log group with 30-day retention, tag `project=portfolio-api` on every resource (FR-010, FR-056 retention) → CDK assertions
+- [ ] T012 Origin access per open question H option (a). Read the current CloudFront documentation for the Lambda origin with OAC signing mode `always-amz-auth`, and record in research.md exactly which resource it needs (function URL or function) and which permission. Grant invoke only to the distribution ID from context `distributionId` (FR-011, SR-16) → CDK assertions on the auth type and the permission's source ARN
+- [ ] T013 [P] `reservedConcurrency` context, default 0 until the quota is raised; output `ApiOriginDomain` (FR-067) → CDK assertions for 0 and for a set value
+- [ ] T014 [P] CDK assertion tests: no `*` action, resources named, role path, retention, tags, outputs (SR-08 for this stack) → `npm test --prefix infra`
 
-Each epic is one branch, one worktree and, when finished, one PR into `main` (coordinator rules).
+### PR 1.5: Deploy separation
 
-| Order | Epic | Phase | Tasks | Owns | Depends on |
-|---|---|---|---|---|---|
-| 1 | `epic/identity-core` | 1 | T001 to T046 | `src/server/auth/**`, `src/app/dashboard/**`, `src/app/api/dashboard/**`, `src/proxy.ts`, `next.config.ts` and `src/shared/cache.ts` (dashboard exclusions), `src/app/robots.ts`, `src/server/limits/rateLimit.ts` (new kinds), `src/server/config.ts`, `.env.example`, tests for all of these | spec Q2 to Q7 answered |
-| 1 | `epic/identity-infra` | 1 | T050 to T066 | `infra/lib/identity.ts`, `infra/lib/portfolio-stack.ts`, `infra/test/**`, `jobs/**`, `scripts/package-lambda.ts` (jobs bundle) | T001 to T004 (env names); PR #22 merged preferred; may run alongside `identity-core` M2 onward (no shared files) |
-| 2 | `epic/metrics-dashboard` | 2 | outline (M1 below) | `src/server/metrics/**`, `src/server/costs/**`, `src/app/dashboard/metrics/**`, `src/app/dashboard/costs/**`, jobs, infra IAM | Phase 1 merged |
-| 3 | `epic/kanban-mcp` | 3 | outline | `src/server/kanban/**`, `src/server/auth/tokens-pat.ts`, `src/app/dashboard/kanban/**`, `mcp/**` | Phase 1 merged; spec Q1, Q8 |
-| 4 | `epic/content-store` then `epic/content-editor` | 4 | outline | `src/server/content/**`, `src/components/Markdown.tsx`, `scripts/content-checks.ts`, `src/app/dashboard/content/**`, public pages' data reads | Phase 1 merged; spec Q10 |
+- [ ] T015 `infra/bin/api-bootstrap.ts` and `lib/api-bootstrap-stack.ts`: the `papi` execution policy (allow list of research R4) and the guardrail deny policy for the default bootstrap; check which create actions allow tag conditions and record it in research R4 (FR-014) → CDK assertions: allow list has only the named services; the deny covers DSQL, KMS key administration, Cognito, IAM under `/portfolio-api/` and the `ApiStack` stack
+- [ ] T016 `GithubDeployStack`: add the API deploy role, trusted only by `<OIDC subject prefix>:environment:AWS deploy API`, allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles; 1-hour sessions; output `ApiDeployRoleArn` (FR-013, FR-014, SR-11) → CDK assertions on the trust condition and the policy
+- [ ] T017 Extend the existing environment-name test so each workflow's `environment:` matches its role's trust subject (SR-11) → infra test
+- [ ] T018 `docs/deploy-api.md`: the bootstrap commands, the guardrail re-bootstrap command, and the one-time negative check (from the site's deploy chain, `cdk deploy ApiStack` is denied) → **Owner** runs the check and records the result in the PR
 
-001 overlap: T105 (security headers and CSP) of `specs/001-portfolio-site/tasks.md` is still open in
-`epic/polish`. T062 below implements it; when it lands, tick T105 in 001's tasks.md in the same
-commit, and `epic/polish` drops it.
+### PR 1.6: Site routes to the API
 
----
+- [ ] T019 `bin/portfolio.ts` reads `apiOriginDomain` context; `portfolio-stack.ts` adds the API origin and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when the value is set (FR-010, FR-014) → CDK assertions with and without the value
+- [ ] T020 API behaviors' policies: caching disabled (or a zero-TTL cache policy that includes `Authorization`, if T012's documentation requires it for option (a)); origin request policy forwarding all cookies, `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token`, `Mcp-Protocol-Version`, never `Host`; `/api/*` and its policy unchanged (FR-012, SR-04) → CDK assertions on order, origins, TTLs, header lists; the existing `/api/chat` assertions still pass
+- [ ] T021 `deploy.yml` passes `-c "apiOriginDomain=$API_ORIGIN_DOMAIN"` from a repository variable; `docs/deploy.md` lists it as optional → workflow lint; site deploy without the variable is unchanged
 
-## Phase 1: Identity and access
+### PR 1.7: API deploy workflow
 
-### Milestone M1: Setup and safety fixes (epic/identity-core)
+- [ ] T022 `.github/workflows/deploy-api.yml`: manual start only, `main` only, calls `api-ci.yml`, a build job with no `id-token` that uploads `api.zip`, a deploy job in environment `AWS deploy API` with `id-token: write` running `cdk deploy ApiStack --app "npx tsx bin/api.ts"`; concurrency group `deploy-api`; SHA pins (FR-013, SR-11) → workflow lint; the SHA-pin check covers it
+- [ ] T023 `docs/deploy-api.md`: setup, the GitHub environment and its secret and variables, rollback, and what never to do (no long-lived keys) → review
 
-**Purpose**: changes that must exist before any private page does, and the fake identity provider
-every later test uses.
+### PR 1.8: The deployed origin check (open question H)
 
-- [ ] T001 Add the Phase 1 variables to `.env.example` with descriptions and no values (plan.md "New
-  environment variables"), and to the zod schema in `src/server/config.ts` as optional keys required by
-  their modules via `requireConfig`. Unit tests in `tests/unit/server/config.test.ts`: unset values
-  keep the public site working; `GUEST_DEFAULT_DAYS` ≤ `GUEST_MAX_DAYS`; errors name keys, never values.
-- [ ] T002 Add dependencies with the reasons from plan.md Constitution Check: `aws-jwt-verify`,
-  `@aws-sdk/client-cognito-identity-provider`, `@aws-sdk/client-sns` (same version line as the other
-  `@aws-sdk/*` packages). Pin exact versions like the rest of `package.json`.
-- [ ] T003 Test first, then fix: `tests/e2e/seo-and-caching.spec.ts` gains cases asserting
-  `/dashboard`, `/dashboard/sign-in` and `/api/dashboard/v1/me` answer `Cache-Control: no-store` and
-  `X-Robots-Tag: noindex`, and that public pages keep `PAGE_CACHE_CONTROL`. Then change the catch-all
-  source in `next.config.ts` to exclude `dashboard` and `api/`, add the `/dashboard/:path*` header entry,
-  and add the constants to `src/shared/cache.ts`. Read `node_modules/next/dist/docs/01-app/03-api-reference/05-config/01-next-config-js/headers.md` first.
-- [ ] T004 Test first: `robots.txt` disallows `/dashboard` and `/api/`; the sitemap never lists a
-  dashboard URL. Update `src/app/robots.ts`.
-- [ ] T005 [P] Move `sha256Hex` from `src/components/chat/sseClient.ts` to `src/shared/request-hash.ts`
-  (shared by the chat client and the dashboard API helper); existing chat tests must stay green.
-- [ ] T006 Write `tests/unit/server/auth/fake-idp.test.ts`, then `src/server/auth/fake-idp.ts`: an
-  in-memory identity provider for both pools (users, groups, enabled flag, an RS256 key pair generated
-  per process, a JWKS, authorize/token/revoke endpoints served by a dev-only route
-  `src/app/api/dashboard/auth/fake/[...path]/route.ts`). It refuses to run unless `AWS_MODE=fake` and
-  `NODE_ENV !== 'production'`; seeded users: one admin, one active guest, one expired guest.
-- [ ] T007 Gates: `npm run typecheck`, `npm run lint`, `npm test`, `npx playwright test tests/e2e/seo-and-caching.spec.ts`. Commit `feat(identity-core): setup, cache and robots exclusions, fake IdP (T001-T006)`.
+- [ ] T024 `scripts/check-api-origin.ts` and `npm run check:api-origin` (research R12). Checks via CloudFront:
+  - health → 200 with only status and commit;
+  - `POST /api/v1/placeholder/echo` with a JSON body → byte count echoed;
+  - the same with `Authorization: Bearer check` → `authorizationHeaderPresent: true`;
+  - the same for `GET /api/v1/placeholder` with the header;
+  - `/api/chat` answers as before;
+  - response headers carry no-store and `X-Cache` is never `Hit`.
+  Directly to the origin: refused (FR-011, FR-012, SR-04, SR-16) → unit test of the script against a local fake server.
+- [ ] T025 **Owner** deploys (quickstart stage 1 steps 1 to 7) and runs the check; record the output and the cold-start time in the PR; mark open question H decided in spec.md; remove the `authorizationHeaderPresent` field → all rows `ok`
 
-### Milestone M2: Policy layer (epic/identity-core)
+### PR 1.9: Fallback H(b), only if T025 fails for option (a)
 
-- [ ] T010 [P] Write `tests/unit/server/auth/permissions.test.ts`, then `src/server/auth/permissions.ts`:
-  the `Permission` union for Phase 1 (`dashboard:view`, `self:read`, `self:signout`, `users:read`,
-  `users:write`, `sessions:read`, `sessions:end`, `audit:read`) and a frozen `ROLE_PERMISSIONS`. Tests:
-  guest has only `dashboard:view`, `self:read`, `self:signout`; no guest permission other than
-  `self:signout` changes state; unknown roles have nothing. Leave a comment that Phase 2 adds
-  `metrics:read` (guest yes) and `costs:read`/`costs:refresh` (admin only), Phase 3 `kanban:read`
-  (guest filtered) and `kanban:write`/`tokens:manage` (admin only).
-- [ ] T011 [P] Write `tests/unit/server/auth/principal.test.ts`, then `src/server/auth/principal.ts`:
-  `Principal` type (human now, token kind reserved for Phase 3) and `roleFromClaims({ issuer, groups })`.
-  `admin` only for the admin pool's issuer with group `admin`; `guest` only for the guest pool's issuer
-  with group `guest`; a guest-pool token claiming `admin`, an unknown issuer, or no group → no role.
-  (Depends on spec Q4; with one pool, issuer checks collapse to one issuer and the MFA check of option
-  (c) is added here.)
-- [ ] T012 Write `tests/unit/server/auth/route-permissions.test.ts`, then
-  `src/server/auth/route-permissions.ts`: the route registry (path pattern + method → permission or
-  `public-auth`). The test walks `src/app/dashboard/**/page.tsx` and `src/app/api/dashboard/**/route.ts`
-  (exported HTTP methods) and fails when a file or method is missing from the registry, or the registry
-  names a route that doesn't exist (SC-001).
-- [ ] T013 Write `tests/unit/server/auth/policy.test.ts`, then `src/server/auth/policy.ts`:
-  `requirePrincipal(request, permission)` returning the principal or a 401/403/404/429 response; 404 when
-  `DASHBOARD_ENABLED` is unset (public function); deny by default; every denial writes an audit record
-  (through an injected audit writer) and counts toward the rate limit. Pure over injected session,
-  user, token and rate dependencies so the matrix (T040) can drive it.
-- [ ] T014 [P] Write tests, then `src/server/auth/csrf.ts` and `src/server/auth/return-to.ts`: CSRF
-  check for non-GET methods (`Origin` equals `NEXT_PUBLIC_SITE_URL`, `x-dashboard-request: 1` present,
-  `content-type: application/json`); `returnTo` accepts only relative paths under `/dashboard` (reject
-  `//`, schemes, backslashes, encoded variants, control characters).
-- [ ] T015 [P] Extend `RateKind` in `src/server/limits/rateLimit.ts` with `auth`, `dash-read`,
-  `dash-write` and the limits from research R10 (configurable like the existing ones); tests in the
-  existing rate-limit test file.
-- [ ] T016 Gates and commit `feat(identity-core): policy layer, route registry, CSRF, returnTo, rate kinds (T010-T015)`.
+- [ ] T026 Secrets Manager secret `portfolio-api/origin-secret` (generated) in `ApiStack`; the site stack adds it as a CloudFront custom origin header on the API origin; function URL auth `NONE` (FR-011) → CDK assertions; the value never appears in a template output
+- [ ] T027 A Nest middleware that checks the origin header first, in constant time, before any other work or database call; the header is redacted from logs (FR-011, SR-16, SR-23) → unit tests: missing or wrong → 403 with no other code run
+- [ ] T028 Re-run T024; document rotation in `docs/deploy-api.md` → all rows `ok`, direct request without the header → 403
 
-### Milestone M3: Tokens and sessions (epic/identity-core)
+### Stage 1 exit
 
-- [ ] T020 Write `tests/unit/server/auth/tokens.test.ts` against the fake IdP's JWKS, then
-  `src/server/auth/tokens.ts`: one verifier per pool (`aws-jwt-verify` in real mode, the same checks over
-  the fake JWKS in fake mode). Cases: valid; expired; `nbf` in the future; 60 s skew allowed, 61 s not;
-  wrong `iss`; wrong `client_id`/`aud`; ID token used as access token; `alg: none`; HS256 signed with the
-  public key; unknown `kid`; JWKS fetch failure → reject.
-- [ ] T021 Write `tests/unit/server/auth/session-crypto.test.ts`, then the AES-256-GCM helpers in
-  `src/server/auth/sessions.ts` (key from `SESSION_KEY_PARAM` via the existing SSM helper in
-  `src/server/secrets.ts`, a fixed test key in fake mode; key version stored with the ciphertext;
-  tampered ciphertext → error).
-- [ ] T022 Write `tests/unit/server/auth/sessions.test.ts`, then the session store (DynamoDB and memory,
-  chosen like `src/server/limits/counters.ts` does): create (random 256-bit ID, stores only its SHA-256,
-  `SESSIONS` index item), get, touch (`lastSeenAt` at most once a minute), end, list (all, by `sub`),
-  idle and absolute expiry per role (admin 30 min / 8 h, guest 1 h / 8 h), `validAfter`, refresh when
-  the access token is within 2 minutes of expiry, refresh failure or reuse of a rotated refresh token →
-  session ended.
-- [ ] T023 [P] Cookie helpers in `src/server/auth/sessions.ts`: `__Host-session` (`HttpOnly; Secure;
-  SameSite=Strict; Path=/`, no `Domain`) and `__Host-auth-tx` (encrypted, 10 min, `SameSite=Lax`);
-  tests assert every attribute and that cookie values never reach `src/server/log.ts` output
-  (redaction test).
-- [ ] T024 Wire sessions and tokens into `policy.ts` (T013 dependencies) and add tests for: ended
-  session, idle-expired, absolute-expired, before `validAfter`, refresh success, refresh failure.
-- [ ] T025 Gates and commit `feat(identity-core): token verification and server-side sessions (T020-T024)`.
-
-### Milestone M4: Sign-in, sign-out, users, audit, alerts (epic/identity-core) [US1, US2]
-
-- [ ] T030 [US1] Write tests, then `src/server/auth/cognito.ts`: authorize URL (code, S256, `state`,
-  `nonce`, scopes `openid email`), token exchange with the client secret (from SSM in real mode), token
-  revocation, and guest-pool admin calls (`AdminCreateUser` with the Q5 invitation method,
-  `AdminAddUserToGroup` to `guest` only, `AdminDisableUser`, `AdminEnableUser`, `AdminDeleteUser`,
-  `AdminUserGlobalSignOut`, `AdminGetUser`). There is no function that adds a user to `admin`. Fake
-  mode routes everything to the fake IdP.
-- [ ] T031 [US1] Write tests, then `src/server/auth/audit.ts`: append-only writer (`AUDIT#<yyyy-mm>` and
-  `AUDITBY#<sub>`, `attribute_not_exists`, TTL 1 year), reader for admins, guest projection of own
-  entries; actions listed in plan.md data model; `detail` is size-limited and never holds tokens,
-  cookies or emails of other users.
-- [ ] T032 [US1] [P] Write tests, then `src/server/auth/alerts.ts`: SNS publish (memory in fake mode)
-  for admin sign-in and guest sign-in (time, role, coarse location, browser family; no IP, no token).
-  A failed publish is logged and audited but never blocks the sign-in.
-- [ ] T033 [US1] Write tests (fake IdP), then `src/app/api/dashboard/auth/login/route.ts` and
-  `.../callback/route.ts` per plan.md "Sign-in flow": rate kind `auth`; `state`/`nonce`/PKCE checked;
-  role derived; guests checked against `USER#<sub>` (status active or invited, not expired) and moved
-  `invited → active` on first sign-in; session created; audit `auth.signin` or `auth.signin.denied`
-  (with reason); alert; redirect to the validated `returnTo`. Read
-  `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/route.md` and
-  `.../04-functions/cookies.md` first.
-- [ ] T034 [US1] Write tests, then `POST /api/dashboard/v1/auth/logout` and `.../logout-all`
-  (`self:signout`, CSRF): revoke refresh token, end session(s), set `validAfter`, global sign-out at
-  Cognito, clear cookies, audit.
-- [ ] T035 [US2] Write tests, then `src/server/auth/users.ts`: user records (`USER#<sub>`, `USERS` index),
-  create guest (expiry 1 to `GUEST_MAX_DAYS`, default `GUEST_DEFAULT_DAYS`, email validated and
-  normalised, duplicates rejected), extend (new expiry ≤ max from now), revoke (status `revoked`,
-  `validAfter = now`, Cognito disable + global sign-out, sessions ended), delete (Cognito delete, record
-  removed, audit kept), status derivation (`expired` when `expiresAt` has passed), guest projection.
-- [ ] T036 [US2] Write tests, then the user and session API routes from plan.md "API contract"
-  (`/api/dashboard/v1/me`, `/me/sessions`, `/me/audit`, `/users`, `/users/guests…`, `/sessions…`,
-  `/audit`), each starting with `requirePrincipal`, zod-validating params and bodies, and returning
-  projections by role.
-- [ ] T037 Gates and commit `feat(identity-core): sign-in, sign-out, guest lifecycle, audit, alerts (T030-T036)`.
-
-### Milestone M5: Dashboard shell and pages (epic/identity-core) [US1, US2]
-
-- [ ] T038 [US1] Add `/dashboard/:path*` to the `src/proxy.ts` matcher (array with the existing
-  `/projects/:slug`; it must stay a literal): no `__Host-session` cookie → redirect to sign-in; otherwise
-  pass through. Unit test; the existing not-found e2e stays green. Read
-  `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md` first.
-- [ ] T039 [US1] [US2] Pages, each with a Playwright smoke test and axe scan (`tests/e2e/dashboard.smoke.spec.ts`),
-  following `node_modules/next/dist/docs/01-app/02-guides/authentication-with-cache-components.md`:
-  `/dashboard/sign-in` (two choices: admin, guest invite), `/dashboard` layout (principal, nav showing
-  only permitted sections, sign-out) and home, `/dashboard/me` (profile, own sessions with "end",
-  own audit), `/dashboard/users` (admin: list, create guest with expiry, extend, revoke, delete with
-  confirmation), `/dashboard/sessions` (admin: all sessions, end any), `/dashboard/audit` (admin,
-  paginated). Client components live in `src/app/dashboard/_components/` and call one API helper
-  (`src/app/dashboard/_components/api.ts`) that adds the body hash (T005) and `x-dashboard-request`.
-  One of them exports the marker `__dashboard_bundle_marker__`.
-- [ ] T039a Gates and commit `feat(identity-core): dashboard shell, users, sessions and audit pages (T038-T039a)`.
-
-### Milestone M6: Proof (epic/identity-core)
-
-- [ ] T040 Write `tests/unit/auth-matrix.test.ts`: every route-registry entry × every principal fixture
-  (anonymous; admin; active guest; invited guest; expired guest; revoked guest; deleted guest;
-  guest-pool token with forged `admin` group; token from an unknown pool; tampered signature; expired
-  access token with failed refresh; ended session; idle-expired session; session before `validAfter`).
-  Expected status computed from `ROLE_PERMISSIONS` (401 / 403 / 2xx; 404 with `DASHBOARD_ENABLED`
-  unset). Also: every non-admin 2xx body is checked against the forbidden-key list (money, AWS
-  identifiers, other users' emails, IPs, tokens) and every state-changing method without CSRF headers
-  → 403. Phase 2 and 3 add their routes and the PAT fixture to the same table.
-- [ ] T041 [P] Write `tests/unit/server/auth/guest-projections.test.ts`: walks every exported guest zod
-  projection and fails on any forbidden key (SC-002).
-- [ ] T042 [P] Write `tests/e2e/dashboard-bundle-leak.spec.ts`: for every public page in `NAV_ITEMS`
-  plus a case study, collect the script URLs it loads, fetch them, assert none contains
-  `__dashboard_bundle_marker__`; and `document.cookie` on the dashboard never shows the session (SC-003).
-- [ ] T043 [P] Write `tests/e2e/dashboard-flows.spec.ts` (fake IdP): admin signs in, creates a guest
-  (expiry 1 day), signs out; guest signs in, sees the shell, gets refused on `/dashboard/users` and on a
-  direct API call; admin revokes the guest; the guest's next request is rejected (SC-004); sessions page
-  ends a session; cross-origin POST is refused.
-- [ ] T044 [P] Lint rule (in `eslint.config.mjs`, with a test in `tests/unit/lint/`): files outside
-  `src/app/dashboard/**`, `src/app/api/dashboard/**` and `src/server/auth/**` may not import from
-  `src/server/auth/**` or `src/app/dashboard/**`; `dangerouslySetInnerHTML` is banned under `src/app/dashboard/**`.
-- [ ] T045 Update `README.md` (dashboard section: how to run with the fake IdP) and the Architecture
-  page content only if Mauricio approves wording (content-suggester flow); otherwise leave a note.
-- [ ] T046 Gates (all unit, all e2e), then code-reviewer and clean-code-reviewer on the epic diff,
-  commit `test(identity-core): authorization matrix, projection, bundle-leak and flow tests (T040-T045)`,
-  push and open the PR into `main`.
+- [ ] API CI green, only for `api/` changes; site CI unchanged
+- [ ] Both CDK apps synthesise; all CDK assertions pass
+- [ ] API deployed only through `deploy-api.yml`, its environment and role; site deploy unchanged
+- [ ] T025 (or T028) check output all `ok`, recorded in its PR
+- [ ] Open question H decided in spec.md
+- [ ] Cold-start baseline recorded
+- [ ] Guardrail attached and the negative check recorded (T018)
 
 ---
 
-### Milestone I1: Identity infrastructure (epic/identity-infra)
+## Stage 2: Cognito and the security layer
 
-CDK code and assertion tests only. Read `infra/lib/portfolio-stack.ts` and its tests first; follow
-their patterns (scoped ARNs, comments that say why).
+Goal: sign-in, sessions and the guard work end to end on the placeholder endpoints; every in-scope
+security requirement passes locally and on the deployed stack. Then stop for review.
 
-- [ ] T050 Write assertion tests, then `infra/lib/identity.ts`: an `Identity` construct with the admin
-  pool (self-signup off, MFA required with passkey and TOTP, no SMS, Essentials tier, deletion
-  protection, RETAIN, group `admin`) and the guest pool (self-signup off, MFA optional, email one-time
-  code sign-in, Essentials, group `guest`), one confidential app client per pool (authorization code
-  only, PKCE, `openid email`, callback and sign-out URLs from `siteUrl`, access and ID token 15 min,
-  refresh 8 h with rotation, token revocation on, `preventUserExistenceErrors`), and a managed-login
-  prefix domain per pool. *Verify* each Cognito property name against the installed `aws-cdk-lib`
-  version; where CDK lacks a property (passkeys, choice-based sign-in, rotation), use the L1
-  `CfnUserPool`/`CfnUserPoolClient` override and say why in a comment. Depends on spec Q3 to Q6.
-- [ ] T051 Write assertion tests, then `DashboardFunction` in `portfolio-stack.ts`: same code asset and
-  layer as `ServerFunction`; environment = public environment minus the assistant settings and the
-  Anthropic key parameter, plus `DASHBOARD_ENABLED=1` and the Cognito/session/alert variables; own log
-  group (30 days); no reserved concurrency; function URL with `AWS_IAM`.
-- [ ] T052 Write assertion tests, then the dashboard role statements (plan.md "IAM"): DynamoDB with
-  `dynamodb:LeadingKeys` conditions; `DeleteItem` only on session keys; no audit deletes; Cognito admin
-  actions on the guest pool ARN only, `AdminUserGlobalSignOut` on the admin pool ARN; `ssm:GetParameter`
-  on the named parameters only; `sns:Publish` on the topic only. Assert no `*` resource anywhere.
-- [ ] T053 Write assertion tests, then an explicit Deny on `ServerFunction` for the private key prefixes
-  (`dynamodb:LeadingKeys`), and assert `ServerFunction` has no Cognito, SNS or new SSM permissions.
-- [ ] T054 Write assertion tests, then CloudFront: OAC origin for the dashboard function URL; behaviors
-  `/api/dashboard/*` (before `/api/*`; assert the order) and `/dashboard*` with `CACHING_DISABLED`, the
-  dashboard origin request policy (cookies allow-list `__Host-session`, `__Host-auth-tx`; all query
-  strings; headers `CloudFront-Viewer-Address`, `CloudFront-Viewer-Country`, `CloudFront-Viewer-City`,
-  `x-dashboard-request`, `x-dashboard-token`, `Origin`); assert the existing pages and `/api/*`
-  policies still forward no cookies.
-- [ ] T055 Write assertion tests, then the SNS topic `portfolio-alerts` with an email subscription to
-  `budgetAlertEmail`.
-- [ ] T056 Write unit tests, then `jobs/guest-cleanup.ts` (plain Lambda handler, no Next.js): list
-  guests past expiry → disable in Cognito, global sign-out, mark `expired`, audit; past the grace
-  period → delete user and record, audit. Idempotent. Reuses `src/server/auth/users.ts` and
-  `audit.ts` (no copies). Bundle it in `scripts/package-lambda.ts` (or a sibling script) as its own zip.
-- [ ] T057 Write assertion tests, then `JobsFunction` (Node 22, arm64, 128 MB, 60 s, own log group) with
-  its own role (Cognito disable/delete/sign-out/list on the guest pool; DynamoDB as T052 minus session
-  deletes) and an EventBridge Scheduler daily schedule invoking it.
-- [ ] T058 Write assertion tests, then the CloudFront response headers policy (001 T105): HSTS,
-  `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'`, a
-  static-compatible CSP for pages (*verify* what Next 16 inline scripts need; read
-  `node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`), attached to every
-  behavior. The dashboard's nonce-based CSP is set by the app (T062).
-- [ ] T059 Assert both functions run with `AWS_MODE=real` (the fake IdP can't start there) and that the
-  public function has no `DASHBOARD_ENABLED`.
-- [ ] T060 Owner quickstart in `specs/002-admin-dashboard/quickstart.md`: create the SSM parameters (the
-  two client secrets copied from Cognito, a random 32-byte session key), confirm the SNS subscription,
-  create the admin user and add it to `admin`, enrol a passkey and a TOTP backup, `cdk diff`, deploy,
-  smoke-test sign-in, create and revoke a test guest. List every *verify* item from research R1.
-- [ ] T061 Gates (`npm run typecheck` includes `tsc -p infra`, infra tests), reviewers, commit
-  `feat(identity-infra): Cognito pools, dashboard and jobs functions, routing, IAM, alerts (T050-T060)`.
-  Stop: Mauricio deploys.
+### PR 2.1: Database and migrations
 
-### Milestone I2: Dashboard CSP (epic/identity-core, after T058)
+- [ ] T030 Record the decisions for open questions H and J in spec.md; confirm DSQL's syntax for mapping a database role to an IAM role and note it in research R10 → review
+- [ ] T031 `ApiStack`: DSQL cluster (us-east-2, deletion protection), API role gets `dsql:DbConnect` on it; `GithubDeployStack`: migration role trusted only by environment `AWS migrate API`, allowed `dsql:DbConnectAdmin` on clusters tagged `project=portfolio-api` (FR-015, FR-050, FR-051, SR-08) → CDK assertions: API role has no `DbConnectAdmin`; migration role has nothing else
+- [ ] T032 `api/src/db/`: connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: token renewed, retry stops after the bound
+- [ ] T033 Migration runner: one DDL per transaction, `schema_migrations` with UUID keys, idempotent (FR-015) → integration test on local PostgreSQL: rerun applies nothing
+- [ ] T034 `deploy-api.yml`: a migration job after the stack deploy, in environment `AWS migrate API`, assuming the migration role (FR-015) → workflow lint; **Owner** creates the environment and secret
 
-- [ ] T062 Test first (e2e header assertions), then a nonce-based CSP for `/dashboard` responses in
-  `src/proxy.ts` per the Next CSP guide (`default-src 'self'`, `script-src 'self' 'nonce-…'
-  'strict-dynamic'`, `form-action 'self'` plus the two Cognito domains, `frame-ancestors 'none'`,
-  no third-party origins), plus `Permissions-Policy` minimal. Tick 001 T105 together with T058.
+### PR 2.2: Schema and grants
 
----
+- [ ] T035 Migrations for `sessions`, `sign_in_requests`, `audit_entries` as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
+- [ ] T036 Migration creating the database role `api` mapped to the API's IAM role, with the grants of research R10 (FR-052) → integration test: grants as listed
+- [ ] T037 Integration test: as `api`, `UPDATE` and `DELETE` on `audit_entries` fail (SR-14) → test
 
-## Phase 2: AWS metrics dashboard (outline, epic/metrics-dashboard)
+### PR 2.3: Encryption
 
-Detailed when Phase 1 is merged. Planned milestones:
+- [ ] T038 `ApiStack`: KMS key with rotation on, alias `alias/portfolio-api`; key policy: account administration, and `kms:Encrypt`/`kms:Decrypt` only for the API role with a required encryption context (FR-024, SR-08) → CDK assertions on the key policy
+- [ ] T039 `api/src/crypto/`: encrypt and decrypt with the encryption context `{ purpose, sessionId }` (FR-024) → unit tests with a fake KMS: a ciphertext from one session doesn't decrypt for another
 
-- M1 Permissions `metrics:read` (admin, **guest**) and `costs:read`/`costs:refresh` (admin only) in
-  `permissions.ts`; registry entries; matrix rows: guest → 200 on `/api/dashboard/v1/metrics/*`, 403 on
-  every `/api/dashboard/v1/costs/*`; forbidden-key scan proves no money field in any guest body.
-- M2 `src/server/metrics/` (CloudWatch `GetMetricData` in us-east-2 and us-east-1 for CloudFront;
-  snapshots `METRICS#…`; fake source) and `src/server/costs/` (Cost Explorer by service, daily trend,
-  forecast; Budgets; `SPEND#*` counters; snapshots `COST#…`; monthly request cap 150 and 3 manual
-  refreshes a day via the atomic counters; fake source). Money never leaves the `costs` module.
-- M3 Jobs: hourly metrics and daily cost refresh; IAM on JobsFunction only (`cloudwatch:GetMetricData`
-  and `ce:GetCostAndUsage`/`GetCostForecast` with `Resource: *`, justified in plan.md; `budgets:ViewBudget`
-  on the budget ARN).
-- M4 Pages `/dashboard/metrics` (admin and guest, real operational data) and `/dashboard/costs` (admin),
-  reusing `LineChart` and `DataTable`; eval runs with cost columns in the admin projection only.
+### PR 2.4: Cognito
 
-## Phase 3: Kanban + MCP server (outline, epic/kanban-mcp)
+- [ ] T040 Confirm in current AWS documentation and pricing: the pool tier needed for managed login and passkeys, its free monthly active users, the minimum refresh token lifetime, refresh token rotation; record in research R6 (SC-005) → review
+- [ ] T041 `ApiStack`: user pool (self-signup off, email sign-in, MFA required TOTP, prevent user existence errors, deletion protection), group `admin`, managed login domain (FR-020, FR-021, SR-10) → CDK assertions on MFA, self-signup and the group
+- [ ] T042 App clients: production and local, public with PKCE, no secret, exact callback and sign-out URLs from context, scopes `openid email`, lifetimes per research R6 (FR-022) → CDK assertions: no localhost URL on the production client; no client secret
 
-- M1 Data and permissions: boards (`guestVisible`, default per spec Q1: hidden; `private`), columns,
-  cards (`private`), links; `kanban:read` (guest, filtered in the repository query: guest-visible boards,
-  non-`private` cards, real content), `kanban:write`, `tokens:manage` (admin). Matrix rows prove hidden
-  boards and `private` cards are never listed, counted or returned to guests (404 by ID).
-- M2 Personal access tokens: `pf_pat_` prefix, 256-bit random, SHA-256 stored, scopes ⊆ {`kanban:read`,
-  `kanban:write`}, expiry ≤ 90 days, label, last used, revoke; accepted only in `x-dashboard-token`
-  (research R5); `Principal` token kind in the policy layer; PAT fixture in the matrix.
-- M3 Board UI `/dashboard/kanban` (admin edit, guest read-only), keyboard-operable moves (Principle VI).
-- M4 `mcp/kanban-server.ts` (stdio, `@modelcontextprotocol/sdk`): tools over the API, zod-validated,
-  results marking card text as untrusted data; docs for registering it in Claude Code. Remote MCP over
-  OAuth only if spec Q8 says so.
+### PR 2.5: Sign-in flow and sessions
 
-## Phase 4: Content editing without deploys (outline, epic/content-store, epic/content-editor)
+- [ ] T043 `api/src/auth/cognito.ts`: authorize URL, token exchange and revoke with `fetch`; access token verification with `jose` (FR-031) → unit tests with a local JWKS: wrong issuer, wrong client, `token_use=id`, `alg: none`, expired beyond 60 s, unknown `kid` refetched at most once a minute (SR-06)
+- [ ] T044 `GET /api/auth/login` (FR-023) → tests: absolute, `//` and non-`/admin` `returnTo` become `/admin`; the sign-in cookie is set with the right attributes (SR-19)
+- [ ] T045 `GET /api/auth/callback`: state checks, exchange, verification, `admin` required, new session (an old session cookie presented is revoked), ID and access tokens discarded after reading role and email, cookies, redirect (FR-023 to FR-025, FR-027) → tests: reused, expired, foreign or unbound state rejected; non-admin rejected; session ID differs from any earlier one; no token in the response or the redirect URL (SR-19, SR-03)
+- [ ] T046 `api/src/sessions/`: lookup by hash, idle and absolute checks, last-seen at most once a minute, one refresher elected by a conditional update, refresh verifies the new access token and updates the role, failure revokes (FR-025, FR-026, FR-027) → fake-clock tests: 31 minutes idle → 401; 8 hours → 401; two concurrent requests → one Cognito refresh call (SR-17)
+- [ ] T047 `GET /api/auth/session` and `POST /api/auth/logout` (FR-025) → tests: after logout the old cookie → 401; Cognito revoke called once; cookies cleared (US1 scenario 5, SR-17)
+- [ ] T048 Cleanup of expired sessions and sign-in requests, at most once an hour → unit test
 
-- Store-backed content source behind `createContent`'s functions (`src/server/content/index.ts`), repo
-  MDX as seed and fallback; zod on write and read; cross-file rules from `scripts/content-checks.ts`
-  as a pure module shared with `npm run content:check`.
-- Markdown renderer with `rehype-sanitize` and an element allow-list replacing MDX for stored bodies;
-  XSS payload tests.
-- Drafts, preview, publish, version history and restore; optimistic concurrency.
-- Public reads at request time; proxy slug check and sitemap read the published index; publish
-  invalidates the changed paths in CloudFront from the dashboard role
-  (`cloudfront:CreateInvalidation` on the distribution ARN); PITR on the table.
-- Import and export commands; the content-suggester agent's workflow updated.
-- Later: guardrail examples, assistant settings within ceilings, CV PDF upload (and stop `DeployCv`
-  from overwriting it), images.
+### PR 2.6: Guard, permissions and CSRF
+
+- [ ] T049 Credential classifier: cookie, bearer or none; per route group rules (FR-036) → tests: cookie on `/api/mcp/*` → 400; bearer on `/api/v1/*` → 400; both → 400 (SR-21, partial)
+- [ ] T050 Global guard, deny by default, `@Public()` and `@RequirePermission()`, the role-to-permission table (FR-030, FR-033, FR-034) → unit tests
+- [ ] T051 `npm run --workspace api test:routes`: enumerate every registered route; fail if one has neither a permission nor the public marker; run in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
+- [ ] T052 CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests: no header → 403; wrong value → 403; wrong `Origin` → 403; valid → 200 (SR-02)
+- [ ] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
+- [ ] T054 Access-control matrix over every route: anonymous, expired, idle, revoked, wrong credential kind, and a test-only permission no role holds; plus: 100 requests with no credentials make no database call (FR-030, SR-05, SR-23) → test
+
+### PR 2.7: Errors, audit and logs
+
+- [ ] T055 Exception filter: generic error bodies; same status and body for unknown and forbidden resources (FR-038, FR-039) → tests: a forced database error returns `{"error":"internal"}` with no detail (SR-15)
+- [ ] T056 Audit writer used inside the same transaction as sign-in, sign-out, revocation and refresh failure (FR-053) → test: when the audit insert fails, the session change rolls back (SR-14)
+- [ ] T057 Structured JSON logger with redaction of the credential header, cookies, `Set-Cookie`, `/api/auth/*` query strings, tokens and bodies; client IP stored only as a keyed hash; rejected requests logged here (FR-053, FR-056) → test: a request with a cookie, a bearer, an auth `code` and a body goes through the logger and none appears (SR-03)
+- [ ] T058 CDK assertion: API log retention 30 days; no CloudFront access logging enabled without query-string and cookie exclusion (FR-056) → test
+
+### PR 2.8: Site security headers and the `/admin` shell
+
+- [ ] T059 CSP measurement (research R11): read the Next.js CSP guide in `node_modules/next/dist/docs/`, build, list inline scripts per page. **Stop and report** if no single cacheable strict policy fits; otherwise record the policy (FR-006) → measurement in the PR
+- [ ] T060 Site-wide security headers: CSP of T059, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'` plus the Cognito domain, through a CloudFront response headers policy or `next.config.ts` (FR-006) → e2e: headers on a public page, `/admin` and an API path (SR-01)
+- [ ] T061 `src/app/admin/page.tsx` and `src/app/admin/signed-out/page.tsx`: a static shell that calls `GET /api/auth/session`, redirects to `/api/auth/login` on 401, shows the email and a sign-out button (logout with the CSRF header, then Cognito's logout URL) (FR-002) → Playwright smoke with the API mocked, axe check; e2e: `document.cookie` holds no session ID (SR-01)
+- [ ] T062 `next.config.ts`: `/admin/:path*` headers after the catch-all: `private, no-store`, `noindex, nofollow`, `no-referrer`; `/admin` absent from sitemap, navigation and `robots.txt` (FR-003, FR-004) → e2e (SR-04, SR-18)
+- [ ] T063 Site stack: `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
+- [ ] T064 CDK assertions: public behaviors and `/api/chat` forward no cookies; response headers policy attached to every behavior (FR-012, FR-006) → test
+
+### PR 2.9: Deployed security check
+
+- [ ] T065 `scripts/check-security.ts` and `npm run check:security` (research R12): every deployed row of the list below → unit test against a local fake
+- [ ] T066 Set the API's reserved concurrency once the quota is granted (FR-067) → CDK assertion; **Owner** deploys
+- [ ] T067 **Owner** runs quickstart stage 2 and the check; record results in the PR → all rows `ok`
+
+### Stage 2 exit
+
+#### Security verification list
+
+| SR | In stage 2 | Verified by |
+|---|---|---|
+| SR-01 | yes | T060 header e2e, T061 cookie e2e, T065 deployed headers |
+| SR-02 | yes | T052 tests; T065 deployed: write without CSRF → 403 |
+| SR-03 | yes | T045, T057 tests; CI grep of test logs for `code=` and cookie values |
+| SR-04 | yes | T020, T063 CDK; T062 e2e; T065 deployed `X-Cache` never `Hit` |
+| SR-05 | yes | T054 matrix; T051 route check |
+| SR-06 | yes | T043 tests |
+| SR-07 | deferred | personal access tokens are not planned yet |
+| SR-08 | yes | T014, T015, T016, T031, T038 CDK; T018 negative check |
+| SR-09 | yes | T005 strict schemas; parameterised queries in T032–T036; a lint rule bans raw SQL outside `api/src/db/migrations` (added in T033) |
+| SR-10 | partly | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
+| SR-11 | yes | T007, T022 SHA pins; T016, T017, T031 trust subjects |
+| SR-12 | yes | secret scanning and push protection on (**Owner** confirms in settings); gitleaks job in `api-ci.yml` (T007) |
+| SR-13 | deferred | no stored user text or MCP tools yet |
+| SR-14 | yes | T037, T056 tests |
+| SR-15 | yes | T055 tests |
+| SR-16 | yes | T024/T028 deployed direct-origin check |
+| SR-17 | yes | T046, T047 fake-clock tests; T065 deployed: old cookie after sign-out → 401 |
+| SR-18 | yes | T062 e2e |
+| SR-19 | yes | T044, T045 tests |
+| SR-20 | deferred | no MCP tools yet |
+| SR-21 | partly | T049 tests (cookie on MCP, bearer on v1, both); the token-only path comes with tokens |
+| SR-22 | deferred | no salary data yet |
+| SR-23 | yes | T054 no-DB-call test; T027 if H(b) |
+
+#### Checklist
+
+- [ ] Every "yes" row passes locally and in the deployed check
+- [ ] SC-001 holds for the placeholder routes; SC-002 and SC-003 hold
+- [ ] Sign-in, the `/admin` shell, sign-out and idle expiry tried by hand on the deployed site
+- [ ] **Stop for review.** No feature work is planned before this review.
 
 ---
 
-## Dependencies and order
+## Not planned yet
 
-- M1 → M2 → M3 → M4 → M5 → M6 in `epic/identity-core`.
-- `epic/identity-infra` can start after T001 (env names) and runs alongside M2 to M5; T062 needs T058.
-- Nothing in Phase 2 to 4 starts before Phase 1 is merged and deployed by Mauricio.
+Kanban (US2), Kanban MCP and personal access tokens (US3), job search and its MCP (US4), and their
+requirements: FR-032, FR-035, FR-040 to FR-042, FR-057, FR-060 to FR-066; SR-07, SR-13, SR-20,
+SR-22 and the rest of SR-10 and SR-21; SC-004 and SC-005. Planned after the stage 2 review.
+
+## Dependencies
+
+- Stage 1 PRs merge in order 1.1 → 1.8; 1.2 and 1.3 can swap; 1.9 only if 1.8 fails.
+- Stage 2 needs stage 1's exit. PRs 2.1 → 2.2 → 2.5 in order; 2.3 and 2.4 can run alongside 2.2;
+  2.6 and 2.7 after 2.5; 2.8 can start after 2.4 (it needs the Cognito domain for `form-action`);
+  2.9 last.

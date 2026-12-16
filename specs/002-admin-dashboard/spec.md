@@ -237,8 +237,11 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - **FR-024**: The browser MUST hold only an opaque session ID (at least 256 random bits) and a CSRF
   value, in cookies with `HttpOnly` (session), `Secure`, `SameSite=Lax`, the `__Host-` prefix and
   `Path=/`; the CSRF cookie is not `HttpOnly` (double-submit: the admin UI copies it into the CSRF
-  header). Cognito tokens MUST stay server-side, encrypted with a dedicated KMS key that only the
-  API role can use for encrypt and decrypt (on top of DSQL's own encryption at rest), and MUST never be written to
+  header). Cognito tokens MUST stay server-side. The ID token MUST be discarded after the callback
+  (its email may be kept for display). The refresh token MUST be stored only encrypted with a dedicated
+  KMS key that only the API role can use for encrypt and decrypt (on top of DSQL's own encryption at
+  rest); whether the access token is also stored, encrypted the same way, is open question J. No
+  Cognito token MUST ever be written to
   browser storage, rendered into HTML, or put in a URL. The authorization `code` MUST be removed from
   the address bar by an immediate redirect after the callback.
 - **FR-025**: A new session ID MUST be issued at every sign-in. Access tokens MUST live at most 15
@@ -249,6 +252,8 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   flag. A session MUST end after 30 minutes idle and 8 hours absolute; the guard checks the row on
   every request, so revocation takes effect on the next request. Last-seen is written at most once a
   minute per session, to avoid write conflicts between parallel requests.
+- **FR-027**: The session ID MUST be stored only as its SHA-256 hash, and sessions MUST be looked up
+  by that hash, so a copy of the database can't be used to take over a session.
 
 **Authorization**
 
@@ -346,7 +351,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 ### Key entities
 
 - **User**: a Cognito identity with a role (`admin` now; `guest` possible later).
-- **Session**: opaque ID (stored hashed), user, role, encrypted Cognito tokens, CSRF value, created,
+- **Session**: opaque ID (stored hashed), user, role, encrypted refresh token, CSRF value, created,
   last seen, absolute expiry, revoked.
 - **Personal access token**: name, hash, prefix, scopes, created, expires, revoked, last used.
 - **Board, Column, Card, Label**: the Kanban; a card belongs to one column of one board.
@@ -454,6 +459,7 @@ Each has a recommended answer. None is decided until confirmed.
 | G | Database foreign keys versus application checks | (a) foreign keys with `NO ACTION`/`RESTRICT`; (b) relationships checked in application code only | **(a)** where child counts are small (card → column → board), decided per relationship in the plan. |
 | H | How the API origin accepts only CloudFront traffic while letting MCP clients send POST bodies and their own credential header | (a) a CloudFront Lambda Web Function origin with OAC signing mode `always-amz-auth`, documented to sign without the body hash and keep the viewer's `Authorization` (no Lambda@Edge origin triggers on it); (b) function URL with auth `NONE` and a secret header that CloudFront adds and the guard checks first, before any database call or other work, rotated from SSM; (c) API Gateway HTTP API as origin, with the same secret header | **(a)**, confirmed against current AWS documentation and a deployed test in the plan; otherwise **(b)**, with the secret never logged, reserved concurrency (FR-067) bounding what an attacker who finds the URL can consume, and a deployed test that requests without the secret are refused. Under (a) the API stack's invoke permission names the distribution by an ID passed as configuration, not a cross-stack reference, to avoid a dependency cycle between the two stacks. |
 | I | A separate subdomain for `/admin` and the API (for example `admin.` and `api.`) once the custom domain exists | (a) yes, so no public page shares their origin; (b) no, rely on the site-wide CSP | **(a)** when the custom domain is set up; until then **(b)** with FR-006. |
+| J | Which Cognito tokens a session stores | (a) only the refresh token, encrypted; the access token is verified at the callback and at each refresh, then discarded; (b) the refresh and access tokens, both encrypted | **(a)**. The API calls nothing with the access token; it only needs a proof every 15 minutes that the user is still enabled and still `admin`, which the refresh itself gives. Storing less is safer. |
 
 ---
 
