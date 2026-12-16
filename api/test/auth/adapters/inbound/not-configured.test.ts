@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { signInCookie } from '../../../../src/auth/adapters/inbound/http/auth-cookies.js';
 import { createApp } from '../../../../src/create-app.js';
 import { JsonLogger } from '../../../../src/platform/logging/logger.js';
 import { TEST_CONFIG } from '../../../fakes/test-app.js';
@@ -30,7 +31,10 @@ describe('the app before the outbound adapters exist', () => {
   it('fails closed: login and a session cookie answer 500, a callback goes to the failure page', async () => {
     expect((await send('/api/auth/login')).status).toBe(500);
     expect((await send('/api/v1/placeholder', { cookie: '__Host-session=anything' })).status).toBe(500);
-    const callback = await send('/api/auth/callback?code=c&state=s');
+    // A valid sign-in cookie, so the callback reaches the identity provider, which is not configured.
+    const signIn = { state: 's', codeVerifier: 'v'.repeat(43), nonce: 'n', returnTo: '/admin', issuedAt: new Date() };
+    const cookie = signInCookie(signIn).split(';')[0]!;
+    const callback = await send('/api/auth/callback?code=c&state=s', { cookie });
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toBe('/admin/signed-out?reason=signin_failed');
   });

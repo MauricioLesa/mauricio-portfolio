@@ -72,12 +72,15 @@ describe('access-control matrix', () => {
       lookups += 1;
       return findByKey(key);
     };
-    for (const origin of [undefined, 'https://evil.example']) {
-      const headers: Record<string, string> = { cookie: `__Host-session=${sessionKey}`, 'X-CSRF-Token': csrfToken };
-      if (origin) headers.Origin = origin;
-      expect((await testApp.send('/api/auth/logout', { method: 'POST', headers })).status).toBe(403);
+    try {
+      for (const origin of [undefined, 'https://evil.example']) {
+        const headers: Record<string, string> = { cookie: `__Host-session=${sessionKey}`, 'X-CSRF-Token': csrfToken };
+        if (origin) headers.Origin = origin;
+        expect((await testApp.send('/api/auth/logout', { method: 'POST', headers })).status).toBe(403);
+      }
+    } finally {
+      sessionStore.findByKey = findByKey;
     }
-    sessionStore.findByKey = findByKey;
     expect(lookups).toBe(0);
   });
 
@@ -95,8 +98,11 @@ describe('access-control matrix', () => {
       calls += 1;
       return findByKey(key);
     };
-    for (let index = 0; index < 100; index += 1) await testApp.send('/api/v1/placeholder');
-    sessionStore.findByKey = findByKey;
+    try {
+      for (let index = 0; index < 100; index += 1) await testApp.send('/api/v1/placeholder');
+    } finally {
+      sessionStore.findByKey = findByKey;
+    }
     expect(calls).toBe(0);
   });
 });
