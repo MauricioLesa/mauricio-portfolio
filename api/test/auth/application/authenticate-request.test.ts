@@ -20,6 +20,12 @@ describe('AuthenticateRequest', () => {
     });
   });
 
+  it('accepts any active session when the route names no permission', async () => {
+    const { signInAdmin, authenticateRequest } = authFixture();
+    const sessionKey = await signInAdmin();
+    expect(await authenticateRequest.execute({ sessionKey })).toMatchObject({ ok: true });
+  });
+
   it('answers 403 for a permission the role lacks', async () => {
     const { signInAdmin, authenticateRequest } = authFixture();
     const sessionKey = await signInAdmin();
@@ -94,6 +100,37 @@ describe('AuthenticateRequest', () => {
       expect(identityProvider.refreshed).toHaveLength(1);
     });
 
+    it('retries the refresh result after a conflict, so a rotated refresh token is not lost', async () => {
+      const { signInAdmin, authenticateRequest, clock, sessions, identityProvider } = authFixture();
+      const sessionKey = await signInAdmin();
+      identityProvider.refreshResult = { accessToken: 'access-admin', refreshToken: 'refresh-2' };
+      sessions.conflictsOnCompleteRefresh = 2;
+      clock.advanceMinutes(15);
+      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      const stored = sessions.sessions.get(sessionKey);
+      expect(stored?.refreshTokenCiphertext).toBe(`sealed(${stored?.session.id}):refresh-2`);
+    });
+
+    it('lets a late refresher neither overwrite nor revoke after another took over its expired claim', async () => {
+      const { signInAdmin, authenticateRequest, clock, sessions, identityProvider } = authFixture();
+      const sessionKey = await signInAdmin();
+      clock.advanceMinutes(15);
+      let release = () => {};
+      identityProvider.refreshGate = new Promise((resolve) => (release = resolve));
+      identityProvider.refreshResult = new Error('invalid_grant');
+      const slow = authenticateRequest.execute({ sessionKey, permission: READ });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      clock.advanceMinutes(1);
+      identityProvider.refreshGate = Promise.resolve();
+      identityProvider.refreshResult = { accessToken: 'access-admin' };
+      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      identityProvider.refreshResult = new Error('invalid_grant');
+      release();
+      expect(await slow).toMatchObject({ ok: true });
+      expect(identityProvider.refreshed).toHaveLength(2);
+      expect(sessions.sessions.get(sessionKey)?.session.revokedAt).toBeNull();
+    });
+
     it('carries on with the current role on a conflict', async () => {
       const { signInAdmin, authenticateRequest, clock, sessions, identityProvider } = authFixture();
       const sessionKey = await signInAdmin();
@@ -108,9 +145,14 @@ describe('AuthenticateRequest', () => {
       ['the user left the admin group', { refresh: { accessToken: 'access-reader' } }],
       ['the new token is for another user', { refresh: { accessToken: 'access-other-user' } }],
       ['the new token fails verification', { refresh: { accessToken: 'forged' } }],
-    ])('revokes the session and audits when %s', async (_case, { refresh }) => {
+      ['the stored refresh token belongs to another session', { refresh: { accessToken: 'access-admin' }, swapCiphertext: true }],
+    ])('revokes the session and audits when %s', async (_case, { refresh, swapCiphertext }: { refresh: Error | { accessToken: string }; swapCiphertext?: boolean }) => {
       const { signInAdmin, authenticateRequest, clock, sessions, identityProvider } = authFixture();
       const sessionKey = await signInAdmin();
+      if (swapCiphertext) {
+        const stored = sessions.sessions.get(sessionKey)!;
+        sessions.sessions.set(sessionKey, { ...stored, refreshTokenCiphertext: 'sealed(another-session):refresh-1' });
+      }
       identityProvider.refreshResult = refresh;
       clock.advanceMinutes(15);
       expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ reason: 'refresh_failed' });

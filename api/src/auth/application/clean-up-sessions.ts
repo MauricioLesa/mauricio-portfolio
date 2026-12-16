@@ -18,7 +18,8 @@ export class CleanUpSessions {
   async execute(): Promise<number | undefined> {
     const now = this.clock.now();
     if (this.lastRunAt !== undefined && now.getTime() - this.lastRunAt.getTime() < CLEAN_UP_INTERVAL_MS) return undefined;
+    const deleted = await this.sessions.deleteEnded(now, new Date(now.getTime() - IDLE_TIMEOUT_MS));
     this.lastRunAt = now;
-    return this.sessions.deleteEnded(now, new Date(now.getTime() - IDLE_TIMEOUT_MS));
+    return deleted;
   }
 }

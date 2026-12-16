@@ -25,25 +25,30 @@ export class SessionConflictError extends Error {
  * change together with its audit row in one transaction (FR-053).
  */
 export interface SessionStore {
-  /** Saves a new session; also revokes the session of `replacedSessionKey`, if any, with a `session_revoked` audit row, in the same transaction. */
+  /** Saves a new session and its audit row; also revokes `replaced`, with its own audit row, in the same transaction. */
   create(request: {
     session: Session;
     sessionKey: string;
     refreshTokenCiphertext: string;
     audit: AuditEntry;
-    replacedSessionKey?: string;
+    replaced?: { sessionId: Uuid; audit: AuditEntry };
   }): Promise<void>;
   findByKey(sessionKey: string): Promise<StoredSession | undefined>;
   /** Writes last-seen. */
   touch(sessionId: Uuid, lastSeenAt: Date): Promise<void>;
   /** Sets `refreshingUntil` only if it is empty or past, and commits; true when this caller won. */
   claimRefresh(sessionId: Uuid, now: Date, until: Date): Promise<boolean>;
-  /** Stores the confirmed role, a rotated refresh token if any, and clears the refresh claim. */
+  /**
+   * Stores the confirmed role, a rotated refresh token if any, and clears the claim, only while
+   * `refreshing_until` still equals `claim`; false when another refresher took over.
+   */
   completeRefresh(
     sessionId: Uuid,
+    claim: Date,
     result: { role: Role; roleConfirmedAt: Date; refreshTokenCiphertext?: string },
-  ): Promise<void>;
-  revoke(sessionId: Uuid, audit: AuditEntry): Promise<void>;
+  ): Promise<boolean>;
+  /** Revokes the session with its audit row; with `claim`, only while `refreshing_until` still equals it. Returns whether it revoked. */
+  revoke(sessionId: Uuid, audit: AuditEntry, claim?: Date): Promise<boolean>;
   /** Deletes sessions revoked, past their absolute end or idle since before `idleSince`; returns how many. */
   deleteEnded(now: Date, idleSince: Date): Promise<number>;
 }

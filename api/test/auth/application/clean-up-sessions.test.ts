@@ -18,4 +18,15 @@ describe('CleanUpSessions', () => {
     clock.advanceMinutes(1);
     expect(await cleanUpSessions.execute()).toBe(1);
   });
+
+  it('tries again on the next call after a failed run', async () => {
+    const { cleanUpSessions, sessions } = authFixture();
+    const deleteEnded = sessions.deleteEnded.bind(sessions);
+    sessions.deleteEnded = async () => {
+      throw new Error('database_unavailable');
+    };
+    await expect(cleanUpSessions.execute()).rejects.toThrow();
+    sessions.deleteEnded = deleteEnded;
+    expect(await cleanUpSessions.execute()).toBe(0);
+  });
 });

@@ -27,6 +27,7 @@ export type SignInFailure =
   | 'invalid_token'
   | 'subject_mismatch'
   | 'not_admin'
+  | 'encrypt_failed'
   | 'store_failed';
 
 /** The outcome of a callback: the new session's secrets and where to go, or why it failed. */
@@ -83,13 +84,22 @@ export class CompleteSignIn {
       now,
     );
     const sessionKey = this.secret();
+    let refreshTokenCiphertext: string;
     try {
+      refreshTokenCiphertext = await this.secretBox.encrypt(tokens.refreshToken, session.id);
+    } catch {
+      return failure('encrypt_failed');
+    }
+    try {
+      const replaced = request.previousSessionKey === undefined ? undefined : await this.sessions.findByKey(request.previousSessionKey);
       await this.sessions.create({
         session,
         sessionKey,
-        refreshTokenCiphertext: await this.secretBox.encrypt(tokens.refreshToken, session.id),
+        refreshTokenCiphertext,
         audit: auditEntry('sign_in', session, 'ok', now),
-        ...(request.previousSessionKey === undefined ? {} : { replacedSessionKey: request.previousSessionKey }),
+        ...(replaced === undefined || replaced.session.revokedAt !== null
+          ? {}
+          : { replaced: { sessionId: replaced.session.id, audit: auditEntry('session_revoked', replaced.session, 'replaced', now) } }),
       });
     } catch {
       return failure('store_failed');

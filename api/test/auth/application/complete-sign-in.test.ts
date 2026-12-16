@@ -6,7 +6,7 @@ import { authFixture } from '../../fakes/auth-fixture.js';
 function started() {
   const fixture = authFixture();
   const { signIn } = fixture.startSignIn.execute({ returnTo: '/admin/jobs' });
-  fixture.tokenVerifier.expectedNonce = signIn.nonce;
+  fixture.tokenVerifier.issueAdminIdToken(signIn.nonce);
   const callback = (overrides: Partial<{ signIn: SignInRequest | undefined; code: string | undefined; state: string | undefined; previousSessionKey: string | undefined }> = {}) =>
     fixture.completeSignIn.execute({ signIn, code: 'code-1', state: signIn.state, previousSessionKey: undefined, ...overrides });
   return { ...fixture, signIn, callback };
@@ -44,6 +44,19 @@ describe('CompleteSignIn', () => {
     expect(await callback({ signIn: future })).toStrictEqual({ ok: false, reason: 'expired_sign_in' });
   });
 
+  it('sends the PKCE verifier from the sign-in cookie with the code', async () => {
+    const { callback, identityProvider, signIn } = started();
+    await callback();
+    expect(identityProvider.verifiersSeen.exchange).toStrictEqual([signIn.codeVerifier]);
+  });
+
+  it('reports an encryption failure apart from a store failure', async () => {
+    const { callback, secretBox, sessions } = started();
+    secretBox.failEncrypt = true;
+    expect(await callback()).toStrictEqual({ ok: false, reason: 'encrypt_failed' });
+    expect(sessions.sessions.size).toBe(0);
+  });
+
   it('refuses a replayed code', async () => {
     const { callback, sessions } = started();
     await callback();
@@ -56,7 +69,7 @@ describe('CompleteSignIn', () => {
     identityProvider.tokensForCode = { accessToken: 'forged', idToken: 'id-admin', refreshToken: 'r' };
     expect(await callback({ code: 'code-a' })).toStrictEqual({ ok: false, reason: 'invalid_token' });
     identityProvider.tokensForCode = { accessToken: 'access-admin', idToken: 'id-admin', refreshToken: 'r' };
-    tokenVerifier.expectedNonce = 'another-sign-in';
+    tokenVerifier.issueAdminIdToken('nonce-of-another-sign-in');
     expect(await callback({ code: 'code-b' })).toStrictEqual({ ok: false, reason: 'invalid_token' });
   });
 
@@ -90,7 +103,7 @@ describe('CompleteSignIn', () => {
     const first = await signInAdmin();
     const second = await signInAdmin(first);
     expect(second).not.toBe(first);
-    expect(sessions.audit.map((entry) => entry.action)).toStrictEqual(['sign_in', 'session_revoked', 'sign_in']);
+    expect(sessions.audit).toMatchObject([{ action: 'sign_in' }, { action: 'session_revoked', outcome: 'replaced' }, { action: 'sign_in' }]);
     expect(await authenticateRequest.execute({ sessionKey: first, permission: 'placeholder:read' })).toMatchObject({ ok: false, reason: 'revoked' });
   });
 

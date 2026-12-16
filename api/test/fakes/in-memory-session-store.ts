@@ -1,5 +1,5 @@
 import type { Uuid } from '../../src/shared/domain/ids.js';
-import { auditEntry, type AuditEntry } from '../../src/auth/domain/audit-entry.js';
+import type { AuditEntry } from '../../src/auth/domain/audit-entry.js';
 import type { Role } from '../../src/auth/domain/permissions.js';
 import type { Session } from '../../src/auth/domain/session.js';
 import { SessionConflictError, type SessionStore, type StoredSession } from '../../src/auth/application/ports/session-store.js';
@@ -12,19 +12,20 @@ export class InMemorySessionStore implements SessionStore {
   failCreate = false;
   conflictOnClaim = false;
   conflictOnTouch = false;
+  /** How many of the next completeRefresh calls fail with a conflict. */
+  conflictsOnCompleteRefresh = 0;
 
   async create(request: {
     session: Session;
     sessionKey: string;
     refreshTokenCiphertext: string;
     audit: AuditEntry;
-    replacedSessionKey?: string;
+    replaced?: { sessionId: Uuid; audit: AuditEntry };
   }): Promise<void> {
     if (this.failCreate) throw new Error('database_unavailable');
-    const replaced = request.replacedSessionKey === undefined ? undefined : this.sessions.get(request.replacedSessionKey);
-    if (replaced !== undefined && replaced.session.revokedAt === null) {
-      this.update(replaced.session.id, { revokedAt: request.session.createdAt });
-      this.audit.push(auditEntry('session_revoked', replaced.session, 'replaced', request.session.createdAt));
+    if (request.replaced !== undefined) {
+      this.update(request.replaced.sessionId, { revokedAt: request.replaced.audit.at });
+      this.audit.push(request.replaced.audit);
     }
     this.sessions.set(request.sessionKey, { session: request.session, refreshTokenCiphertext: request.refreshTokenCiphertext });
     this.audit.push(request.audit);
@@ -50,14 +51,28 @@ export class InMemorySessionStore implements SessionStore {
 
   async completeRefresh(
     sessionId: Uuid,
+    claim: Date,
     result: { role: Role; roleConfirmedAt: Date; refreshTokenCiphertext?: string },
-  ): Promise<void> {
+  ): Promise<boolean> {
+    if (this.conflictsOnCompleteRefresh > 0) {
+      this.conflictsOnCompleteRefresh -= 1;
+      throw new SessionConflictError();
+    }
+    if (!this.holdsClaim(sessionId, claim)) return false;
     this.update(sessionId, { role: result.role, roleConfirmedAt: result.roleConfirmedAt, refreshingUntil: null }, result.refreshTokenCiphertext);
+    return true;
   }
 
-  async revoke(sessionId: Uuid, audit: AuditEntry): Promise<void> {
+  async revoke(sessionId: Uuid, audit: AuditEntry, claim?: Date): Promise<boolean> {
+    if (claim !== undefined && !this.holdsClaim(sessionId, claim)) return false;
     this.update(sessionId, { revokedAt: audit.at });
     this.audit.push(audit);
+    return true;
+  }
+
+  /** True while the session's refresh claim is still the given one. */
+  private holdsClaim(sessionId: Uuid, claim: Date): boolean {
+    return this.byId(sessionId).session.refreshingUntil?.getTime() === claim.getTime();
   }
 
   async deleteEnded(now: Date, idleSince: Date): Promise<number> {

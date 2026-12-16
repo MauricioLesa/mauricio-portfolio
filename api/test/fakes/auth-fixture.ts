@@ -28,6 +28,7 @@ export function authFixture() {
   /** Runs login and callback for the admin; returns the new session key. */
   async function signInAdmin(previousSessionKey?: string): Promise<string> {
     const { signIn } = startSignIn.execute({ returnTo: '/admin' });
+    tokenVerifier.issueAdminIdToken(signIn.nonce);
     codes += 1;
     const result = await completeSignIn.execute({ signIn, code: `code-${codes}`, state: signIn.state, previousSessionKey });
     if (!result.ok) throw new Error(`sign-in failed: ${result.reason}`);

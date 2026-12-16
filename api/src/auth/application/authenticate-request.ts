@@ -1,6 +1,6 @@
 import type { Clock } from '../../shared/application/ports/clock.js';
 import { auditEntry } from '../domain/audit-entry.js';
-import { can, roleFromGroups, type Permission } from '../domain/permissions.js';
+import { can, roleFromGroups, type Permission, type Role } from '../domain/permissions.js';
 import {
   isActivityWriteDue,
   isRefreshClaimFree,
@@ -15,6 +15,9 @@ import type { SecretBox } from './ports/secret-box.js';
 import { SessionConflictError, type SessionStore, type StoredSession } from './ports/session-store.js';
 import type { TokenVerifier } from './ports/token-verifier.js';
 
+/** Attempts at a write that a concurrent update can conflict with. */
+const CONFLICT_ATTEMPTS = 3;
+
 /** Why a request was refused: `unauthenticated` answers 401, `forbidden` 403. */
 export type AuthenticationFailure =
   | { ok: false; status: 'unauthenticated'; reason: 'no_session' | Exclude<SessionState, 'active'> | 'refresh_failed' }
@@ -23,7 +26,7 @@ export type AuthenticationFailure =
 /** The outcome of checking a browser request's session and the route's permission. */
 export type AuthenticationResult = { ok: true; session: Session } | AuthenticationFailure;
 
-/** Checks a session cookie for a route: session rules, the 15-minute role refresh with one refresher, then the permission (FR-025 to FR-027, FR-033). */
+/** Checks a session cookie: session rules, the 15-minute role refresh with one refresher, then the permission if the route names one (FR-025 to FR-027, FR-033). */
 export class AuthenticateRequest {
   constructor(
     private readonly sessions: SessionStore,
@@ -33,7 +36,8 @@ export class AuthenticateRequest {
     private readonly clock: Clock,
   ) {}
 
-  async execute(request: { sessionKey: string; permission: Permission }): Promise<AuthenticationResult> {
+  /** Without a permission, any active session passes, as for `GET /api/auth/session`. */
+  async execute(request: { sessionKey: string; permission?: Permission }): Promise<AuthenticationResult> {
     const now = this.clock.now();
     const stored = await this.sessions.findByKey(request.sessionKey);
     if (stored === undefined) return { ok: false, status: 'unauthenticated', reason: 'no_session' };
@@ -47,51 +51,55 @@ export class AuthenticateRequest {
       session = refreshed;
     }
     if (isActivityWriteDue(session, now)) await this.recordActivity(session, now);
-    if (!can(session.role, request.permission)) return { ok: false, status: 'forbidden', reason: 'missing_permission' };
+    if (request.permission !== undefined && !can(session.role, request.permission)) {
+      return { ok: false, status: 'forbidden', reason: 'missing_permission' };
+    }
     return { ok: true, session };
   }
 
-  /** Confirms the role with the provider if this request wins the claim; a loser or a conflict keeps the current role (research R7). */
+  /**
+   * Confirms the role with the provider if this request wins the claim. A loser, a conflict on the claim,
+   * or a refresher that lost its claim while waiting keeps the current role (research R7).
+   */
   private async refreshRole(stored: StoredSession, now: Date): Promise<Session | 'revoked'> {
     const { session } = stored;
+    const claim = refreshClaimExpiry(now);
     let won: boolean;
     try {
-      won = await this.sessions.claimRefresh(session.id, now, refreshClaimExpiry(now));
+      won = await this.sessions.claimRefresh(session.id, now, claim);
     } catch (error) {
       if (error instanceof SessionConflictError) return session;
       throw error;
     }
     if (!won) return session;
 
-    let role: Session['role'] | undefined;
-    let rotatedRefreshToken: string | undefined;
-    try {
-      const refreshToken = await this.secretBox.decrypt(stored.refreshTokenCiphertext, session.id);
-      const tokens = await this.identityProvider.refresh(refreshToken);
-      const access = await this.tokenVerifier.verifyAccessToken(tokens.accessToken);
-      role = access.sub === session.userSub ? roleFromGroups(access.groups) : undefined;
-      rotatedRefreshToken = tokens.refreshToken;
-    } catch {
-      role = undefined;
-    }
-    if (role === undefined) {
-      await this.sessions.revoke(session.id, auditEntry('refresh_failed', session, 'role_not_confirmed', now));
-      return 'revoked';
+    const confirmed = await this.confirmRole(stored);
+    if (confirmed === undefined) {
+      const audit = auditEntry('refresh_failed', session, 'role_not_confirmed', now);
+      const revoked = await withConflictRetry(() => this.sessions.revoke(session.id, audit, claim));
+      return revoked ? 'revoked' : session;
     }
 
+    const refreshTokenCiphertext =
+      confirmed.rotatedRefreshToken === undefined ? undefined : await this.secretBox.encrypt(confirmed.rotatedRefreshToken, session.id);
+    const result = { role: confirmed.role, roleConfirmedAt: now, ...(refreshTokenCiphertext === undefined ? {} : { refreshTokenCiphertext }) };
+    // A lost rotated refresh token would revoke a valid session at the next refresh, so conflicts are retried.
+    const stillClaimed = await withConflictRetry(() => this.sessions.completeRefresh(session.id, claim, result));
+    return stillClaimed ? { ...session, role: confirmed.role, roleConfirmedAt: now, refreshingUntil: null } : session;
+  }
+
+  /** The role the provider confirms now, and any rotated refresh token; undefined when the role can't be confirmed. */
+  private async confirmRole(stored: StoredSession): Promise<{ role: Role; rotatedRefreshToken?: string } | undefined> {
     try {
-      await this.sessions.completeRefresh(session.id, {
-        role,
-        roleConfirmedAt: now,
-        ...(rotatedRefreshToken === undefined
-          ? {}
-          : { refreshTokenCiphertext: await this.secretBox.encrypt(rotatedRefreshToken, session.id) }),
-      });
-    } catch (error) {
-      if (error instanceof SessionConflictError) return session;
-      throw error;
+      const refreshToken = await this.secretBox.decrypt(stored.refreshTokenCiphertext, stored.session.id);
+      const tokens = await this.identityProvider.refresh(refreshToken);
+      const access = await this.tokenVerifier.verifyAccessToken(tokens.accessToken);
+      const role = access.sub === stored.session.userSub ? roleFromGroups(access.groups) : undefined;
+      if (role === undefined) return undefined;
+      return tokens.refreshToken === undefined ? { role } : { role, rotatedRefreshToken: tokens.refreshToken };
+    } catch {
+      return undefined;
     }
-    return { ...session, role, roleConfirmedAt: now, refreshingUntil: null };
   }
 
   /** Writes last-seen; a concurrent write already moved it, so a conflict is ignored. */
@@ -100,6 +108,17 @@ export class AuthenticateRequest {
       await this.sessions.touch(session.id, now);
     } catch (error) {
       if (!(error instanceof SessionConflictError)) throw error;
+    }
+  }
+}
+
+/** Runs an idempotent write again when it hits a concurrent-update conflict. */
+async function withConflictRetry<T>(write: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await write();
+    } catch (error) {
+      if (!(error instanceof SessionConflictError) || attempt >= CONFLICT_ATTEMPTS) throw error;
     }
   }
 }
