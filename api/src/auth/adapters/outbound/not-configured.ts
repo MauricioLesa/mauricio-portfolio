@@ -3,8 +3,8 @@ import type { SecretBox } from '../../application/ports/secret-box.js';
 import type { SessionStore, StoredSession } from '../../application/ports/session-store.js';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
 
-// TEMPORARY: stand-ins until the Cognito, DSQL and KMS adapters exist. The app boots, public routes
-// work, and anything needing a real port fails closed with a logged 500, never with access.
+// Stand-ins used when the AWS auth settings are absent (local runs without AWS). The app boots, public
+// routes work, and anything needing a real port fails closed with a logged 500, never with access.
 
 /** Thrown by every not-configured port. */
 export class NotConfiguredError extends Error {

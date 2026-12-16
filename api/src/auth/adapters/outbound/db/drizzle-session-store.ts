@@ -1,0 +1,179 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { and, eq, isNull, lte, or, isNotNull } from 'drizzle-orm';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import type { Uuid } from '../../../../shared/domain/ids.js';
+import { SessionConflictError, type SessionStore, type StoredSession } from '../../../application/ports/session-store.js';
+import type { AuditEntry } from '../../../domain/audit-entry.js';
+import type { Role } from '../../../domain/permissions.js';
+import { ROLES } from '../../../domain/permissions.js';
+import type { Session } from '../../../domain/session.js';
+import { auditEntries, sessions } from './schema.js';
+
+/** Any Drizzle PostgreSQL database: node-postgres against DSQL, PGlite in tests. */
+export type Database = PgDatabase<PgQueryResultHKT>;
+
+/** DSQL's optimistic-concurrency conflict. */
+const SERIALIZATION_FAILURE = '40001';
+
+/** A store failure that carries only the operation name: never the query, its parameters or the driver message. */
+export class SessionStoreError extends Error {
+  constructor(operation: string) {
+    super(`session_store_${operation}_failed`);
+    this.name = 'SessionStoreError';
+  }
+}
+
+/** The SHA-256 of the cookie's session key; the key itself is never stored (FR-027). */
+function hashKey(sessionKey: string): Buffer {
+  return createHash('sha256').update(sessionKey, 'utf8').digest();
+}
+
+/** The PostgreSQL error code of a driver error, also when Drizzle wrapped it. */
+function errorCode(error: unknown): string | undefined {
+  for (let current = error; current instanceof Error || (typeof current === 'object' && current !== null); ) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+    current = (current as { cause?: unknown }).cause;
+    if (current === undefined) break;
+  }
+  return undefined;
+}
+
+/** Runs one store operation, turning a conflict into SessionConflictError and anything else into a SessionStoreError. */
+async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (errorCode(error) === SERIALIZATION_FAILURE) throw new SessionConflictError();
+    throw new SessionStoreError(operation);
+  }
+}
+
+/** An audit row ready to insert. */
+function auditRow(entry: AuditEntry) {
+  return { id: randomUUID(), at: entry.at, actor: entry.actor, sessionId: entry.sessionId, action: entry.action, outcome: entry.outcome };
+}
+
+/** SessionStore over Drizzle: hashed keys, and every change written with its audit row in one transaction (FR-053, SR-14). */
+export class DrizzleSessionStore implements SessionStore {
+  constructor(private readonly db: Database) {}
+
+  async create(request: {
+    session: Session;
+    sessionKey: string;
+    refreshTokenCiphertext: string;
+    audit: AuditEntry;
+    replaced?: { sessionId: Uuid; audit: AuditEntry };
+  }): Promise<void> {
+    const { session } = request;
+    await guarded('create', () =>
+      this.db.transaction(async (tx) => {
+        if (request.replaced !== undefined) {
+          const revoked = await tx
+            .update(sessions)
+            .set({ revokedAt: request.replaced.audit.at })
+            .where(and(eq(sessions.id, request.replaced.sessionId), isNull(sessions.revokedAt)))
+            .returning({ id: sessions.id });
+          if (revoked.length > 0) await tx.insert(auditEntries).values(auditRow(request.replaced.audit));
+        }
+        await tx.insert(sessions).values({
+          id: session.id,
+          idHash: hashKey(request.sessionKey),
+          userSub: session.userSub,
+          role: session.role,
+          email: session.email,
+          refreshTokenEnc: Buffer.from(request.refreshTokenCiphertext, 'base64'),
+          csrfToken: session.csrfToken,
+          createdAt: session.createdAt,
+          lastSeenAt: session.lastSeenAt,
+          roleConfirmedAt: session.roleConfirmedAt,
+          refreshingUntil: session.refreshingUntil,
+          expiresAt: session.expiresAt,
+          revokedAt: session.revokedAt,
+        });
+        await tx.insert(auditEntries).values(auditRow(request.audit));
+      }),
+    );
+  }
+
+  async findByKey(sessionKey: string): Promise<StoredSession | undefined> {
+    const [row] = await guarded('find', () => this.db.select().from(sessions).where(eq(sessions.idHash, hashKey(sessionKey))).limit(1));
+    if (row === undefined) return undefined;
+    // A role this API doesn't know is treated as no session rather than trusted.
+    if (!(ROLES as readonly string[]).includes(row.role)) return undefined;
+    return {
+      session: {
+        id: row.id as Uuid,
+        userSub: row.userSub,
+        role: row.role as Role,
+        email: row.email,
+        csrfToken: row.csrfToken,
+        createdAt: row.createdAt,
+        lastSeenAt: row.lastSeenAt,
+        roleConfirmedAt: row.roleConfirmedAt,
+        expiresAt: row.expiresAt,
+        revokedAt: row.revokedAt,
+        refreshingUntil: row.refreshingUntil,
+      },
+      refreshTokenCiphertext: row.refreshTokenEnc.toString('base64'),
+    };
+  }
+
+  async touch(sessionId: Uuid, lastSeenAt: Date): Promise<void> {
+    await guarded('touch', () => this.db.update(sessions).set({ lastSeenAt }).where(eq(sessions.id, sessionId)));
+  }
+
+  async claimRefresh(sessionId: Uuid, now: Date, until: Date): Promise<boolean> {
+    const claimed = await guarded('claim', () =>
+      this.db
+        .update(sessions)
+        .set({ refreshingUntil: until })
+        .where(and(eq(sessions.id, sessionId), or(isNull(sessions.refreshingUntil), lte(sessions.refreshingUntil, now))))
+        .returning({ id: sessions.id }),
+    );
+    return claimed.length > 0;
+  }
+
+  async completeRefresh(
+    sessionId: Uuid,
+    claim: Date,
+    result: { role: Role; roleConfirmedAt: Date; refreshTokenCiphertext?: string },
+  ): Promise<boolean> {
+    const updated = await guarded('complete_refresh', () =>
+      this.db
+        .update(sessions)
+        .set({
+          role: result.role,
+          roleConfirmedAt: result.roleConfirmedAt,
+          refreshingUntil: null,
+          ...(result.refreshTokenCiphertext === undefined ? {} : { refreshTokenEnc: Buffer.from(result.refreshTokenCiphertext, 'base64') }),
+        })
+        .where(and(eq(sessions.id, sessionId), eq(sessions.refreshingUntil, claim)))
+        .returning({ id: sessions.id }),
+    );
+    return updated.length > 0;
+  }
+
+  async revoke(sessionId: Uuid, audit: AuditEntry, claim?: Date): Promise<boolean> {
+    return guarded('revoke', () =>
+      this.db.transaction(async (tx) => {
+        const conditions = [eq(sessions.id, sessionId), isNull(sessions.revokedAt)];
+        if (claim !== undefined) conditions.push(eq(sessions.refreshingUntil, claim));
+        const revoked = await tx.update(sessions).set({ revokedAt: audit.at }).where(and(...conditions)).returning({ id: sessions.id });
+        if (revoked.length === 0) return false;
+        await tx.insert(auditEntries).values(auditRow(audit));
+        return true;
+      }),
+    );
+  }
+
+  async deleteEnded(now: Date, idleSince: Date): Promise<number> {
+    const deleted = await guarded('delete_ended', () =>
+      this.db
+        .delete(sessions)
+        .where(or(isNotNull(sessions.revokedAt), lte(sessions.expiresAt, now), lte(sessions.lastSeenAt, idleSince)))
+        .returning({ id: sessions.id }),
+    );
+    return deleted.length;
+  }
+}
