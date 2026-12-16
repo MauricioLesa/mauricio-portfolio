@@ -9,6 +9,7 @@ describe('can', () => {
   it('denies a permission no role lists, and an unknown role', () => {
     expect(can('admin', 'kanban:delete' as Permission)).toBe(false);
     expect(can('viewer' as Role, 'placeholder:read')).toBe(false);
+    expect(can('constructor' as Role, 'placeholder:read')).toBe(false);
   });
 });
 

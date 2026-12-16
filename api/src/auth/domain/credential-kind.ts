@@ -15,7 +15,8 @@ export function classifyCredential(presented: { hasSessionCookie: boolean; hasBe
   return 'none';
 }
 
-/** The group of a protected route: `/api/mcp/*` is MCP, every other protected route is the browser's. */
+/** The group of a protected route: `/api/mcp/*` is MCP, every other protected route is the browser's.
+ * Takes the router's matched path, without a query string. */
 export function routeGroupFor(path: string): RouteGroup {
   const lowerPath = path.toLowerCase();
   return lowerPath === '/api/mcp' || lowerPath.startsWith('/api/mcp/') ? 'mcp' : 'browser';

@@ -41,7 +41,8 @@ describe('sessionState', () => {
     expect(sessionState(session(), minutes(30))).toBe('idle_expired');
   });
 
-  it('ends at 8 hours even when the session was used a minute ago', () => {
+  it('stays active just before 8 hours and ends at 8 hours, even when used a minute ago', () => {
+    expect(sessionState(session({ lastSeenAt: minutes(479) }), minutes(479.99))).toBe('active');
     expect(sessionState(session({ lastSeenAt: minutes(479) }), minutes(480))).toBe('absolute_expired');
   });
 

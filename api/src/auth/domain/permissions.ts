@@ -15,7 +15,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
 /** True when the role holds the permission; anything not listed is denied. */
 export function can(role: Role, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+  return Object.hasOwn(ROLE_PERMISSIONS, role) && ROLE_PERMISSIONS[role].includes(permission);
 }
 
 /** The role granted by a token's Cognito groups, or undefined when none applies. */
