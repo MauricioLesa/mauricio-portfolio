@@ -24,11 +24,8 @@ export class JsonLogger implements LoggerService {
   readonly warn = this.writerFor('warn');
   readonly error = this.writerFor('error');
   readonly fatal = this.writerFor('error');
-
-  /** Our own code's entry point for a message with structured fields. */
-  info(message: string, fields?: LogFields): void {
-    this.write('info', message, fields ? [fields] : []);
-  }
+  // Our own code's name for log(); structured fields go as the second argument.
+  readonly info = this.writerFor('info');
 
   /** A logging method that writes at the given level. */
   private writerFor(level: LogLevel): (message: unknown, ...context: unknown[]) => void {
