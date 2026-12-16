@@ -4,57 +4,35 @@ import { redact } from './redact.js';
 
 const LEVEL_ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
-/** Nest's six LoggerService methods and the level each writes; Nest's extra two fold into ours. */
-const NEST_METHOD_LEVEL = {
-  debug: 'debug',
-  verbose: 'debug',
-  log: 'info',
-  warn: 'warn',
-  error: 'error',
-  fatal: 'error',
-} as const satisfies Record<string, LogLevel>;
-
 /** Extra structured fields for one log line. */
 export type LogFields = Record<string, unknown>;
 
 /** Writes one complete line of output. */
 export type LineWriter = (line: string) => void;
 
-/** Structured JSON logger: one redacted line per entry; also receives Nest's own logs.
- * The six Nest methods exist because LoggerService requires them; each only picks the level. */
+/** Structured JSON logger: one redacted line per entry; also receives Nest's own logs. */
 export class JsonLogger implements LoggerService {
   constructor(
     private readonly minimumLevel: LogLevel,
     private readonly writeLine: LineWriter = (line) => process.stdout.write(`${line}\n`),
   ) {}
 
-  debug(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.debug, message, context);
-  }
-
-  verbose(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.verbose, message, context);
-  }
-
-  log(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.log, message, context);
-  }
-
-  warn(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.warn, message, context);
-  }
-
-  error(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.error, message, context);
-  }
-
-  fatal(message: unknown, ...context: unknown[]): void {
-    this.write(NEST_METHOD_LEVEL.fatal, message, context);
-  }
+  // Nest's LoggerService methods; Nest's extra two levels fold into ours (verbose → debug, fatal → error).
+  readonly debug = this.writerFor('debug');
+  readonly verbose = this.writerFor('debug');
+  readonly log = this.writerFor('info');
+  readonly warn = this.writerFor('warn');
+  readonly error = this.writerFor('error');
+  readonly fatal = this.writerFor('error');
 
   /** Our own code's entry point for a message with structured fields. */
   info(message: string, fields?: LogFields): void {
     this.write('info', message, fields ? [fields] : []);
+  }
+
+  /** A logging method that writes at the given level. */
+  private writerFor(level: LogLevel): (message: unknown, ...context: unknown[]) => void {
+    return (message, ...context) => this.write(level, message, context);
   }
 
   private write(level: LogLevel, message: unknown, context: unknown[]): void {
