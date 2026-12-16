@@ -290,3 +290,42 @@ library: a small parser in `security/` handles the three cookies.
 
   A control row sends no header and must get `false`. The field stays until the placeholder routes
   are removed.
+
+## R13. Code layout: hexagonal modules (ports and adapters)
+
+- **Decision**: each feature module in `api/src/` is a hexagon with a light split inside:
+  - `domain/`: pure TypeScript rules, no I/O;
+  - `application/`: use cases, and in `application/ports/` the interfaces they need;
+  - `adapters/inbound/`: what calls the use cases (HTTP now, MCP later);
+  - `adapters/outbound/`: what the ports are bound to (DSQL, Cognito, KMS);
+  - `<module>.module.ts`: the Nest module that binds each port to its adapter.
+
+  Technical pieces with no domain (database connection, logging, error filter, response headers,
+  body validation) live in `platform/`. Settings are read once in `config/`. The health and
+  placeholder routes stay plain controllers.
+- **Rationale**:
+  - REST and MCP will call the same use cases, so validation and permissions are written once.
+  - The security rules (session expiry, role refresh, permissions, `returnTo`) are tested as plain
+    functions with fakes, without AWS.
+  - Each outbound adapter has one narrow integration test.
+- **Alternatives considered**:
+  - Onion: the same dependency rule, but with more rings; Kanban and jobs have too little domain
+    logic to fill them.
+  - Plain Nest layers (controller → service → repository): services end up importing Drizzle and
+    the AWS SDK, so the rules can't be tested without them.
+- **Rules**:
+  1. `domain/` imports only `domain/` and `shared/domain/`.
+  2. `application/` imports only its own `domain/`, its own `ports/` and `shared/`.
+  3. Neither imports Nest, Drizzle, `pg`, `jose`, the AWS SDK, `node:http` or Express types. An
+     ESLint `no-restricted-imports` rule enforces this, with a failing fixture (T071).
+  4. HTTP details live in inbound adapters or `create-app.ts`: cookies, headers, CSRF, the
+     `Origin` check, and the absence of CORS.
+  5. Another module uses auth only through `@Public()`, `@RequirePermission()` and the global guard,
+     never its internals.
+  6. Ports are bound with explicit `@Inject(TOKEN)` tokens, so dependency injection doesn't depend
+     on emitted decorator metadata, which Vitest's transformer doesn't produce.
+  7. Not used: generic base repositories, domain events, CQRS, a mediator or command bus.
+- **Audit and transactions**: every audited action changes a session (sign-in creates one;
+  sign-out, revocation and a failed refresh revoke one). So `SessionStore.create` and
+  `SessionStore.revoke` take the audit entry, and the DSQL adapter writes both rows in one
+  transaction (FR-053). This needs no separate unit-of-work port.

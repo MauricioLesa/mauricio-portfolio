@@ -93,14 +93,44 @@ specs/002-admin-dashboard/
 ### Source code (repository root)
 
 ```text
-api/                       # new npm workspace: the NestJS API
-├── src/
-│   ├── main.ts            # HTTP server for the Lambda Web Adapter and local runs
-│   ├── health/  placeholder/                    # stage 1
-│   ├── auth/  sessions/  security/  crypto/      # stage 2
-│   ├── db/  audit/  logging/                     # stage 2
-├── test/
-├── scripts/package-lambda.ts
+api/                       # new npm workspace: the NestJS API (layout: research R13)
+├── src/                   # stage 2 tree below; [D] domain, [A] application, [P] port,
+│   │                      # [I] inbound adapter, [O] outbound adapter, [B] bootstrap or platform
+│   ├── main.ts                        [B] starts the HTTP server (stage 1)
+│   ├── create-app.ts                  [B] body limit, x-powered-by off, headers, error filter, global guard, no CORS
+│   ├── app.module.ts                  [B] imports the modules
+│   ├── config/config.ts               [B] reads and validates settings with zod at startup; fails fast
+│   ├── health/health.controller.ts    plain controller (stage 1)
+│   ├── placeholder/placeholder.controller.ts   plain controller (stage 1)
+│   ├── shared/
+│   │   ├── domain/ids.ts              [D] branded ID types
+│   │   ├── application/ports/clock.ts, random-source.ts   [P] time; random bytes and UUIDs
+│   │   └── adapters/system-clock.ts, crypto-random-source.ts   [O] node time and node:crypto
+│   ├── platform/
+│   │   ├── http/api-response-headers.middleware.ts   [B] no-store, noindex, no-referrer on every response
+│   │   ├── http/zod-body.pipe.ts      [B] strict body validation, 400 with no detail
+│   │   ├── http/error.filter.ts       [B] generic error bodies; same answer for unknown and forbidden
+│   │   ├── logging/logger.ts, redact.ts   [B] structured JSON logs; removes credentials, codes, bodies, IPs
+│   │   └── db/dsql-connection.ts, migrate.ts, migrations/   [O] DsqlSigner, TLS, 40001 retry; migration runner
+│   └── auth/
+│       ├── domain/session.ts          [D] idle 30 min, absolute 8 h, role due after 15 min, last-seen throttle
+│       ├── domain/permissions.ts      [D] role → permissions table; can(role, permission)
+│       ├── domain/credential-kind.ts  [D] which credential each route group accepts
+│       ├── domain/return-to.ts        [D] returnTo must start with /admin, never //
+│       ├── domain/audit-entry.ts      [D] the audited actions
+│       ├── application/start-sign-in.ts, complete-sign-in.ts   [A] PKCE, state, nonce; code exchange, session creation
+│       ├── application/authenticate-request.ts   [A] session rules, role refresh with election, permission
+│       ├── application/sign-out.ts, clean-up-sessions.ts   [A]
+│       ├── application/ports/identity-provider.ts, token-verifier.ts, session-store.ts, secret-box.ts   [P]
+│       ├── adapters/inbound/http/auth.controller.ts   [I] /api/auth/login, callback, session, logout
+│       ├── adapters/inbound/http/session.guard.ts     [I] global guard: deny by default, credential kind, CSRF and Origin on writes
+│       ├── adapters/inbound/http/csrf.ts, auth-cookies.ts, permission.decorators.ts   [I]
+│       ├── adapters/outbound/cognito/cognito-identity-provider.ts, jose-token-verifier.ts   [O]
+│       ├── adapters/outbound/db/drizzle-session-store.ts, schema.ts   [O] sessions and audit rows in one transaction
+│       ├── adapters/outbound/kms/kms-secret-box.ts   [O] refresh token encryption with context
+│       └── auth.module.ts             [B] binds each port to its adapter
+├── test/                  # mirrors src/; fakes for every port in test/fakes/
+├── scripts/package-lambda.ts, check-routes.ts
 └── package.json
 infra/
 ├── bootstrap/site.yaml    # new: the default bootstrap template with the site deploy limits
@@ -121,7 +151,8 @@ src/app/admin/             # stage 2: the static /admin shell
 **Structure decision**: the API is its own workspace, CDK app and bootstrap. The site's build, tests
 and deploy never pick it up, and neither deploy chain can update the other's stack. The site stack
 keeps ownership of CloudFront (FR-014), and the two stacks exchange only deploy-time values, never
-cross-stack references (research R3).
+cross-stack references (research R3). Inside `api/src/`, each feature module is a hexagon (ports and adapters) with a light
+domain and application split; the rules and the reasons are in research R13.
 
 ## Stage 1: server and delivery path
 
@@ -235,7 +266,7 @@ Two are covered in part now:
 
 | PR | Contents | Tasks |
 |---|---|---|
-| 2.1 | Open question J recorded, DSQL cluster, migration role, connection module, migration runner and deploy step | T030–T034 |
+| 2.1 | Open question J recorded, DSQL cluster, migration role, connection module, migration runner and deploy step | T030–T034, T071–T072 |
 | 2.2 | Schema: sessions and audit entries; database role and grants | T035–T037 |
 | 2.3 | KMS key and the encryption module | T038–T039 |
 | 2.4 | Cognito pool, group, managed login, production and local app clients | T040–T042 |
