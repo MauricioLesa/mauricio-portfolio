@@ -154,6 +154,26 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 File paths follow the layout in research R13 and plan.md; paths without a folder prefix are under `api/src/`.
 
+### Order of the API code: five stacked PRs
+
+The `api/` code of stage 2 lands as five stacked PRs, one per layer, instead of the per-feature PRs below.
+The task IDs, tests and verification list stay as written; each task's files go to the PR of their layer.
+
+1. **Platform and bootstrap**: T069, T070, T055, T057 (the logger and redaction), T071, T072, and
+   `shared/` (clock, random source, ids).
+2. **Domain**: `auth/domain/`: `session.ts`, `permissions.ts`, `credential-kind.ts`, `return-to.ts`,
+   `audit-entry.ts` (the domain parts of T044, T046, T049, T050).
+3. **Application and ports**: `auth/application/`, its `ports/` and the fakes in `test/fakes/` (the
+   use-case parts of T043 to T048).
+4. **Inbound adapters**: `auth/adapters/inbound/http/`, `auth.module.ts`, `scripts/check-routes.ts`
+   (the HTTP parts of T044, T045, T047, and T050 to T054).
+5. **Outbound adapters**: Cognito, `jose`, the DSQL session store and schema, KMS, and
+   `platform/db/` (T032, T033, T035, T039, T043, T046's store, T056).
+
+The infrastructure and site PRs (2.1 to 2.4 for CDK, the migration job and Cognito; 2.8 for the site;
+2.9 for the deployed check) keep their tasks. The API code needs them only to run against AWS:
+until then, the adapters are tested against local PostgreSQL, a local JWKS and fakes.
+
 Goal: sign-in, sessions and the guard work end to end on the placeholder endpoints, and every
 in-scope security requirement passes locally and on the deployed stack. Then stop for review.
 
