@@ -99,7 +99,7 @@ yet.
   - with the API deploy role's credentials, `cdk deploy PortfolioStack` is denied.
   - the owner's own redeploy of `GithubDeployStack` still succeeds with the guardrail in place (CloudFormation may keep using the execution role the stack was last deployed with; the roles in that stack stay outside `/portfolio-api/` so the guardrail doesn't block them).
 
-  → **Owner** runs both and records the results in the PR
+  → **Owner** runs all of them and records the results in the PR
 
 ### PR 1.6: Site routes to the API
 
