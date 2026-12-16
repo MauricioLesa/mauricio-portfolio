@@ -1,0 +1,68 @@
+import { ESLint } from 'eslint';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const apiRoot = fileURLToPath(new URL('../..', import.meta.url));
+const eslint = new ESLint({ cwd: apiRoot });
+
+/** Lints one import line as if it were in the given file and returns the restricted-import errors. */
+async function importErrors(filePath: string, importPath: string): Promise<number> {
+  const [result] = await eslint.lintText(`import { x } from '${importPath}';\nexport const y = x;\n`, { filePath });
+  return result!.messages.filter((message) => message.ruleId === 'no-restricted-imports').length;
+}
+
+describe('domain/ import boundaries', () => {
+  const file = 'src/auth/domain/session.ts';
+
+  it.each(['./permissions.js', '../../shared/domain/ids.js'])('allows %s', async (path) => {
+    expect(await importErrors(file, path)).toBe(0);
+  });
+
+  it.each([
+    '@nestjs/common',
+    'drizzle-orm',
+    'jose',
+    '@aws-sdk/client-kms',
+    'node:crypto',
+    'zod',
+    '../application/sign-out.js',
+    '../adapters/outbound/db/schema.js',
+    '../../platform/logging/logger.js',
+    '../../config/config.js',
+    '../../shared/adapters/system-clock.js',
+    '../../kanban/domain/card.js',
+  ])('rejects %s', async (path) => {
+    expect(await importErrors(file, path)).toBe(1);
+  });
+});
+
+describe('application/ import boundaries', () => {
+  const useCase = 'src/auth/application/sign-out.ts';
+  const port = 'src/auth/application/ports/session-store.ts';
+
+  it.each([
+    [useCase, './ports/session-store.js'],
+    [useCase, '../domain/session.js'],
+    [useCase, '../../shared/domain/ids.js'],
+    [useCase, '../../shared/application/ports/clock.js'],
+    [port, '../../domain/session.js'],
+    [port, '../../../shared/domain/ids.js'],
+  ])('%s allows %s', async (file, path) => {
+    expect(await importErrors(file, path)).toBe(0);
+  });
+
+  it.each([
+    '@nestjs/common',
+    'express',
+    'pg',
+    'node:http',
+    '../adapters/inbound/http/auth.controller.js',
+    '../../platform/http/error.filter.js',
+    '../../config/config.js',
+    '../../shared/adapters/crypto-random-source.js',
+    '../../kanban/application/move-card.js',
+    '../../kanban/domain/card.js',
+  ])('rejects %s', async (path) => {
+    expect(await importErrors(useCase, path)).toBe(1);
+  });
+});
