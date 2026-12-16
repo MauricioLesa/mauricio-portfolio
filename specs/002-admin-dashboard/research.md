@@ -8,192 +8,278 @@ code that depends on them merges.
 - **Decision**: the Nest app is an ordinary HTTP server (Express platform) started by `main.ts`,
   run on Lambda through the AWS Lambda Web Adapter layer, as the site already does
   (`WEB_ADAPTER_LAYER_ARN` in `infra/lib/portfolio-stack.ts`). Node.js 22, arm64, 512 MB to start.
+  The function is named `portfolio-api-server`.
 - **Rationale**: one hosting pattern for both functions; the same server runs locally, in tests and
   on Lambda; no Lambda-specific adapter code.
-- **Alternatives**: `@codegenie/serverless-express` (an extra dependency and a Lambda-only entry
-  point); the Fastify platform (faster, but Express is Nest's default and better documented for
-  guards and cookies).
+- **Alternatives**:
+  - `@codegenie/serverless-express`: an extra dependency and a Lambda-only entry point.
+  - The Fastify platform: faster, but Express is Nest's default and better documented for guards and
+    cookies.
 
 ## R2. CloudFront behaviors and the public `/api/chat`
 
-- **Decision**: keep the site's `/api/*` behavior to the Next.js function unchanged, and add
-  `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health` ahead of it, pointing to the API
-  origin. CloudFront evaluates behaviors in order, so these four match first; everything else under
-  `/api/` (today only `/api/chat`) behaves exactly as now. Stage 2 adds `/admin*` to the Next.js
-  origin with caching disabled.
+- **Decision**:
+  - Keep the site's `/api/*` behavior to the Next.js function unchanged.
+  - Add `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health` ahead of it, pointing to the API
+    origin. CloudFront evaluates behaviors in order, so these four match first, and everything else
+    under `/api/` (today only `/api/chat`) behaves exactly as now.
+  - The four API behaviors use a custom cache policy with every TTL at 0, whose key includes
+    `Authorization`. That is the only way CloudFront passes the viewer's `Authorization` header on
+    every method; the managed CachingDisabled policy drops it on GET and HEAD.
+  - Stage 2 adds `/admin*` to the Next.js origin with caching disabled.
 - **Rationale**: open question E's recommended answer, and the smallest change to a working route.
-- **Verified by**: a CDK assertion on the behavior order and origins (T020); the deployed check
-  calls `/api/chat` as well (T024).
+- **Verified by**: a CDK assertion on the behavior order, origins and TTLs (T020); the deployed
+  check also calls `/api/chat` (T024).
 
-## R3. How the site stack learns the API origin
+## R3. Values the two stacks exchange
 
-- **Decision**: the API stack outputs `ApiOriginDomain`. The owner stores it as the repository
-  variable `API_ORIGIN_DOMAIN`, and the site's deploy passes it to CDK as context
-  `apiOriginDomain`. When it is unset, the site stack adds no API behaviors, so site deploys work
-  before the API exists. Under option H(a), the API stack needs the distribution's ID for its invoke
-  permission; it receives it the same way (`SITE_DISTRIBUTION_ID`, context `distributionId`).
-- **Rationale**: no cross-stack reference, so neither stack depends on the other at deploy time and
-  there is no cycle (spec open question H note); FR-014 ownership stays as specified.
-- **Alternatives**: SSM parameter lookup at synth (needs AWS credentials in synth and caches the
-  value in `cdk.context.json`); one CDK app with both stacks (the API deploy could then synthesise
-  and touch the site stack).
+- **Decision**: deploy-time values, never cross-stack references.
+  - The site stack outputs `DistributionId`; the owner stores it as the repository variable
+    `SITE_DISTRIBUTION_ID`, and `deploy-api.yml` passes it as context `distributionId` (the API
+    origin's invoke permission names the distribution).
+  - The API stack outputs `ApiOriginDomain`; the owner stores it as `API_ORIGIN_DOMAIN`, and the
+    site's `deploy.yml` passes it as context `apiOriginDomain`. When it is unset, the site stack adds
+    no API behaviors, so site deploys keep working before the API exists.
+  - The API stack outputs `ClusterArn` (stage 2); the owner stores it as `API_CLUSTER_ARN` for the
+    migration role in `GithubDeployStack`.
+- **Rationale**: neither stack depends on the other at deploy time, so there is no cycle (spec open
+  question H note), and FR-014 ownership stays as specified.
+- **Alternatives**:
+  - SSM lookups at synth: they need AWS credentials in synth and cache values in
+    `cdk.context.json`.
+  - One CDK app for both stacks: the API deploy could then synthesise and touch the site stack.
 
 ## R4. Separating the two deploys (FR-013, FR-014)
 
+The GitHub roles only assume CDK bootstrap roles. The bootstrap **deploy role** makes the
+CloudFormation calls, and the bootstrap **execution role** creates the resources. When an existing
+stack is updated, CloudFormation reuses that stack's execution role. So both kinds of role must be
+limited, in both bootstraps.
+
 - **Decision**:
-  1. A second CDK bootstrap with qualifier `papi`. Its CloudFormation execution policy is a managed
-     policy from a small stack the owner deploys once (`bin/api-bootstrap.ts`). It allows only the
-     services the API stack uses: Lambda, IAM roles and policies under path `/portfolio-api/`, logs,
-     DSQL, KMS, Cognito, SSM parameters under `/portfolio-api/`, Secrets Manager under
-     `portfolio-api/` (only if H(b)), and the bootstrap's own asset bucket. Creation actions that
-     AWS only allows on `*` (for example `dsql:CreateCluster`, `kms:CreateKey`,
-     `cognito-idp:CreateUserPool`) are listed by name, with a condition on the request tag
-     `project=portfolio-api` where the service supports it.
-  2. `GithubDeployStack` gains a second role, trusted only by the subject
-     `<repository OIDC subject prefix>:environment:AWS deploy API`, allowed only `sts:AssumeRole` on
-     the four `cdk-papi-*` bootstrap roles. A third role for migrations is trusted only by
-     `environment:AWS migrate API` (R10).
-  3. The site's default bootstrap execution role gets an extra deny-only managed policy (a
-     guardrail): no DSQL, KMS key administration, Cognito, or IAM changes under `/portfolio-api/`,
-     and no CloudFormation actions on the stack `ApiStack`. The owner re-runs `cdk bootstrap` once
-     to attach it.
-- **Rationale**: the GitHub roles only assume bootstrap roles, so the real limit is each bootstrap's
-  execution role. Two qualifiers give each deploy its own execution role; the guardrail closes the
-  site-to-API direction without rewriting the site's working administrator bootstrap.
-- **Verified by**: CDK assertions on every policy statement and trust subject (T016, T017); a
-  deployed negative check run by the owner once: from the site's deploy role chain, a `cdk deploy`
-  of `ApiStack` is denied (T018).
-- *verify*: which DSQL and Cognito create actions accept resource-level conditions (T015).
+  1. **Two bootstrap templates kept in the repository.** Both are generated from
+     `cdk bootstrap --show-template` for the pinned CDK version, then patched; a test checks each
+     patch.
+     - `infra/bootstrap/api.yaml`:
+       - qualifier `papi`, toolkit stack `CDKToolkitApi`;
+       - its deploy role may run CloudFormation actions only on the stack `ApiStack`;
+       - its execution role gets the policy in point 2.
+     - `infra/bootstrap/site.yaml`: the default qualifier and toolkit stack, with one change. The
+       deploy role gets an explicit deny of CloudFormation actions on `ApiStack` and
+       `CDKToolkitApi`, and the execution role gets the guardrail in point 3.
+       - A deny is used rather than an allow list, so the owner's manual deploys of the other stacks
+         (`GithubDeployStack`, the us-east-1 certificate stack) keep working.
+  2. **The API execution policy** allows only what `ApiStack` creates, each scoped to names
+     starting `portfolio-api-` or to path `/portfolio-api/`:
+     - Lambda functions, permissions and URL configuration;
+     - log groups;
+     - SSM parameters;
+     - IAM roles and policies (see below);
+     - DSQL, KMS, Cognito, and Secrets Manager (only under H(b));
+     - the bootstrap's own asset bucket.
+
+     Rules for IAM:
+     - `iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy` and
+       `iam:PutRolePermissionsBoundary` require the condition `iam:PermissionsBoundary` equal to
+       the policy `portfolio-api-boundary`, which the same template creates.
+     - That boundary allows only the API runtime's actions (`dsql:DbConnect`, KMS encrypt and
+       decrypt, logs, SSM reads under `/portfolio-api/`).
+     - `iam:PassRole` is limited to roles under `/portfolio-api/` and `iam:PassedToService` to
+       `lambda.amazonaws.com`.
+
+     AWS allows some create actions only on `*`: `dsql:CreateCluster`, `kms:CreateKey`,
+     `cognito-idp:CreateUserPool`. They are listed by name, with a request-tag condition
+     `project=portfolio-api` where the service supports one (*verify* in T015).
+  3. **The site guardrail** denies, on the site's execution role:
+     - Lambda actions on `portfolio-api-*` functions;
+     - logs actions on `/aws/lambda/portfolio-api-*`;
+     - SSM actions under `/portfolio-api/`;
+     - all DSQL actions;
+     - KMS key administration and use on keys tagged `project=portfolio-api`;
+     - Cognito actions on pools tagged `project=portfolio-api`;
+     - IAM changes and `iam:PassRole` under `/portfolio-api/`;
+     - Secrets Manager actions on `portfolio-api/*`.
+  4. **GitHub roles.** `GithubDeployStack` gains:
+     - an API deploy role, trusted only by `<OIDC subject prefix>:environment:AWS deploy API` and
+       allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles;
+     - in stage 2, a migration role trusted only by `environment:AWS migrate API` (R10).
+- **Rationale**: this is what FR-014's per-stack execution role and stack-name limit mean once the
+  CDK role chain is accounted for.
+- **Verified by**:
+  - YAML tests on both templates' patches (T015);
+  - CDK assertions on the GitHub roles (T016);
+  - two deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack`
+    is denied, and the API chain's `cdk deploy PortfolioStack` is denied.
+- **Known gap, out of scope**: the site's deploy chain can still update `GithubDeployStack`, as it
+  can today. Closing it means deploying that stack with an explicit role. It is noted for review
+  after stage 2.
 
 ## R5. Where sessions live
 
 - **Decision**: Aurora DSQL, the API's database (FR-050), in the API stack.
 - **Rationale**: sessions must be shared by every Lambda instance, revocable on the next request,
-  and carry last-seen and absolute expiry (FR-025, FR-026). DSQL is needed from stage 3 anyway, so
-  one store, one IAM auth path and one migration process.
-- **Alternatives**: a DynamoDB table with TTL (a good fit for sessions, but a second data store
-  that stage 3 would not use); the site's existing DynamoDB table (owned by the site stack, which
-  FR-014 forbids the API to depend on); in-memory (not shared, lost on cold start); signed cookies
-  only (can't be revoked).
-- **DSQL constraints applied**: UUID keys; one DDL per migration step; a custom migration tracking
-  table (no `SERIAL`); retries on SQLSTATE `40001` (FR-054); last-seen written at most once a minute
-  to avoid write conflicts (FR-026); one-refresher election by a conditional update (FR-025).
+  and carry last-seen and absolute expiry (FR-025, FR-026). DSQL is needed from stage 3 anyway.
+- **Alternatives**:
+  - A DynamoDB table with TTL: a good fit for sessions, but a second data store.
+  - The site's DynamoDB table: owned by the site stack.
+  - In-memory: not shared between instances.
+  - Signed cookies only: they can't be revoked.
+- **DSQL constraints applied**:
+  - UUID keys;
+  - one DDL per migration step;
+  - a custom migration tracking table;
+  - retries on SQLSTATE `40001` (FR-054);
+  - last-seen written at most once a minute (FR-026);
+  - one-refresher election by a conditional update (FR-025, R7).
 
 ## R6. Cognito configuration
 
 - **Decision**:
-  - One user pool in us-east-2, self-signup off, sign-in by email.
-  - MFA required, TOTP; passkeys if the pool's tier offers them without extra cost (*verify*).
-  - Group `admin`.
-  - Managed login on a Cognito domain prefix.
-  - Two app clients: production (callback `https://<site>/api/auth/callback`, sign-out URL
-    `https://<site>/admin/signed-out`) and local (`http://localhost:<port>` only).
-  - Both are public clients with no client secret, using the code flow with PKCE (S256), scopes
-    `openid email`.
-  - Token lifetimes: access 15 minutes, ID 15 minutes, refresh 8 hours (matches the absolute
-    session limit).
-  - Refresh token rotation on if available (*verify*).
-  - Prevent user existence errors on.
-- **Rationale**: PKCE protects the code exchange without a stored client secret, so nothing secret
-  exists for the API to keep. The 8-hour refresh token can't outlive the session.
-- **Alternatives**: a confidential client with a secret in Secrets Manager (one more secret to
-  rotate, little gain for a server-side exchange that already uses PKCE).
-- *verify* in T040: the pool tier needed for managed login and passkeys, and its free monthly
-  active users (SC-005); the minimum refresh token lifetime.
+  - **Pool**: one user pool in us-east-2, self-signup off, sign-in by email, prevent user existence
+    errors on.
+  - **MFA**: required, TOTP; passkeys too if the pool's tier offers them at no extra cost (*verify*).
+  - **Groups and login**: group `admin`; managed login on a Cognito domain prefix.
+  - **Two app clients**:
+    - production: callback `https://<site>/api/auth/callback`, sign-out URL
+      `https://<site>/admin/signed-out`;
+    - local: `http://localhost:<port>` only.
+  - **Client type**: both are public clients with no client secret, using the code flow with PKCE
+    (S256) and scopes `openid email`.
+  - **Token lifetimes**: access 15 minutes, ID 15 minutes, refresh 8 hours, matching the absolute
+    session limit.
+  - **Refresh token rotation**: on if available. The API then stores each new refresh token (R7).
+- **Rationale**: PKCE protects the code exchange without a stored client secret, and the 8-hour
+  refresh token can't outlive the session.
+- **Alternatives**: a confidential client with a secret in Secrets Manager. That is one more secret
+  for little gain.
+- *verify* in T040: the tier needed for managed login and passkeys, its free monthly active users,
+  the minimum refresh token lifetime, and rotation.
 
 ## R7. Token handling (FR-024, FR-031, open question J)
 
-- **Decision**:
-  - At the callback, the API exchanges the code (with the PKCE verifier) and receives ID, access and
-    refresh tokens.
-  - It verifies the access token with `jose`: RS256, JWKS cached by `kid`, issuer, `client_id`,
+- **At the callback**:
+  - The API exchanges the code with the PKCE verifier and receives ID, access and refresh tokens.
+  - It verifies the **access token** with `jose`: RS256, JWKS cached by `kid`, issuer, `client_id`,
     `token_use=access`, `exp` with 60 s skew.
-  - It reads the role from `cognito:groups` and stores on the session only the KMS-encrypted refresh
-    token. ID and access tokens are discarded.
-  - When the session's role confirmation is older than 15 minutes, one request per session
-    refreshes: it decrypts the refresh token, gets a new access token, verifies it the same way, and
-    updates the role and the time. A failure ends the session.
-- **Rationale**: the API never calls Cognito-protected resources with the access token; it only
-  needs a periodic proof that the user is still enabled and still `admin`. Storing less is safer.
-- **Alternative**: store both tokens encrypted (spec wording before this plan); open question J
-  decides.
+  - It verifies the **ID token**: same signature and issuer checks, `aud` equal to the client ID,
+    `token_use=id`, and `nonce` equal to the one in the sign-in cookie.
+  - It requires `cognito:groups` to contain `admin`.
+  - It stores the role, the email (from the ID token) and the KMS-encrypted refresh token. Both JWTs
+    are then discarded.
+- **Refresh**: when `role_confirmed_at` is older than 15 minutes, one request per session refreshes.
+  1. A conditional update sets `refreshing_until = now + 30 s` where it is null or past, and commits
+     before anything else.
+  2. The request that wins decrypts the refresh token, calls Cognito, verifies the new access token,
+     and in one transaction stores:
+     - the role and `role_confirmed_at`;
+     - the new encrypted refresh token, if rotation returned one;
+     - a cleared `refreshing_until`.
+  3. A request that loses the election, or gets `40001`, carries on with the session's current role.
+  4. A failed refresh revokes the session.
+- **Rationale**: the API calls nothing with the access token; it only needs a proof every 15 minutes
+  that the user is still enabled and still `admin`. Storing less is safer.
+- **Alternative**: store both tokens encrypted. Open question J decides.
 
-## R8. Cookies, CSRF and the credential kind per route group
+## R8. Cookies, CSRF, sign-in state and the credential kind per route group
 
-- **Decision**:
-  - Session cookie `__Host-session`: HttpOnly, Secure, SameSite=Lax, Path=/, no Max-Age, so it is
-    a browser-session cookie; the server enforces expiry.
-  - CSRF cookie `__Host-csrf`: not HttpOnly, same other attributes; its value is random and stored
-    on the session. The admin UI sends it back in an `X-CSRF-Token` header (double submit plus
-    server match).
-  - Sign-in cookie `__Host-signin`: HttpOnly, at most 10 minutes; it binds the `state`.
-  - A middleware before the guard classifies the request's credential: cookie, bearer or none.
-    `/api/v1/*` and `/api/auth/*` (except login and callback, which are public) accept only the
-    cookie, `/api/mcp/*` only a bearer, and both or the wrong kind answer 400.
-- **Verified by**: tests listed under SR-02, SR-19 and SR-21 in [tasks.md](./tasks.md).
+- **Cookies**:
+  - **Session cookie** `__Host-session`: HttpOnly, Secure, SameSite=Lax, Path=/, no Max-Age (the
+    server enforces expiry). It holds 32 random bytes.
+  - **CSRF cookie** `__Host-csrf`: not HttpOnly, same other attributes. Its random value is also
+    stored on the session. The admin UI sends it back in an `X-CSRF-Token` header (double submit
+    plus a server match).
+  - **Sign-in cookie** `__Host-signin`: HttpOnly, Max-Age 600.
+    - It holds the `state`, the PKCE verifier, the `nonce`, the validated `returnTo` and its
+      issue time.
+    - It is cleared by the callback, whatever the outcome, so it is single use. Cognito also
+      accepts an authorization code only once.
+    - Login therefore writes nothing to the database and calls no KMS.
+    - The cookie can only be set by our own origin over HTTPS (`__Host-`), and JavaScript can't read
+      or write it (HttpOnly). The verifier in it is useless without the code, which only Cognito
+      issues to our callback URL.
+- **Credential kind**: a middleware before the guard classifies the request's credential as cookie,
+  bearer or none.
+  - `/api/v1/*`, `/api/auth/session` and `/api/auth/logout` accept only the cookie;
+  - `/api/mcp/*` accepts only a bearer;
+  - the wrong kind, or both, answers 400.
+- **Verified by**: the tests listed under SR-02, SR-19, SR-21 and SR-23 in [tasks.md](./tasks.md).
 
 ## R9. New dependencies (constitution VIII)
 
 | Package | Stage | Why the platform or existing code can't do it |
 |---|---|---|
-| `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` | 1 | The framework chosen by the spec; these are its required runtime pieces |
+| `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` | 1 | The framework chosen by the spec; its required runtime pieces |
 | `@nestjs/testing`, `@nestjs/cli` (dev) | 1 | Test module and build |
 | `zod` | 1 | Already used by the site; constitution II requires it |
-| `jose` | 2 | Maintained JWKS fetching and JWT verification with algorithm pinning; hand-written JWT checks are a known source of bugs |
+| `cdk-nag` (dev, `infra/`) | 1 | SR-08 asks for it or an equivalent rule pack; writing the same checks by hand is larger |
+| `@aws-sdk/client-secrets-manager` | 1, only under H(b) | The API reads the origin secret at cold start |
+| `jose` | 2 | Maintained JWKS fetching and JWT verification with algorithm pinning |
 | `drizzle-orm`, `pg` | 2 | The spec's ORM (FR-050) and its PostgreSQL driver |
 | `@aws-sdk/dsql-signer` | 2 | Generates DSQL IAM auth tokens |
-| `@aws-sdk/client-kms` | 2 | Encrypt and decrypt the refresh token |
+| `@aws-sdk/client-kms` | 2 | Encrypts and decrypts the refresh token |
 
 No HTTP client library: Cognito's token and revoke endpoints are called with `fetch`. No cookie
-library: Nest's request object and a small parser in `security/` handle the three cookies.
+library: a small parser in `security/` handles the three cookies.
 
 ## R10. Database access and migrations (FR-015, FR-051, FR-052)
 
-- **Decision**:
-  - The API connects with `pg` over TLS with certificate verification to the cluster endpoint. The
-    password is an IAM token from `DsqlSigner` for the database role `api`, mapped to the Lambda's
-    IAM role with `dsql:DbConnect` only.
-  - One connection per Lambda instance, replaced before 55 minutes.
-  - Migrations: a runner in `api/src/db/migrate.ts` applies one DDL statement per transaction,
-    tracked in a `schema_migrations` table with a UUID key.
-  - It runs in a separate job of the Deploy API workflow, in the GitHub environment
-    `AWS migrate API` (required reviewer), assuming the migration role (`dsql:DbConnectAdmin` on the
-    cluster only).
-  - Migrations also create the `api` database role and its grants: `SELECT`, `INSERT`, `UPDATE`,
-    `DELETE` on sessions and sign-in requests; `INSERT` and `SELECT` only on audit entries.
-- **Rationale**: FR-015's separate approved step, and the API role never holds `DbConnectAdmin`.
-- *verify* in T030: DSQL's current syntax for mapping a database role to an IAM role.
+- **Connection**:
+  - The API connects with `pg` over TLS with certificate verification. The password is an IAM token
+    from `DsqlSigner` for the database role `api`, which is mapped to the Lambda's IAM role
+    (`dsql:DbConnect` only).
+  - There is one connection per Lambda instance, replaced before 55 minutes.
+- **Migrations**:
+  - `api/src/db/migrate.ts` applies each step's single DDL statement in its own transaction, written
+    with `IF NOT EXISTS` so a rerun is safe. It then records the step in `schema_migrations` in a
+    separate transaction, because DSQL doesn't allow DDL and DML in one transaction.
+  - The build job bundles the runner and the migration files (no `npm install` happens in a job
+    that holds an AWS token).
+  - A separate job of the Deploy API workflow runs that bundle, in the GitHub environment
+    `AWS migrate API` (required reviewer), assuming the migration role. That role is allowed
+    `dsql:DbConnectAdmin` on the cluster ARN given as context (R3), and nothing else.
+  - The migrations create the database role `api`, map it to the API's IAM role, and grant it:
+    - `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `sessions`;
+    - `INSERT` and `SELECT` only on `audit_entries`.
+- **Lint rule**: raw SQL helpers (`sql.raw`, string-built queries) are banned outside
+  `api/src/db/migrations/` (SR-09).
+- *verify* in T030: DSQL's syntax for mapping a database role to an IAM role. The mapping can't run
+  on local PostgreSQL, so it is proven by the deployed check (T065).
 
 ## R11. Content-Security-Policy on a statically cached site (FR-006)
 
-- **Decision**: try a hash-based policy first. In T059, build the site and list every inline script
-  Next.js emits on each public page and on `/admin`.
-  - If they are the same on every page, or can be moved to files, the CSP is one static header set
-    by a CloudFront response headers policy: script hashes plus `'strict-dynamic'`, no
-    `'unsafe-inline'`.
-  - If the inline scripts differ per page (likely with the App Router's streamed payloads), a
-    single cacheable header can't list them. Then T059 stops and the choice goes back for review
-    with the measured facts:
-    - (a) per-request nonces, which make public pages dynamic and uncached (cost and latency);
-    - (b) a CSP with `'unsafe-inline'` scripts on public pages only, every other directive strict,
-      plus the subdomain of open question I as the real separation;
-    - (c) per-page hashes added at build time to a per-path header map.
-- **Rationale**: the spec requires cacheable public pages and a strict CSP; whether Next.js 16's
-  output allows both is not known until measured. Read `node_modules/next/dist/docs/` (the CSP
-  guide) before T059, per AGENTS.md.
+- **Decision**: try a hash-based policy first. In T059:
+  1. Read the Next.js CSP guide in `node_modules/next/dist/docs/` (AGENTS.md).
+  2. Build the site and list every inline script Next.js emits on each public page and on
+     `/admin`.
+- **If the inline scripts are the same on every page**, or can be moved to files: the CSP is one
+  static header with script hashes plus `'strict-dynamic'` and no `'unsafe-inline'`.
+- **If they differ per page** (likely with the App Router's streamed payloads), one cacheable header
+  can't list them. T059 then stops and the choice goes back for review with the measured facts:
+  - (a) per-request nonces, which make public pages dynamic and uncached;
+  - (b) `'unsafe-inline'` scripts on public pages only, every other directive strict, and open
+    question I's subdomain as the real separation;
+  - (c) per-page hashes added at build time to a per-path header map.
 - *verify*: T059.
 
 ## R12. The deployed checks
 
-- **Decision**:
-  - `scripts/check-api-origin.ts` (stage 1) and `scripts/check-security.ts` (stage 2) take the site
-    URL and the origin URL, print a table of check, expected and actual, and exit non-zero on any
+- **Usage**:
+  - `scripts/check-api-origin.ts` (stage 1) and `scripts/check-security.ts` (stage 2) take
+    `--site` and `--origin`, print a table of check, expected and actual, and exit non-zero on any
     failure.
-  - The owner runs them after a deploy; they need no AWS credentials and send no secrets. The
-    stage 2 script signs nothing in: checks that need a session take a session cookie value from an
-    environment variable that the owner pastes from their browser. It is never printed and never
-    stored.
-- **Rationale**: CloudFront routing, origin access and cookie forwarding can only be proven on the
-  real distribution.
-- **Origin check for H**: the placeholder echo endpoint reports only the byte count of the body and
-  whether an `Authorization` header arrived (a boolean), never its value.
+  - They need no AWS credentials, and they never print response headers or bodies, only pass or
+    fail and status codes.
+- **The one secret they handle**: the stage 2 script's signed-in rows use a session cookie the owner
+  copies from the browser.
+  - The script reads it from a hidden terminal prompt (not an argument, an environment variable or
+    shell history).
+  - It sends the cookie only over HTTPS and only to the `--site` host, never to `--origin`.
+  - It keeps the cookie only in memory.
+  - The script ends by signing that session out.
+- **Origin check for H**: the placeholder echo endpoint reports:
+  - the byte count of the body;
+  - `bearerReceived`, true only if an `Authorization` header with the `Bearer` scheme arrived. It
+    never reports the value, and it is not fooled by a signature header CloudFront adds itself.
+
+  A control row sends no header and must get `false`. The field stays until the placeholder routes
+  are removed.

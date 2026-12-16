@@ -1,7 +1,8 @@
 # Quickstart: running and verifying stages 1 and 2
 
-Commands are written for the repository root unless stated. Nothing here prints or reads `.env`
-files; local settings for the API are listed in `api/.env.example`.
+Commands run from the repository root unless stated. Nothing here prints or reads `.env` files;
+the API's local settings are listed in `api/.env.example`. `--profile dev` is the AWS CLI profile
+used for the site today.
 
 ## Stage 1
 
@@ -17,59 +18,87 @@ npm run --workspace api package:lambda # writes infra/.build/api.zip and smoke-t
 npx --prefix infra cdk synth --app "npx tsx bin/api.ts"
 ```
 
-Expected: health answers `{"status":"ok","commit":"…"}`; the placeholder endpoints answer their
-fixed bodies; the zip's smoke test passes.
+Expected:
+- health answers `{"status":"ok","commit":"…"}`;
+- the placeholder endpoints answer their fixed bodies;
+- the zip's smoke test passes.
 
 ### First deploy (owner, in order)
 
 1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase (for example to 100).
-2. **API bootstrap.** From `infra/`:
-   `npx cdk deploy --app "npx tsx bin/api-bootstrap.ts" --profile dev`, then
-   `npx cdk bootstrap --qualifier papi --cloudformation-execution-policies <ApiExecutionPolicyArn output> --profile dev aws://<account>/us-east-2`.
-3. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev`; note
-   `ApiDeployRoleArn`. (Stage 2 redeploys this stack to add the migration role.)
-4. **GitHub environment** `AWS deploy API`: deployment branches `main` only, required reviewer
-   yourself, secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`.
-5. **Deploy the API**: Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
-6. **Route the site to it**: set the repository variable `API_ORIGIN_DOMAIN`, run the site's Deploy.
-7. **Check**: `npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>`.
-8. **Guardrail**: re-run the default `cdk bootstrap` with the guardrail policy added (task T018
-   gives the exact command), then confirm the site deploy still succeeds.
+   an increase, for example to 100.
+2. **Site bootstrap limits.** From `infra/`:
+   `npx cdk bootstrap --template bootstrap/site.yaml --profile dev aws://<account>/us-east-2`.
+   Then run the site's Deploy workflow once; it must still succeed.
+3. **API bootstrap.** From `infra/`:
+   `npx cdk bootstrap --template bootstrap/api.yaml --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2`.
+   This creates a second toolkit stack and leaves the default one alone.
+4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev`. Note
+   `ApiDeployRoleArn`. Stage 2 redeploys this stack to add the migration role.
+5. **GitHub.**
+   - Environment `AWS deploy API`: deployment branches `main` only, required reviewer yourself,
+     secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`.
+   - Repository variable `SITE_DISTRIBUTION_ID`: the site stack's `DistributionId` output.
+6. **Deploy the API.** Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
+7. **Route the site to it.** Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's
+   Deploy.
+8. **Check.**
+   `npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>`.
+9. **Negative checks** (T018 gives the exact commands): the site chain's `cdk deploy ApiStack` and
+   the API chain's `cdk deploy PortfolioStack` are both denied.
 
-Expected output of step 7: every row `ok`. In particular, the POST body's byte count is echoed, the
-`Authorization` header is reported as present, the direct origin request is refused (403), and
-`/api/chat` still answers as before.
+Expected output of step 8: every row is `ok`.
+- The POST body's byte count is echoed.
+- `bearerReceived` is true with `Authorization: Bearer …` on both GET and POST, and false without
+  it.
+- The direct request to the origin is refused.
+- `/api/chat` answers as before.
+- No API response is served from the CloudFront cache.
 
 ## Stage 2
 
 ### Local
 
 ```sh
+docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=local --name api-pg postgres:16
 npm run --workspace api test           # unit and integration tests, including the security suite
 npm run --workspace api test:routes    # fails if any route lacks a permission or public marker
 npm test                               # site unit tests
-npm run test:e2e                       # site e2e, including the /admin shell and CSP headers
+npm run test:e2e                       # site e2e, including the /admin shell and headers
 ```
 
-The integration tests run against a local PostgreSQL in Docker with the same schema, and against
-fakes for Cognito (a local JWKS and token endpoint) and KMS. DSQL-specific behaviour (IAM tokens,
-`40001` conflicts) is covered by unit tests with a fake driver and by the deployed check.
+The integration tests run against local PostgreSQL (a service container in CI), with fakes for
+Cognito (a local JWKS and token endpoint) and KMS. Two behaviours are specific to DSQL and are proven
+only by the deployed check:
+- the IAM role mapping of the database role;
+- `40001` conflicts between concurrent refreshes.
+
+Locally, PostgreSQL waits on row locks instead of raising `40001`.
 
 ### Deploy (owner, in order)
 
 1. Confirm open question J.
-2. **GitHub environment** `AWS migrate API`: `main` only, required reviewer, secret
+2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, set the repository variable
+   `API_CLUSTER_ARN`, then redeploy the roles:
+   `npx cdk deploy --app "npx tsx bin/github-deploy.ts" -c "apiClusterArn=<ClusterArn>" --profile dev`.
+   Note `ApiMigrateRoleArn`.
+3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.
-3. Run Deploy API (creates the DSQL cluster, KMS key and Cognito); approve the migration job when
-   it waits.
-4. **Create the admin user** (Cognito console or CLI): add it to the `admin` group, sign in once at
-   `/admin`, and enrol TOTP.
-5. Run the site's Deploy (CSP, `/admin` behavior and page).
-6. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
-7. **Check**: `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>`.
-   For the signed-in rows, set `CHECK_SESSION_COOKIE` in that terminal only, from your browser's
-   developer tools. The script never prints it. Sign out afterwards, which revokes that session.
+4. Run Deploy API again, and approve the migration job when it waits.
+5. After the Cognito PR, run Deploy API.
+   1. Create the admin user:
+      `aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <your email> --profile dev`.
+   2. Add it to the group:
+      `aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <your email> --group-name admin --profile dev`.
+   3. Sign in at `/admin`, set your password, and enrol TOTP.
+6. Run the site's Deploy (CSP, `/admin` behavior and page).
+7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
+8. **Check.**
+   `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>`.
+   - For the signed-in rows, the script asks for your session cookie at a hidden prompt; copy it
+     from the browser's developer tools.
+   - It sends the cookie only to the site over HTTPS and never prints it, and it signs that session
+     out at the end.
 
-Expected: every row `ok`. The rows map to the security verification list in
+Expected: every row is `ok`. The rows map to the security verification list in
 [tasks.md](./tasks.md#stage-2-exit).

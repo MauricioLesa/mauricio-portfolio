@@ -209,13 +209,16 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   personal access token travels in `Authorization` only if the chosen origin (open question H) and a
   zero-TTL cache policy that includes it pass it on every method; otherwise it travels in a custom
   header named in the plan. Public page behaviors and `/api/chat` MUST forward no cookies.
-- **FR-013**: There MUST be two deploy workflows: one for the site (trigger: site paths) and one for
-  the API (trigger: `api/` paths). Each MUST run its own checks, run in its own GitHub environment
-  that allows only `main` and needs approval, and assume its own AWS role through GitHub OIDC.
+- **FR-013**: There MUST be two deploy workflows, one for the site and one for the API, each started
+  by hand on `main` (no deploy on merge). Each MUST run its own checks first; the API's checks also
+  run on every pull request that changes `api/`. Each MUST run in its own GitHub environment that
+  allows only `main` and needs approval, and assume its own AWS role through GitHub OIDC.
 - **FR-014**: The API and its data resources MUST be a separate CDK stack from the site. The site's
-  deploy role MUST NOT be able to modify the API stack, its database or its IAM role, enforced by a
-  separate CloudFormation execution role per stack (custom CDK bootstrap or permission boundary)
-  and a `cloudformation:StackName` condition on each deploy role. The site stack owns the
+  deploy chain MUST NOT be able to modify the API stack or its resources, and the API's deploy chain
+  MUST NOT be able to modify the site stack. This is enforced in each CDK bootstrap: each deploy
+  chain's CloudFormation actions are limited to its own stack, each stack has its own
+  CloudFormation execution role, the API's execution role creates only API-named resources under
+  a permissions boundary, and the site's execution role is denied the API's resources. The site stack owns the
   distribution and its behaviors, including the routes to the API; the API stack owns the API
   function, its origin permission, its database and its roles.
 - **FR-015**: Database migrations MUST run as a separate, approved step of the API deploy, with a
@@ -457,7 +460,7 @@ Each has a recommended answer. None is decided until confirmed.
 | E | The public `/api/chat` route | (a) stays on Next.js with its own cookie-free behavior, the API serving only its listed paths; (b) moves into the API | **(a)** for now, so this feature doesn't touch the public assistant; (b) when Next.js becomes front end only. |
 | F | AWS WAF rate-based rule on `/admin*` and the API paths | (a) add it; (b) rely on Cognito lockout and app rate limits | **(b)** first: WAF has a fixed monthly cost (*verify*); add (a) if probing shows up in the logs. |
 | G | Database foreign keys versus application checks | (a) foreign keys with `NO ACTION`/`RESTRICT`; (b) relationships checked in application code only | **(a)** where child counts are small (card → column → board), decided per relationship in the plan. |
-| H | How the API origin accepts only CloudFront traffic while letting MCP clients send POST bodies and their own credential header | (a) a CloudFront Lambda Web Function origin with OAC signing mode `always-amz-auth`, documented to sign without the body hash and keep the viewer's `Authorization` (no Lambda@Edge origin triggers on it); (b) function URL with auth `NONE` and a secret header that CloudFront adds and the guard checks first, before any database call or other work, rotated from SSM; (c) API Gateway HTTP API as origin, with the same secret header | **(a)**, confirmed against current AWS documentation and a deployed test in the plan; otherwise **(b)**, with the secret never logged, reserved concurrency (FR-067) bounding what an attacker who finds the URL can consume, and a deployed test that requests without the secret are refused. Under (a) the API stack's invoke permission names the distribution by an ID passed as configuration, not a cross-stack reference, to avoid a dependency cycle between the two stacks. |
+| H | How the API origin accepts only CloudFront traffic while letting MCP clients send POST bodies and their own credential header | (a) a CloudFront Lambda Web Function origin with OAC signing mode `always-amz-auth`, documented to sign without the body hash and keep the viewer's `Authorization` (no Lambda@Edge origin triggers on it); (b) function URL with auth `NONE` and a secret header that CloudFront adds and the guard checks first, before any database call or other work, stored in Secrets Manager and rotated; (c) API Gateway HTTP API as origin, with the same secret header | **(a)**, confirmed against current AWS documentation and a deployed test in the plan; otherwise **(b)**, with the secret never logged, reserved concurrency (FR-067) bounding what an attacker who finds the URL can consume, and a deployed test that requests without the secret are refused. Under (a) the API stack's invoke permission names the distribution by an ID passed as configuration, not a cross-stack reference, to avoid a dependency cycle between the two stacks. |
 | I | A separate subdomain for `/admin` and the API (for example `admin.` and `api.`) once the custom domain exists | (a) yes, so no public page shares their origin; (b) no, rely on the site-wide CSP | **(a)** when the custom domain is set up; until then **(b)** with FR-006. |
 | J | Which Cognito tokens a session stores | (a) only the refresh token, encrypted; the access token is verified at the callback and at each refresh, then discarded; (b) the refresh and access tokens, both encrypted | **(a)**. The API calls nothing with the access token; it only needs a proof every 15 minutes that the user is still enabled and still `admin`, which the refresh itself gives. Storing less is safer. |
 
