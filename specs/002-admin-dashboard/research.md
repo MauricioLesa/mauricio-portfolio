@@ -113,8 +113,9 @@ limited, in both bootstraps.
 - **Verified by**:
   - YAML tests on both templates' patches (T015);
   - CDK assertions on the GitHub roles (T016);
-  - two deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack`
-    is denied, and the API chain's `cdk deploy PortfolioStack` is denied.
+  - deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack` and
+    `cdk deploy GithubDeployStack`
+    are denied, and the API chain's `cdk deploy PortfolioStack` is denied.
 - **`GithubDeployStack`**: it holds both deploy roles and, from stage 2, the migration role, so
   neither deploy chain may change it. It switches to `CliCredentialsStackSynthesizer`: the owner
   deploys it with their own credentials, never through bootstrap roles. The site deploy role's deny

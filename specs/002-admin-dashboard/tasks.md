@@ -97,6 +97,7 @@ yet.
 - [ ] T018 `docs/deploy-api.md`: the two bootstrap commands, and the one-time negative checks:
   - with the site deploy role's credentials, `cdk deploy ApiStack` and `cdk deploy GithubDeployStack` are denied;
   - with the API deploy role's credentials, `cdk deploy PortfolioStack` is denied.
+  - the owner's own redeploy of `GithubDeployStack` still succeeds with the guardrail in place (CloudFormation may keep using the execution role the stack was last deployed with; the roles in that stack stay outside `/portfolio-api/` so the guardrail doesn't block them).
 
   → **Owner** runs both and records the results in the PR
 
@@ -104,11 +105,11 @@ yet.
 
 - [ ] T019 `bin/portfolio.ts` reads the `apiOriginDomain` context. `portfolio-stack.ts` adds the API origin and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when the value is set, and outputs `DistributionId` (FR-010, FR-014) → CDK assertions with and without the value
 - [ ] T020 API behaviors' policies (FR-012, SR-04):
-  - a custom cache policy with minimal TTLs (confirm whether CloudFront accepts all TTLs at 0 with a header in the key; otherwise maximum 1 s, with the API's `no-store`) that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
+  - a custom cache policy with minimal TTLs (confirm whether CloudFront accepts all TTLs at 0 with a header in the key; otherwise maximum 1 s, with the API's `no-store`; minimum and default TTL always 0) that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
   - an origin request policy that forwards all cookies, `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token` and `Mcp-Protocol-Version`, never `Host`;
   - `/api/*` and its policies unchanged.
 
-  → CDK assertions on order, origins, TTLs and header lists; the existing `/api/chat` assertions still pass
+  → CDK assertions on order, origins, header lists, and TTLs (minimum and default 0, maximum at most 1 s); the existing `/api/chat` assertions still pass
 - [ ] T021 `deploy.yml` passes `-c "apiOriginDomain=$API_ORIGIN_DOMAIN"` from a repository variable; `docs/deploy.md` lists it as optional → workflow lint; a site deploy without the variable is unchanged
 
 ### PR 1.7: API deploy workflow

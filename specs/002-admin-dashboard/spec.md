@@ -203,11 +203,11 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   plan (open question H), because CloudFront Origin Access Control on a Lambda function URL, as used
   by the site today, needs a client-computed `x-amz-content-sha256` header on every POST and signs the
   `Authorization` header itself; MCP clients can't add the first and would lose the second.
-- **FR-012**: CloudFront behaviors for `/admin*` and the API paths MUST use a caching-disabled or zero-TTL custom
-  policy. Their origin request policy MUST forward the cookies, `Origin`, `Content-Type`, `Accept`,
+- **FR-012**: CloudFront behaviors for `/admin*` and the API paths MUST use a caching-disabled policy or a custom policy with minimum
+  and default TTL 0 and maximum TTL at most 1 second, with the origin sending `no-store`. Their origin request policy MUST forward the cookies, `Origin`, `Content-Type`, `Accept`,
   the CSRF header and `Mcp-Protocol-Version`, and MUST NOT forward `Host`. The
   personal access token travels in `Authorization` only if the chosen origin (open question H) and a
-  zero-TTL cache policy that includes it pass it on every method; otherwise it travels in a custom
+  custom cache policy of that kind that includes it pass it on every method; otherwise it travels in a custom
   header named in the plan. Public page behaviors and `/api/chat` MUST forward no cookies.
 - **FR-013**: There MUST be two deploy workflows, one for the site and one for the API, each started
   by hand on `main` (no deploy on merge). Each MUST run its own checks first; the API's checks also
