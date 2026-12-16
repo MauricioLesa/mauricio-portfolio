@@ -16,20 +16,16 @@ Goal: an empty NestJS server answers through the real CloudFront distribution, d
 workflow, role and bootstrap; open question H is settled by a deployed check. No security features
 yet.
 
-### PR 1.1: API workspace and placeholder server
+### PR 1.1: API workspace and bare placeholder server
+
+A bare server only: no input handling, header checks or security behaviour, which come in PR 1.8 and stage 2.
 
 - [ ] T001 Amend the constitution's technology section to add "NestJS for the private API in `api/`" (version bump, sync report); add `api` to the root `workspaces` (constitution VIII) → review
 - [ ] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace api lint` and `typecheck` pass
-- [ ] T003 `api/src/main.ts` and `app.module.ts`: Express platform, port from `PORT`, `x-powered-by` off, JSON body limit 100 KB, graceful shutdown (FR-001) → a unit test boots the app with `@nestjs/testing`
+- [ ] T003 `api/src/main.ts` and `app.module.ts`: Express platform, `/api` prefix, port from `PORT`, graceful shutdown (FR-001) → a unit test boots the app
 - [ ] T004 [P] `GET /api/health` returning only the status and a 7-character commit (FR-005) → a unit test asserts the exact body keys
-- [ ] T005 [P] The placeholder endpoints of the contract, including `bearerReceived`, with a zod validation pipe (FR-037) → unit tests:
-  - a valid body → 200;
-  - an unknown field → 400;
-  - a body over 100 KB → 413;
-  - `Authorization: Bearer x` → true;
-  - `Authorization: AWS4-HMAC-SHA256 …` → false;
-  - no header → false.
-- [ ] T006 [P] A response interceptor that adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route checks the headers and that no `Access-Control-*` header is present
+- [ ] T005 [P] `GET /api/v1/placeholder` and `POST /api/mcp/placeholder` answering `{ "message": "placeholder" }` → unit tests: each route's status and body; an unknown route → 404
+- T006 moved: the response headers are T070 (PR 2.7).
 
 ### PR 1.2: CI and secret scan
 
@@ -126,6 +122,7 @@ yet.
 
 ### PR 1.8: The deployed origin check (open question H)
 
+- [ ] T068 `POST /api/v1/placeholder/echo` (body `{ "text": string }`, answers the request body length) and `bearerReceived` on the placeholder routes, as in the contract (FR-011) → unit tests: `Authorization: Bearer x` → true; `Authorization: AWS4-HMAC-SHA256 …` → false; no header → false; the byte count matches
 - [ ] T024 `scripts/check-api-origin.ts` and `npm run check:api-origin -- --site … --origin …` (research R12; FR-011, FR-012, SR-04, SR-16). Checks through CloudFront:
   - health → 200, status and commit only;
   - `POST /api/v1/placeholder/echo` with a JSON body → the byte count is echoed;
@@ -242,6 +239,8 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.7: Errors, audit and logs
 
+- [ ] T069 A zod validation pipe for request bodies (strict schemas, unknown fields → 400), a 100 KB JSON body limit (→ 413), and `x-powered-by` off (FR-037, SR-09) → unit tests: a valid body → 200; an unknown field → 400; a body over 100 KB → 413
+- [ ] T070 Middleware that adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, errors included, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route, a 404 and a 413 checks the headers and that no `Access-Control-*` header is present
 - [ ] T055 An exception filter with generic error bodies, giving the same status and body for unknown and forbidden resources (FR-038, FR-039) → tests (SR-15): a forced database error returns `{"error":"internal"}` with no detail
 - [ ] T056 An audit writer used inside the same transaction as sign-in, sign-out, revocation and refresh failure (FR-053) → test (SR-14): when the audit insert fails, the session change rolls back
 - [ ] T057 A structured JSON logger (FR-053, FR-056):
@@ -290,7 +289,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 | SR-06 | yes | T043 tests |
 | SR-07 | deferred | personal access tokens are not planned yet |
 | SR-08 | yes | T014 (with cdk-nag), T015, T016, T031 and T038 assertions; T018 negative checks |
-| SR-09 | yes | T005 strict schemas; parameterised queries in T032–T036; T033 lint rule |
+| SR-09 | yes | T069 strict schemas; parameterised queries in T032–T036; T033 lint rule |
 | SR-10 | partly | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
 | SR-11 | yes | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects |
 | SR-12 | yes | T029 gitleaks on every PR; **Owner** confirms secret scanning and push protection are on |

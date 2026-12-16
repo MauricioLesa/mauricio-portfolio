@@ -145,14 +145,14 @@ Next.js exactly as today. A CDK assertion checks the order (research R2).
 
 | PR | Contents | Tasks |
 |---|---|---|
-| 1.1 | `api/` workspace, constitution amendment, Nest skeleton, health and placeholder endpoints, unit tests | T001–T006 |
+| 1.1 | `api/` workspace, constitution amendment, Nest skeleton, health and fixed placeholder endpoints, unit tests | T001–T005 |
 | 1.2 | API CI workflow (`api/` paths only) and the secret scan on every PR | T007, T008, T029 |
 | 1.3 | Lambda packaging and local smoke test | T009–T010 |
 | 1.4 | `ApiStack` (Lambda, origin access option (a), logs) with CDK tests and cdk-nag | T011–T014 |
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
 | 1.6 | Site stack: the four API behaviors ahead of `/api/*`, `DistributionId` output | T019–T021 |
 | 1.7 | `deploy-api.yml` and `docs/deploy-api.md` | T022–T023 |
-| 1.8 | Deployed origin check (open question H) | T024–T025 |
+| 1.8 | Echo route and `bearerReceived`, deployed origin check (open question H) | T068, T024–T025 |
 | 1.9 | Only if the check fails for option (a): fallback H(b) | T026–T028 |
 
 **Owner's manual steps, in order** (commands in [quickstart.md](./quickstart.md)):
@@ -241,7 +241,7 @@ Two are covered in part now:
 | 2.4 | Cognito pool, group, managed login, production and local app clients | T040–T042 |
 | 2.5 | Sign-in flow: login, callback, session, refresh, logout | T043–T048 |
 | 2.6 | Guard, permissions table, route-declaration test, credential kind per route group, CSRF | T049–T054 |
-| 2.7 | Errors, audit of sign-in and sign-out, rejected-request logging, log redaction | T055–T058 |
+| 2.7 | Body validation and limit, API response headers, errors, audit of sign-in and sign-out, rejected-request logging, log redaction | T069–T070, T055–T058 |
 | 2.8 | Site: security headers and CSP, `/admin` shell, cache override, `/admin*` behavior | T059–T064 |
 | 2.9 | Deployed security check, reserved concurrency, verification run | T065–T067 |
 

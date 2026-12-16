@@ -13,6 +13,8 @@ All responses are JSON unless stated, carry `Cache-Control: private, no-store`,
 | `POST /api/v1/placeholder/echo` | none | session cookie, CSRF header, permission `placeholder:write` | body `{ "text": string ≤ 1000 }` (zod, unknown fields → 400, over 100 KB → 413); `200 { "bytes": <request body length>, "bearerReceived": <boolean> }` |
 | `POST /api/mcp/placeholder` | none | bearer only; always 401 until tokens exist | `200 { "message": "placeholder" }` |
 
+PR 1.1 serves only health and fixed `{ "message": "placeholder" }` bodies. The echo route and `bearerReceived` come in PR 1.8 (T068); the headers, validation and error bodies above come in stage 2 (T069, T070, T055).
+
 `bearerReceived` exists only to settle open question H. It is true only when an `Authorization`
 header with the `Bearer` scheme arrived. The value is never reported, and a signature header added by
 CloudFront doesn't count. The field goes away with the placeholder routes.
