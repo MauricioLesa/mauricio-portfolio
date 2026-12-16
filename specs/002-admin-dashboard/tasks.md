@@ -205,7 +205,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - `alg: none` and a token expired beyond 60 s are rejected;
   - a wrong `nonce` is rejected;
   - an unknown `kid` is refetched at most once a minute.
-- [ ] T044 `auth/domain/return-to.ts`, `auth/application/start-sign-in.ts`, `shared/` clock and random source, and `GET /api/auth/login` in `auth/adapters/inbound/http/auth.controller.ts` with `auth-cookies.ts`: the sign-in cookie only, no database or KMS call (FR-023) → tests (SR-19, SR-23):
+- [ ] T044 `auth/auth.module.ts` (binds each port to its adapter with explicit tokens; imported by `app.module.ts`), `auth/domain/return-to.ts`, `auth/application/start-sign-in.ts`, `shared/` clock and random source, and `GET /api/auth/login` in `auth/adapters/inbound/http/auth.controller.ts` with `auth-cookies.ts`: the sign-in cookie only, no database or KMS call (FR-023) → tests (SR-19, SR-23):
   - an absolute `returnTo`, one starting `//`, and one outside `/admin` all become `/admin`;
   - the cookie's attributes are correct;
   - 100 login requests make no database or KMS call.
@@ -235,7 +235,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 ### PR 2.6: Guard, permissions and CSRF
 
 - [ ] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
-- [ ] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered through `auth/auth.module.ts`, which binds each port to its adapter, and imported by `app.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
+- [ ] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered as the app guard in `auth/auth.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
 - [ ] T051 `api/scripts/check-routes.ts` run as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
 - [ ] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403; a wrong value → 403; a wrong `Origin` → 403; valid → 200
 - [ ] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
