@@ -56,6 +56,8 @@ const eslintConfig = defineConfig([
     // CDK output and the packaged Lambda (generated).
     "infra/cdk.out/**",
     "infra/.build/**",
+    // The API workspace has its own ESLint config (api/eslint.config.mjs).
+    "api/**",
   ]),
 ]);
 

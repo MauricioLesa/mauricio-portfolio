@@ -49,6 +49,7 @@ private/
 /public/cv.pdf
 infra/cdk.out/
 infra/.build/
+api/dist/
 test-results/
 playwright-report/
 
