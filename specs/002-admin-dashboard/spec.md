@@ -215,8 +215,8 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   allows only `main` and needs approval, and assume its own AWS role through GitHub OIDC.
 - **FR-014**: The API and its data resources MUST be a separate CDK stack from the site. The site's
   deploy chain MUST NOT be able to modify the API stack or its resources, and the API's deploy chain
-  MUST NOT be able to modify the site stack. This is enforced in each CDK bootstrap: each deploy
-  chain's CloudFormation actions are limited to its own stack, each stack has its own
+  MUST NOT be able to modify the site stack. This is enforced in each CDK bootstrap: neither deploy
+  chain may run CloudFormation actions on the other's stack, each stack has its own
   CloudFormation execution role, the API's execution role creates only API-named resources under
   a permissions boundary, and the site's execution role is denied the API's resources. The site stack owns the
   distribution and its behaviors, including the routes to the API; the API stack owns the API

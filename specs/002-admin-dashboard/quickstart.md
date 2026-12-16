@@ -33,7 +33,8 @@ Expected:
 3. **API bootstrap.** From `infra/`:
    `npx cdk bootstrap --template bootstrap/api.yaml --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2`.
    This creates a second toolkit stack and leaves the default one alone.
-4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev`. Note
+4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (this stack
+   deploys with your own credentials, never through bootstrap roles). Note
    `ApiDeployRoleArn`. Stage 2 redeploys this stack to add the migration role.
 5. **GitHub.**
    - Environment `AWS deploy API`: deployment branches `main` only, required reviewer yourself,
@@ -45,7 +46,7 @@ Expected:
 8. **Check.**
    `npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>`.
 9. **Negative checks** (T018 gives the exact commands): the site chain's `cdk deploy ApiStack` and
-   the API chain's `cdk deploy PortfolioStack` are both denied.
+   `cdk deploy GithubDeployStack`, and the API chain's `cdk deploy PortfolioStack`, are all denied.
 
 Expected output of step 8: every row is `ok`.
 - The POST body's byte count is echoed.
@@ -78,8 +79,7 @@ Locally, PostgreSQL waits on row locks instead of raising `40001`.
 ### Deploy (owner, in order)
 
 1. Confirm open question J.
-2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, set the repository variable
-   `API_CLUSTER_ARN`, then redeploy the roles:
+2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, then redeploy the roles:
    `npx cdk deploy --app "npx tsx bin/github-deploy.ts" -c "apiClusterArn=<ClusterArn>" --profile dev`.
    Note `ApiMigrateRoleArn`.
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret

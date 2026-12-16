@@ -23,8 +23,9 @@ code that depends on them merges.
   - Add `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health` ahead of it, pointing to the API
     origin. CloudFront evaluates behaviors in order, so these four match first, and everything else
     under `/api/` (today only `/api/chat`) behaves exactly as now.
-  - The four API behaviors use a custom cache policy with every TTL at 0, whose key includes
-    `Authorization`. That is the only way CloudFront passes the viewer's `Authorization` header on
+  - The four API behaviors use a custom cache policy with minimal TTLs (0, or a 1-second maximum if
+    CloudFront refuses a header in the key with all TTLs at 0; *verify* in T020), whose key includes
+    `Authorization`, and the API sends `no-store`. That is the only way CloudFront passes the viewer's `Authorization` header on
     every method; the managed CachingDisabled policy drops it on GET and HEAD.
   - Stage 2 adds `/admin*` to the Next.js origin with caching disabled.
 - **Rationale**: open question E's recommended answer, and the smallest change to a working route.
@@ -40,8 +41,8 @@ code that depends on them merges.
   - The API stack outputs `ApiOriginDomain`; the owner stores it as `API_ORIGIN_DOMAIN`, and the
     site's `deploy.yml` passes it as context `apiOriginDomain`. When it is unset, the site stack adds
     no API behaviors, so site deploys keep working before the API exists.
-  - The API stack outputs `ClusterArn` (stage 2); the owner stores it as `API_CLUSTER_ARN` for the
-    migration role in `GithubDeployStack`.
+  - The API stack outputs `ClusterArn` (stage 2); the owner passes it as context `apiClusterArn`
+    when deploying `GithubDeployStack` by hand, which adds the migration role.
 - **Rationale**: neither stack depends on the other at deploy time, so there is no cycle (spec open
   question H note), and FR-014 ownership stays as specified.
 - **Alternatives**:
@@ -65,10 +66,10 @@ limited, in both bootstraps.
        - its deploy role may run CloudFormation actions only on the stack `ApiStack`;
        - its execution role gets the policy in point 2.
      - `infra/bootstrap/site.yaml`: the default qualifier and toolkit stack, with one change. The
-       deploy role gets an explicit deny of CloudFormation actions on `ApiStack` and
-       `CDKToolkitApi`, and the execution role gets the guardrail in point 3.
+       deploy role gets an explicit deny of CloudFormation actions on `ApiStack`,
+       `CDKToolkitApi` and `GithubDeployStack`, and the execution role gets the guardrail in point 3.
        - A deny is used rather than an allow list, so the owner's manual deploys of the other stacks
-         (`GithubDeployStack`, the us-east-1 certificate stack) keep working.
+         (the us-east-1 certificate stack) keep working.
   2. **The API execution policy** allows only what `ApiStack` creates, each scoped to names
      starting `portfolio-api-` or to path `/portfolio-api/`:
      - Lambda functions, permissions and URL configuration;
@@ -81,9 +82,13 @@ limited, in both bootstraps.
      Rules for IAM:
      - `iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy` and
        `iam:PutRolePermissionsBoundary` require the condition `iam:PermissionsBoundary` equal to
-       the policy `portfolio-api-boundary`, which the same template creates.
+       the policy `boundary-for-portfolio-api`, which the same template creates. Its name is outside
+       the `portfolio-api-*` pattern, and the execution policy explicitly denies
+       `iam:CreatePolicyVersion`, `iam:SetDefaultPolicyVersion`, `iam:DeletePolicyVersion` and
+       `iam:DeletePolicy` on it, and `iam:DeleteRolePermissionsBoundary` on every role, so the
+       boundary can be neither widened nor removed.
      - That boundary allows only the API runtime's actions (`dsql:DbConnect`, KMS encrypt and
-       decrypt, logs, SSM reads under `/portfolio-api/`).
+       decrypt, logs, SSM reads under `/portfolio-api/`, and, only under H(b), `secretsmanager:GetSecretValue` on `portfolio-api/origin-secret`).
      - `iam:PassRole` is limited to roles under `/portfolio-api/` and `iam:PassedToService` to
        `lambda.amazonaws.com`.
 
@@ -110,9 +115,10 @@ limited, in both bootstraps.
   - CDK assertions on the GitHub roles (T016);
   - two deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack`
     is denied, and the API chain's `cdk deploy PortfolioStack` is denied.
-- **Known gap, out of scope**: the site's deploy chain can still update `GithubDeployStack`, as it
-  can today. Closing it means deploying that stack with an explicit role. It is noted for review
-  after stage 2.
+- **`GithubDeployStack`**: it holds both deploy roles and, from stage 2, the migration role, so
+  neither deploy chain may change it. It switches to `CliCredentialsStackSynthesizer`: the owner
+  deploys it with their own credentials, never through bootstrap roles. The site deploy role's deny
+  then also covers `GithubDeployStack`, and the `papi` deploy role can't reach it at all.
 
 ## R5. Where sessions live
 

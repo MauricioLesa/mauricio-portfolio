@@ -160,7 +160,7 @@ Next.js exactly as today. A CDK assertion checks the order (research R2).
 1. Request a Lambda concurrency quota increase for us-east-2. It takes days, and stage 2 needs it
    (FR-067).
 2. Re-bootstrap the default qualifier with `infra/bootstrap/site.yaml`. The site deploy role can
-   then update only the site's stacks. Run the site's Deploy once to confirm it still works.
+   then no longer act on the API's stacks. Run the site's Deploy once to confirm it still works.
 3. Bootstrap the API with `infra/bootstrap/api.yaml`, qualifier `papi`, toolkit stack
    `CDKToolkitApi`. This creates new roles and leaves the default bootstrap's roles untouched.
 4. Deploy the updated `GithubDeployStack` by hand (adds the API deploy role), and note
@@ -248,8 +248,7 @@ Two are covered in part now:
 **Owner's manual steps, in order**:
 
 1. Confirm open question J before PR 2.1 merges.
-2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, set the repository variable
-   `API_CLUSTER_ARN`, and redeploy `GithubDeployStack` by hand, which adds the migration role. Note
+2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn` and redeploy `GithubDeployStack` by hand, which adds the migration role. Note
    `ApiMigrateRoleArn`.
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.

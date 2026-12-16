@@ -60,7 +60,7 @@ yet.
 - [ ] T011 `infra/bin/api.ts` with `DefaultStackSynthesizer({ qualifier: 'papi' })`, and `infra/lib/api-stack.ts` (FR-010, FR-056 retention):
   - stack name `ApiStack`;
   - function `portfolio-api-server`: Node 22, arm64, 512 MB, Web Adapter layer, `COMMIT` env;
-  - role under IAM path `/portfolio-api/` with the permissions boundary `portfolio-api-boundary`;
+  - role under IAM path `/portfolio-api/` with the permissions boundary `boundary-for-portfolio-api`;
   - log group with 30-day retention;
   - tag `project=portfolio-api` on every resource.
 
@@ -81,11 +81,12 @@ yet.
   - the API execution policy is an allow list scoped to `portfolio-api-*` and `/portfolio-api/`;
   - creating or changing roles requires the permissions boundary;
   - `iam:PassRole` is limited to Lambda;
-  - the site deploy role is denied CloudFormation actions on `ApiStack` and `CDKToolkitApi`;
+  - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi` and `GithubDeployStack`;
+  - the boundary policy is named outside `portfolio-api-*`, and changing or removing it is explicitly denied;
   - the site guardrail denies Lambda, logs, SSM, DSQL, KMS, Cognito, IAM, PassRole and Secrets Manager on API resources.
 
-  Record which create actions accept a tag condition in research R4. → `infra/test/bootstrap.test.ts` parses both YAML files and asserts each patch; a test fails if a template's CDK version differs from the pinned one
-- [ ] T016 `GithubDeployStack`: add the API deploy role (FR-013, FR-014, SR-11):
+  Record which create actions accept a tag condition in research R4. → `infra/test/bootstrap.test.ts` parses both YAML files and asserts each patch, including the boundary denies; a test fails if a template's CDK version differs from the pinned one
+- [ ] T016 `GithubDeployStack`: switch to `CliCredentialsStackSynthesizer` (deployed only with the owner's credentials) and add the API deploy role (FR-013, FR-014, SR-11):
   - trusted only by `<OIDC subject prefix>:environment:AWS deploy API`;
   - allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles;
   - 1-hour sessions;
@@ -93,8 +94,8 @@ yet.
 
   → CDK assertions on the trust condition and the policy
 - [ ] T017 Extend the existing environment-name test so each workflow's `environment:` matches its role's trust subject (SR-11) → infra test
-- [ ] T018 `docs/deploy-api.md`: the two bootstrap commands, and the two one-time negative checks:
-  - with the site deploy role's credentials, `cdk deploy ApiStack` is denied;
+- [ ] T018 `docs/deploy-api.md`: the two bootstrap commands, and the one-time negative checks:
+  - with the site deploy role's credentials, `cdk deploy ApiStack` and `cdk deploy GithubDeployStack` are denied;
   - with the API deploy role's credentials, `cdk deploy PortfolioStack` is denied.
 
   → **Owner** runs both and records the results in the PR
@@ -103,7 +104,7 @@ yet.
 
 - [ ] T019 `bin/portfolio.ts` reads the `apiOriginDomain` context. `portfolio-stack.ts` adds the API origin and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when the value is set, and outputs `DistributionId` (FR-010, FR-014) → CDK assertions with and without the value
 - [ ] T020 API behaviors' policies (FR-012, SR-04):
-  - a custom cache policy with every TTL at 0 that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
+  - a custom cache policy with minimal TTLs (confirm whether CloudFront accepts all TTLs at 0 with a header in the key; otherwise maximum 1 s, with the API's `no-store`) that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
   - an origin request policy that forwards all cookies, `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token` and `Mcp-Protocol-Version`, never `Host`;
   - `/api/*` and its policies unchanged.
 
@@ -158,7 +159,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.1: Database and migrations
 
-- [ ] T030 Record open question J's decision in spec.md. Confirm DSQL's syntax for mapping a database role to an IAM role, and whether `dsql:DbConnectAdmin` supports resource tags; note both in research R10 → review
+- [ ] T030 Record open question J's decision in spec.md. Confirm DSQL's syntax for mapping a database role to an IAM role; note it in research R10 → review
 - [ ] T031 (FR-015, FR-050, FR-051, SR-08):
   - `ApiStack`: a DSQL cluster (us-east-2, deletion protection); the API role gets `dsql:DbConnect` on it; output `ClusterArn`.
   - `GithubDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
@@ -207,7 +208,9 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - the cookie's attributes are correct;
   - 100 login requests make no database or KMS call.
 - [ ] T045 `GET /api/auth/callback` per the contract (FR-023 to FR-025, FR-027) → tests (SR-19, SR-03):
-  - a missing, expired, foreign or reused sign-in cookie is rejected, with no database write;
+  - a missing, expired or foreign sign-in cookie is rejected, with no database write;
+  - reuse is prevented by two things, both tested: the callback clears the cookie on every outcome, and a replayed code is rejected by Cognito (the fake token endpoint answers `invalid_grant`); the API keeps no sign-in state;
+  - `returnTo` is validated again at the callback;
   - a non-admin user is rejected;
   - the session ID differs from any earlier one;
   - an old session cookie presented at the callback is revoked;
