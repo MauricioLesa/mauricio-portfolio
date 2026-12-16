@@ -8,7 +8,7 @@ describe('SignOut', () => {
     expect(await signOut.execute({ sessionKey })).toStrictEqual({ signedOut: true, providerRevoked: true });
     expect(identityProvider.revoked).toStrictEqual(['refresh-1']);
     expect(sessions.audit.at(-1)).toMatchObject({ action: 'sign_out', outcome: 'ok' });
-    expect(await authenticateRequest.execute({ sessionKey, permission: 'placeholder:read' })).toMatchObject({ reason: 'revoked' });
+    expect(await authenticateRequest.execute({ sessionKey, requires: 'placeholder:read' })).toMatchObject({ reason: 'revoked' });
   });
 
   it('keeps the session revoked when the provider revoke fails, and reports it', async () => {
@@ -16,7 +16,7 @@ describe('SignOut', () => {
     const sessionKey = await signInAdmin();
     identityProvider.revokeFails = true;
     expect(await signOut.execute({ sessionKey })).toStrictEqual({ signedOut: true, providerRevoked: false });
-    expect(await authenticateRequest.execute({ sessionKey, permission: 'placeholder:read' })).toMatchObject({ ok: false });
+    expect(await authenticateRequest.execute({ sessionKey, requires: 'placeholder:read' })).toMatchObject({ ok: false });
   });
 
   it('does nothing for an unknown or already ended session', async () => {

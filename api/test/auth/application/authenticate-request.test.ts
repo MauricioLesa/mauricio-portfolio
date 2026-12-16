@@ -8,28 +8,28 @@ describe('AuthenticateRequest', () => {
   it('accepts an active session with the permission', async () => {
     const { signInAdmin, authenticateRequest } = authFixture();
     const sessionKey = await signInAdmin();
-    expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true, session: { role: 'admin' } });
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true, session: { role: 'admin' } });
   });
 
   it('answers 401 for an unknown key', async () => {
     const { authenticateRequest } = authFixture();
-    expect(await authenticateRequest.execute({ sessionKey: 'nope', permission: READ })).toStrictEqual({
+    expect(await authenticateRequest.execute({ sessionKey: 'nope', requires: READ })).toStrictEqual({
       ok: false,
       status: 'unauthenticated',
       reason: 'no_session',
     });
   });
 
-  it('accepts any active session when the route names no permission', async () => {
+  it('accepts any active session when the route asks only for one', async () => {
     const { signInAdmin, authenticateRequest } = authFixture();
     const sessionKey = await signInAdmin();
-    expect(await authenticateRequest.execute({ sessionKey })).toMatchObject({ ok: true });
+    expect(await authenticateRequest.execute({ sessionKey, requires: 'any_session' })).toMatchObject({ ok: true });
   });
 
   it('answers 403 for a permission the role lacks', async () => {
     const { signInAdmin, authenticateRequest } = authFixture();
     const sessionKey = await signInAdmin();
-    expect(await authenticateRequest.execute({ sessionKey, permission: 'kanban:delete' as Permission })).toMatchObject({
+    expect(await authenticateRequest.execute({ sessionKey, requires: 'kanban:delete' as Permission })).toMatchObject({
       ok: false,
       status: 'forbidden',
     });
@@ -39,7 +39,7 @@ describe('AuthenticateRequest', () => {
     const { signInAdmin, authenticateRequest, clock } = authFixture();
     const sessionKey = await signInAdmin();
     clock.advanceMinutes(31);
-    expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ reason: 'idle_expired' });
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ reason: 'idle_expired' });
   });
 
   it('answers 401 at 8 hours even when used every 10 minutes', async () => {
@@ -47,19 +47,19 @@ describe('AuthenticateRequest', () => {
     const sessionKey = await signInAdmin();
     for (let minute = 10; minute < 480; minute += 10) {
       clock.advanceMinutes(10);
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
     }
     clock.advanceMinutes(10);
-    expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ reason: 'absolute_expired' });
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ reason: 'absolute_expired' });
   });
 
   it('writes last-seen at most once a minute', async () => {
     const { signInAdmin, authenticateRequest, clock, sessions } = authFixture();
     const sessionKey = await signInAdmin();
-    for (let index = 0; index < 5; index += 1) await authenticateRequest.execute({ sessionKey, permission: READ });
+    for (let index = 0; index < 5; index += 1) await authenticateRequest.execute({ sessionKey, requires: READ });
     expect(sessions.touches).toBe(0);
     clock.advanceMinutes(1);
-    for (let index = 0; index < 5; index += 1) await authenticateRequest.execute({ sessionKey, permission: READ });
+    for (let index = 0; index < 5; index += 1) await authenticateRequest.execute({ sessionKey, requires: READ });
     expect(sessions.touches).toBe(1);
   });
 
@@ -68,7 +68,7 @@ describe('AuthenticateRequest', () => {
     const sessionKey = await signInAdmin();
     sessions.conflictOnTouch = true;
     clock.advanceMinutes(1);
-    expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
   });
 
   describe('role refresh after 15 minutes', () => {
@@ -77,7 +77,7 @@ describe('AuthenticateRequest', () => {
       const sessionKey = await signInAdmin();
       identityProvider.refreshResult = { accessToken: 'access-admin', refreshToken: 'refresh-2' };
       clock.advanceMinutes(15);
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
       const stored = sessions.sessions.get(sessionKey);
       expect(identityProvider.refreshed).toStrictEqual(['refresh-1']);
       expect(stored?.refreshTokenCiphertext).toBe(`sealed(${stored?.session.id}):refresh-2`);
@@ -91,8 +91,8 @@ describe('AuthenticateRequest', () => {
       let release = () => {};
       identityProvider.refreshGate = new Promise((resolve) => (release = resolve));
       const both = Promise.all([
-        authenticateRequest.execute({ sessionKey, permission: READ }),
-        authenticateRequest.execute({ sessionKey, permission: READ }),
+        authenticateRequest.execute({ sessionKey, requires: READ }),
+        authenticateRequest.execute({ sessionKey, requires: READ }),
       ]);
       await new Promise((resolve) => setTimeout(resolve, 0));
       release();
@@ -106,7 +106,7 @@ describe('AuthenticateRequest', () => {
       identityProvider.refreshResult = { accessToken: 'access-admin', refreshToken: 'refresh-2' };
       sessions.conflictsOnCompleteRefresh = 2;
       clock.advanceMinutes(15);
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
       const stored = sessions.sessions.get(sessionKey);
       expect(stored?.refreshTokenCiphertext).toBe(`sealed(${stored?.session.id}):refresh-2`);
     });
@@ -118,12 +118,12 @@ describe('AuthenticateRequest', () => {
       let release = () => {};
       identityProvider.refreshGate = new Promise((resolve) => (release = resolve));
       identityProvider.refreshResult = new Error('invalid_grant');
-      const slow = authenticateRequest.execute({ sessionKey, permission: READ });
+      const slow = authenticateRequest.execute({ sessionKey, requires: READ });
       await new Promise((resolve) => setTimeout(resolve, 0));
       clock.advanceMinutes(1);
       identityProvider.refreshGate = Promise.resolve();
       identityProvider.refreshResult = { accessToken: 'access-admin' };
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
       identityProvider.refreshResult = new Error('invalid_grant');
       release();
       expect(await slow).toMatchObject({ ok: true });
@@ -136,7 +136,7 @@ describe('AuthenticateRequest', () => {
       const sessionKey = await signInAdmin();
       sessions.conflictOnClaim = true;
       clock.advanceMinutes(15);
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ ok: true });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
       expect(identityProvider.refreshed).toHaveLength(0);
     });
 
@@ -155,9 +155,9 @@ describe('AuthenticateRequest', () => {
       }
       identityProvider.refreshResult = refresh;
       clock.advanceMinutes(15);
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ reason: 'refresh_failed' });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ reason: 'refresh_failed' });
       expect(sessions.audit.at(-1)).toMatchObject({ action: 'refresh_failed', outcome: 'role_not_confirmed' });
-      expect(await authenticateRequest.execute({ sessionKey, permission: READ })).toMatchObject({ reason: 'revoked' });
+      expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ reason: 'revoked' });
     });
   });
 });

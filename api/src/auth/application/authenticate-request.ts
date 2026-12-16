@@ -26,7 +26,10 @@ export type AuthenticationFailure =
 /** The outcome of checking a browser request's session and the route's permission. */
 export type AuthenticationResult = { ok: true; session: Session } | AuthenticationFailure;
 
-/** Checks a session cookie: session rules, the 15-minute role refresh with one refresher, then the permission if the route names one (FR-025 to FR-027, FR-033). */
+/** What a route requires: a permission, or explicitly any active session (only `GET /api/auth/session`). */
+export type RouteRequirement = Permission | 'any_session';
+
+/** Checks a session cookie: session rules, the 15-minute role refresh with one refresher, then the route's requirement (FR-025 to FR-027, FR-033). */
 export class AuthenticateRequest {
   constructor(
     private readonly sessions: SessionStore,
@@ -36,8 +39,7 @@ export class AuthenticateRequest {
     private readonly clock: Clock,
   ) {}
 
-  /** Without a permission, any active session passes, as for `GET /api/auth/session`. */
-  async execute(request: { sessionKey: string; permission?: Permission }): Promise<AuthenticationResult> {
+  async execute(request: { sessionKey: string; requires: RouteRequirement }): Promise<AuthenticationResult> {
     const now = this.clock.now();
     const stored = await this.sessions.findByKey(request.sessionKey);
     if (stored === undefined) return { ok: false, status: 'unauthenticated', reason: 'no_session' };
@@ -51,7 +53,7 @@ export class AuthenticateRequest {
       session = refreshed;
     }
     if (isActivityWriteDue(session, now)) await this.recordActivity(session, now);
-    if (request.permission !== undefined && !can(session.role, request.permission)) {
+    if (request.requires !== 'any_session' && !can(session.role, request.requires)) {
       return { ok: false, status: 'forbidden', reason: 'missing_permission' };
     }
     return { ok: true, session };

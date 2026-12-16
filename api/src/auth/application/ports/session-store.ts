@@ -25,7 +25,8 @@ export class SessionConflictError extends Error {
  * change together with its audit row in one transaction (FR-053).
  */
 export interface SessionStore {
-  /** Saves a new session and its audit row; also revokes `replaced`, with its own audit row, in the same transaction. */
+  /** Saves a new session and its audit row; also revokes `replaced`, with its own audit row, in the same transaction,
+   * unless it was revoked meanwhile (no second audit row). */
   create(request: {
     session: Session;
     sessionKey: string;

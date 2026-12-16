@@ -104,7 +104,7 @@ describe('CompleteSignIn', () => {
     const second = await signInAdmin(first);
     expect(second).not.toBe(first);
     expect(sessions.audit).toMatchObject([{ action: 'sign_in' }, { action: 'session_revoked', outcome: 'replaced' }, { action: 'sign_in' }]);
-    expect(await authenticateRequest.execute({ sessionKey: first, permission: 'placeholder:read' })).toMatchObject({ ok: false, reason: 'revoked' });
+    expect(await authenticateRequest.execute({ sessionKey: first, requires: 'placeholder:read' })).toMatchObject({ ok: false, reason: 'revoked' });
   });
 
   it('never returns a provider token', async () => {
