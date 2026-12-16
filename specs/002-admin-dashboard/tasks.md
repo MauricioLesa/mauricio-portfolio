@@ -165,7 +165,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - `GithubDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
 
   → CDK assertions: the API role has no `DbConnectAdmin`; the migration role has nothing else
-- [ ] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): `domain/` and `application/` may not import Nest, Drizzle, `pg`, `jose`, the AWS SDK, `node:http` or Express, and modules may not import another module's internals → a fixture file breaking each rule makes lint fail
+- [ ] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
 - [ ] T072 `api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `api/.env.example` → unit tests: a missing value stops startup; the message has no value
 - [ ] T032 `api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
 - [ ] T033 Migration runner (FR-015, SR-09):
@@ -178,7 +178,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.2: Schema and grants
 
-- [ ] T035 Migrations for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
+- [ ] T035 Migrations in `platform/db/migrations/` and the Drizzle table definitions in `auth/adapters/outbound/db/schema.ts` for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
 - [ ] T036 Migration that creates the database role `api`, maps it to the API's IAM role, and grants it what research R10 lists (FR-052) → integration test of the grants on PostgreSQL (without the IAM mapping); the deployed check proves the mapping (T065)
 - [ ] T037 Integration test: as `api`, `UPDATE` and `DELETE` on `audit_entries` fail (SR-14) → test
 
@@ -199,7 +199,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.5: Sign-in flow and sessions
 
-- [ ] T043 Ports `identity-provider.ts` and `token-verifier.ts`; adapters `auth/adapters/outbound/cognito/cognito-identity-provider.ts` (authorize URL, token exchange and revoke with `fetch`) and `jose-token-verifier.ts` (access and ID token verification with `jose` as in research R7 (FR-031) → unit tests with a local JWKS (SR-06):
+- [ ] T043 `shared/domain/ids.ts`; an in-memory fake for each auth port in `test/fakes/`; ports `identity-provider.ts` and `token-verifier.ts`; adapters `auth/adapters/outbound/cognito/cognito-identity-provider.ts` (authorize URL, token exchange and revoke with `fetch`) and `jose-token-verifier.ts` (access and ID token verification with `jose` as in research R7 (FR-031) → unit tests with a local JWKS (SR-06):
   - a wrong issuer, a wrong client and a wrong `aud` are rejected;
   - an access token presented as an ID token, and the reverse (`token_use`), are rejected;
   - `alg: none` and a token expired beyond 60 s are rejected;
@@ -215,7 +215,8 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - `returnTo` is validated again at the callback;
   - a non-admin user is rejected;
   - the session ID differs from any earlier one;
-  - an old session cookie presented at the callback is revoked;
+  - an old session cookie presented at the callback is revoked, in the same transaction as the new session;
+  - a failure is logged once by the controller, from the result the use case returns;
   - no token appears in the response or the redirect URL.
 - [ ] T046 `auth/domain/session.ts`, `auth/domain/audit-entry.ts`, `auth/application/authenticate-request.ts`, `auth/application/ports/session-store.ts` and `auth/adapters/outbound/db/drizzle-session-store.ts` (FR-025, FR-026, FR-027, FR-053):
   - lookup by hash;
@@ -234,7 +235,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 ### PR 2.6: Guard, permissions and CSRF
 
 - [ ] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
-- [ ] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
+- [ ] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered through `auth/auth.module.ts`, which binds each port to its adapter, and imported by `app.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
 - [ ] T051 `api/scripts/check-routes.ts` run as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
 - [ ] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403; a wrong value → 403; a wrong `Origin` → 403; valid → 200
 - [ ] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests

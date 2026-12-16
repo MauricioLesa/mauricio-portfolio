@@ -126,11 +126,13 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │       ├── adapters/inbound/http/session.guard.ts     [I] global guard: deny by default, credential kind, CSRF and Origin on writes
 │       ├── adapters/inbound/http/csrf.ts, auth-cookies.ts, permission.decorators.ts   [I]
 │       ├── adapters/outbound/cognito/cognito-identity-provider.ts, jose-token-verifier.ts   [O]
-│       ├── adapters/outbound/db/drizzle-session-store.ts, schema.ts   [O] sessions and audit rows in one transaction
+│       ├── adapters/outbound/db/drizzle-session-store.ts, schema.ts   [O] hashes the session ID; session and audit rows in one transaction
 │       ├── adapters/outbound/kms/kms-secret-box.ts   [O] refresh token encryption with context
 │       └── auth.module.ts             [B] binds each port to its adapter
 ├── test/                  # mirrors src/; fakes for every port in test/fakes/
 ├── scripts/package-lambda.ts, check-routes.ts
+├── eslint.config.mjs      # import boundaries of research R13 (T071)
+├── .env.example           # every setting config.ts reads (T072)
 └── package.json
 infra/
 ├── bootstrap/site.yaml    # new: the default bootstrap template with the site deploy limits

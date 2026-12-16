@@ -204,7 +204,7 @@ limited, in both bootstraps.
     - The cookie can only be set by our own origin over HTTPS (`__Host-`), and JavaScript can't read
       or write it (HttpOnly). The verifier in it is useless without the code, which only Cognito
       issues to our callback URL.
-- **Credential kind**: a middleware before the guard classifies the request's credential as cookie,
+- **Credential kind**: the global guard (`session.guard.ts`, using `auth/domain/credential-kind.ts`) first classifies the request's credential as cookie,
   bearer or none.
   - `/api/v1/*`, `/api/auth/session` and `/api/auth/logout` accept only the cookie;
   - `/api/mcp/*` accepts only a bearer;
@@ -226,7 +226,7 @@ limited, in both bootstraps.
 | `@aws-sdk/client-kms` | 2 | Encrypts and decrypts the refresh token |
 
 No HTTP client library: Cognito's token and revoke endpoints are called with `fetch`. No cookie
-library: a small parser in `security/` handles the three cookies.
+library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles the three cookies.
 
 ## R10. Database access and migrations (FR-015, FR-051, FR-052)
 
@@ -236,7 +236,7 @@ library: a small parser in `security/` handles the three cookies.
     (`dsql:DbConnect` only).
   - There is one connection per Lambda instance, replaced before 55 minutes.
 - **Migrations**:
-  - `api/src/db/migrate.ts` applies each step's single DDL statement in its own transaction, written
+  - `api/src/platform/db/migrate.ts` applies each step's single DDL statement in its own transaction, written
     with `IF NOT EXISTS` so a rerun is safe. It then records the step in `schema_migrations` in a
     separate transaction, because DSQL doesn't allow DDL and DML in one transaction.
   - The build job bundles the runner and the migration files (no `npm install` happens in a job
@@ -248,7 +248,7 @@ library: a small parser in `security/` handles the three cookies.
     - `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `sessions`;
     - `INSERT` and `SELECT` only on `audit_entries`.
 - **Lint rule**: raw SQL helpers (`sql.raw`, string-built queries) are banned outside
-  `api/src/db/migrations/` (SR-09).
+  `api/src/platform/db/migrations/` (SR-09).
 - *verify* in T030: DSQL's syntax for mapping a database role to an IAM role. The mapping can't run
   on local PostgreSQL, so it is proven by the deployed check (T065).
 
@@ -315,9 +315,11 @@ library: a small parser in `security/` handles the three cookies.
     the AWS SDK, so the rules can't be tested without them.
 - **Rules**:
   1. `domain/` imports only `domain/` and `shared/domain/`.
-  2. `application/` imports only its own `domain/`, its own `ports/` and `shared/`.
-  3. Neither imports Nest, Drizzle, `pg`, `jose`, the AWS SDK, `node:http` or Express types. An
-     ESLint `no-restricted-imports` rule enforces this, with a failing fixture (T071).
+  2. `application/` imports only its own `domain/`, its own `ports/`, `shared/domain/` and
+     `shared/application/ports/`.
+  3. So neither imports Nest, Drizzle, `pg`, `jose`, the AWS SDK, `node:` modules, Express,
+     `platform/` or any adapter. ESLint enforces rules 1 to 3 as allow-lists, with a failing fixture
+     per rule (T071).
   4. HTTP details live in inbound adapters or `create-app.ts`: cookies, headers, CSRF, the
      `Origin` check, and the absence of CORS.
   5. Another module uses auth only through `@Public()`, `@RequirePermission()` and the global guard,
@@ -325,7 +327,13 @@ library: a small parser in `security/` handles the three cookies.
   6. Ports are bound with explicit `@Inject(TOKEN)` tokens, so dependency injection doesn't depend
      on emitted decorator metadata, which Vitest's transformer doesn't produce.
   7. Not used: generic base repositories, domain events, CQRS, a mediator or command bus.
+  8. Use cases return a result (success or a failure reason) and never log. The inbound adapter
+     logs the outcome through `platform/logging`, so failed sign-ins are logged without a logger
+     port.
+  9. Ports take the session ID from the cookie; `drizzle-session-store.ts` hashes it with SHA-256
+     before any query or write, so the ID itself is never stored (FR-027).
 - **Audit and transactions**: every audited action changes a session (sign-in creates one;
   sign-out, revocation and a failed refresh revoke one). So `SessionStore.create` and
   `SessionStore.revoke` take the audit entry, and the DSQL adapter writes both rows in one
-  transaction (FR-053). This needs no separate unit-of-work port.
+  transaction (FR-053). At the callback, `create` also takes the old session to revoke, so revoking
+  it and creating the new one are one transaction too. This needs no separate unit-of-work port.
