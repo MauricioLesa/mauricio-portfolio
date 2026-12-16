@@ -15,10 +15,10 @@ export type Database = PgDatabase<PgQueryResultHKT>;
 /** DSQL's optimistic-concurrency conflict. */
 const SERIALIZATION_FAILURE = '40001';
 
-/** A store failure that carries only the operation name: never the query, its parameters or the driver message. */
+/** A store failure that carries only the operation and the SQLSTATE code: never the query, its parameters or the driver message. */
 export class SessionStoreError extends Error {
-  constructor(operation: string) {
-    super(`session_store_${operation}_failed`);
+  constructor(operation: string, sqlState: string | undefined) {
+    super(`session_store_${operation}_failed${sqlState === undefined ? '' : `_${sqlState}`}`);
     this.name = 'SessionStoreError';
   }
 }
@@ -44,8 +44,9 @@ async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> 
   try {
     return await run();
   } catch (error) {
-    if (errorCode(error) === SERIALIZATION_FAILURE) throw new SessionConflictError();
-    throw new SessionStoreError(operation);
+    const code = errorCode(error);
+    if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
+    throw new SessionStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
   }
 }
 
@@ -128,7 +129,7 @@ export class DrizzleSessionStore implements SessionStore {
       this.db
         .update(sessions)
         .set({ refreshingUntil: until })
-        .where(and(eq(sessions.id, sessionId), or(isNull(sessions.refreshingUntil), lte(sessions.refreshingUntil, now))))
+        .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt), or(isNull(sessions.refreshingUntil), lte(sessions.refreshingUntil, now))))
         .returning({ id: sessions.id }),
     );
     return claimed.length > 0;
@@ -148,7 +149,7 @@ export class DrizzleSessionStore implements SessionStore {
           refreshingUntil: null,
           ...(result.refreshTokenCiphertext === undefined ? {} : { refreshTokenEnc: Buffer.from(result.refreshTokenCiphertext, 'base64') }),
         })
-        .where(and(eq(sessions.id, sessionId), eq(sessions.refreshingUntil, claim)))
+        .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt), eq(sessions.refreshingUntil, claim)))
         .returning({ id: sessions.id }),
     );
     return updated.length > 0;

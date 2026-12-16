@@ -72,6 +72,12 @@ export class CognitoIdentityProvider implements IdentityProvider {
     });
     if (!response.ok) throw new Error(`cognito_${path.slice(8)}_${response.status}`);
     const text = await response.text();
-    return text === '' ? {} : (JSON.parse(text) as unknown);
+    if (text === '') return {};
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      // The parser's message would quote the body.
+      throw new Error(`cognito_${path.slice(8)}_invalid_body`);
+    }
   }
 }

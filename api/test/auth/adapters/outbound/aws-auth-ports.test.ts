@@ -4,6 +4,7 @@ import { CognitoIdentityProvider } from '../../../../src/auth/adapters/outbound/
 import { JoseTokenVerifier } from '../../../../src/auth/adapters/outbound/cognito/jose-token-verifier.js';
 import { DrizzleSessionStore } from '../../../../src/auth/adapters/outbound/db/drizzle-session-store.js';
 import { KmsSecretBox } from '../../../../src/auth/adapters/outbound/kms/kms-secret-box.js';
+import { JsonLogger } from '../../../../src/platform/logging/logger.js';
 
 describe('awsAuthPorts', () => {
   it('binds each port to its AWS adapter without connecting to anything', () => {
@@ -15,7 +16,7 @@ describe('awsAuthPorts', () => {
       kmsKeyId: 'alias/portfolio-api',
       dsqlEndpoint: 'abc.dsql.us-east-2.on.aws',
       region: 'us-east-2',
-    });
+    }, new JsonLogger('error', () => undefined));
     expect(ports.identityProvider).toBeInstanceOf(CognitoIdentityProvider);
     expect(ports.tokenVerifier).toBeInstanceOf(JoseTokenVerifier);
     expect(ports.sessionStore).toBeInstanceOf(DrizzleSessionStore);

@@ -50,6 +50,11 @@ describe('CognitoIdentityProvider', () => {
     await expect(provider.exchangeCode({ code: 'c', codeVerifier: 'v' })).rejects.toThrow(/^cognito_token_400$/);
   });
 
+  it('fails without quoting a 200 body that is not JSON', async () => {
+    const { provider } = providerAnswering(200, '<html>secret page</html>');
+    await expect(provider.exchangeCode({ code: 'c', codeVerifier: 'v' })).rejects.toThrow(/^cognito_token_invalid_body$/);
+  });
+
   it('rejects a token response missing a token', async () => {
     const { provider } = providerAnswering(200, { access_token: 'a', id_token: 'i' });
     await expect(provider.exchangeCode({ code: 'c', codeVerifier: 'v' })).rejects.toThrow();

@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from 'jose';
+import { createRemoteJWKSet, customFetch, type FetchImplementation, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from 'jose';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../../application/ports/token-verifier.js';
 
 /** The user pool and app client a token must come from. */
@@ -8,6 +8,17 @@ export interface TokenIssuerSettings {
   readonly clientId: string;
 }
 
+/** An unknown `kid` refetches the JWKS at most once a minute (T043). */
+const JWKS_REFETCH_COOLDOWN_MS = 60_000;
+
+/** The pool's JWKS from `<issuer>/.well-known/jwks.json`, cached by `kid`; `fetchJwks` lets tests count requests. */
+export function cognitoJwks(issuer: string, fetchJwks?: FetchImplementation): JWTVerifyGetKey {
+  return createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`), {
+    cooldownDuration: JWKS_REFETCH_COOLDOWN_MS,
+    ...(fetchJwks === undefined ? {} : { [customFetch]: fetchJwks }),
+  });
+}
+
 /** Allowed clock difference with Cognito (research R7). */
 const CLOCK_TOLERANCE_SECONDS = 60;
 
@@ -15,7 +26,7 @@ const CLOCK_TOLERANCE_SECONDS = 60;
 export class JoseTokenVerifier implements TokenVerifier {
   constructor(
     private readonly settings: TokenIssuerSettings,
-    private readonly keys: JWTVerifyGetKey = createRemoteJWKSet(new URL(`${settings.issuer}/.well-known/jwks.json`)),
+    private readonly keys: JWTVerifyGetKey = cognitoJwks(settings.issuer),
   ) {}
 
   async verifyAccessToken(token: string): Promise<VerifiedAccessToken> {

@@ -1,5 +1,5 @@
 import { type CryptoKey, type JWK, SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { JoseTokenVerifier } from '../../../../src/auth/adapters/outbound/cognito/jose-token-verifier.js';
 
 const ISSUER = 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_test';
@@ -70,5 +70,35 @@ describe('JoseTokenVerifier ID tokens', () => {
     ['no email', { ...ID, email: undefined }, 'n1'],
   ])('refuses %s', async (_case, claims, nonce) => {
     await expect(verifier.verifyIdToken(await token(claims), nonce)).rejects.toThrow();
+  });
+});
+
+describe('cognitoJwks', () => {
+  it('fetches the JWKS from the issuer and refetches for an unknown kid at most once a minute', async () => {
+    const { cognitoJwks } = await import('../../../../src/auth/adapters/outbound/cognito/jose-token-verifier.js');
+    const { generateKeyPair: newKeys, exportJWK: toJwk } = await import('jose');
+    const pair = await newKeys('RS256', { extractable: true });
+    const jwks = { keys: [{ ...(await toJwk(pair.publicKey)), kid: 'k1', alg: 'RS256' }] };
+    const fetched: string[] = [];
+    const fetchJwks = async (url: string) => {
+      fetched.push(url);
+      return new Response(JSON.stringify(jwks), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const remote = new JoseTokenVerifier({ issuer: ISSUER, clientId: CLIENT_ID }, cognitoJwks(ISSUER, fetchJwks as never));
+    const signed = (kid: string) => token(ACCESS, { kid, key: pair.privateKey });
+    const start = Date.now();
+    const spy = vi.spyOn(Date, 'now');
+    try {
+      spy.mockReturnValue(start);
+      await remote.verifyAccessToken(await signed('k1'));
+      spy.mockReturnValue(start + 45_000);
+      await expect(remote.verifyAccessToken(await signed('k9'))).rejects.toThrow();
+      expect(fetched).toStrictEqual([`${ISSUER}/.well-known/jwks.json`]);
+      spy.mockReturnValue(start + 61_000);
+      await expect(remote.verifyAccessToken(await signed('k9'))).rejects.toThrow();
+      expect(fetched).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -10,10 +10,16 @@ export interface DsqlSettings {
 
 /** The database role the API's IAM role is mapped to. */
 const API_DATABASE_ROLE = 'api';
-const MAX_CONNECTIONS = 2;
+/** One connection per Lambda instance, replaced before DSQL's 60-minute connection limit (research R10). */
+const MAX_CONNECTIONS = 1;
+const MAX_CONNECTION_LIFETIME_SECONDS = 50 * 60;
 
-/** A Drizzle database over Aurora DSQL: TLS with certificate checks, and a fresh IAM auth token for each new connection. Connects lazily. */
-export function createDsqlDatabase(settings: DsqlSettings) {
+/**
+ * A Drizzle database over Aurora DSQL: TLS with certificate checks, and a fresh IAM auth token for each new
+ * connection. Connects lazily. `onIdleError` receives only the SQLSTATE or error code of a dropped idle
+ * connection, which would otherwise crash the process.
+ */
+export function createDsqlDatabase(settings: DsqlSettings, onIdleError: (code: string) => void) {
   const signer = new DsqlSigner({ hostname: settings.endpoint, region: settings.region });
   const pool = new pg.Pool({
     host: settings.endpoint,
@@ -23,6 +29,8 @@ export function createDsqlDatabase(settings: DsqlSettings) {
     password: () => signer.getDbConnectAuthToken(),
     ssl: { rejectUnauthorized: true },
     max: MAX_CONNECTIONS,
+    maxLifetimeSeconds: MAX_CONNECTION_LIFETIME_SECONDS,
   });
+  pool.on('error', (error: Error & { code?: string }) => onIdleError(error.code ?? 'unknown'));
   return { db: drizzle(pool), close: () => pool.end() };
 }

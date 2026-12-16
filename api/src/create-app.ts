@@ -13,8 +13,8 @@ import { createRequestLogger } from './platform/logging/request-logger.middlewar
 export const JSON_BODY_LIMIT = '100kb';
 
 /** The AWS adapters when their settings are present, otherwise the fail-closed stand-ins. */
-function defaultAuthPorts(config: AppConfig): AuthPorts {
-  return config.awsAuth ? awsAuthPorts(config.awsAuth) : notConfiguredAuthPorts();
+function defaultAuthPorts(config: AppConfig, logger: JsonLogger): AuthPorts {
+  return config.awsAuth ? awsAuthPorts(config.awsAuth, logger) : notConfiguredAuthPorts();
 }
 
 /** What the server or a test may replace: the logger and the auth adapters. */
@@ -26,7 +26,7 @@ export interface AppOverrides {
 /** Builds the Nest app with the settings shared by the server and the tests. No CORS is enabled. */
 export async function createApp(config: AppConfig, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
   const logger = overrides.logger ?? new JsonLogger(config.logLevel);
-  const module = AppModule.forRoot(config, logger, overrides.authPorts ?? defaultAuthPorts(config));
+  const module = AppModule.forRoot(config, logger, overrides.authPorts ?? defaultAuthPorts(config, logger));
   const app = await NestFactory.create<NestExpressApplication>(module, { bodyParser: false, logger });
   app.disable('x-powered-by');
   // Before the routes and the body parser, so 404, 413 and parse errors get the headers and a log line.

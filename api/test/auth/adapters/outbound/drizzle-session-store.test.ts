@@ -102,6 +102,16 @@ describe('DrizzleSessionStore', () => {
     });
   });
 
+  it('neither claims nor completes a refresh on a revoked session', async () => {
+    const created = await saved(1);
+    await store.claimRefresh(created.id, NOW, later(0.5));
+    await store.revoke(created.id, auditEntry('sign_out', created, 'ok', NOW));
+    const result = { role: 'admin' as const, roleConfirmedAt: later(0.1), refreshTokenCiphertext: Buffer.from('rotated').toString('base64') };
+    expect(await store.completeRefresh(created.id, later(0.5), result)).toBe(false);
+    expect(await store.claimRefresh(created.id, later(1), later(1.5))).toBe(false);
+    expect((await store.findByKey('key-1'))?.refreshTokenCiphertext).toBe(Buffer.from('sealed-1').toString('base64'));
+  });
+
   it('writes last-seen', async () => {
     const created = await saved(1);
     await store.touch(created.id, later(5));
@@ -144,6 +154,8 @@ describe('DrizzleSessionStore errors', () => {
     const thrown = await failingStore(error).findByKey('key-1').catch((caught: Error) => caught);
     expect(thrown).toBeInstanceOf(SessionStoreError);
     expect((thrown as Error).message).toBe('session_store_find_failed');
+    const withCode = await failingStore(Object.assign(new Error('params: secret'), { code: '23505' })).findByKey('k').catch((caught: Error) => caught);
+    expect((withCode as Error).message).toBe('session_store_find_failed_23505');
     expect((thrown as Error).cause).toBeUndefined();
   });
 });
