@@ -11,7 +11,8 @@
     "start": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:routes": "vitest run test/auth/adapters/inbound/undeclared-routes.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.7.2",
