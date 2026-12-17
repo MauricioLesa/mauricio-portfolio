@@ -1,6 +1,7 @@
 import type { Clock } from '../../shared/application/ports/clock.js';
 import { auditEntry } from '../domain/audit-entry.js';
 import { sessionState } from '../domain/session.js';
+import { withConflictRetry } from './conflict-retry.js';
 import type { IdentityProvider } from './ports/identity-provider.js';
 import type { SecretBox } from './ports/secret-box.js';
 import type { SessionStore } from './ports/session-store.js';
@@ -22,7 +23,7 @@ export class SignOut {
     const stored = await this.sessions.findByKey(request.sessionKey);
     if (stored === undefined || sessionState(stored.session, now) !== 'active') return { signedOut: false };
     const { session } = stored;
-    await this.sessions.revoke(session.id, auditEntry('sign_out', session, 'ok', now));
+    await withConflictRetry(() => this.sessions.revoke(session.id, auditEntry('sign_out', session, 'ok', now)));
     try {
       await this.identityProvider.revoke(await this.secretBox.decrypt(stored.refreshTokenCiphertext, session.id));
       return { signedOut: true, providerRevoked: true };

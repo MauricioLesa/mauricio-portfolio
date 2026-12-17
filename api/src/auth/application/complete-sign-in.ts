@@ -5,6 +5,7 @@ import { auditEntry } from '../domain/audit-entry.js';
 import { roleFromGroups } from '../domain/permissions.js';
 import { safeReturnTo } from '../domain/return-to.js';
 import { newSession } from '../domain/session.js';
+import { withConflictRetry } from './conflict-retry.js';
 import type { IdentityProvider, SignInTokens } from './ports/identity-provider.js';
 import type { SecretBox } from './ports/secret-box.js';
 import type { SessionStore } from './ports/session-store.js';
@@ -92,7 +93,7 @@ export class CompleteSignIn {
     }
     try {
       const replaced = request.previousSessionKey === undefined ? undefined : await this.sessions.findByKey(request.previousSessionKey);
-      await this.sessions.create({
+      await withConflictRetry(() => this.sessions.create({
         session,
         sessionKey,
         refreshTokenCiphertext,
@@ -100,7 +101,7 @@ export class CompleteSignIn {
         ...(replaced === undefined || replaced.session.revokedAt !== null
           ? {}
           : { replaced: { sessionId: replaced.session.id, audit: auditEntry('session_revoked', replaced.session, 'replaced', now) } }),
-      });
+      }));
     } catch {
       return failure('store_failed');
     }

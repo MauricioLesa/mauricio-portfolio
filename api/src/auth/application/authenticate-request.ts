@@ -10,13 +10,11 @@ import {
   type Session,
   type SessionState,
 } from '../domain/session.js';
+import { withConflictRetry } from './conflict-retry.js';
 import type { IdentityProvider } from './ports/identity-provider.js';
 import type { SecretBox } from './ports/secret-box.js';
 import { SessionConflictError, type SessionStore, type StoredSession } from './ports/session-store.js';
 import type { TokenVerifier } from './ports/token-verifier.js';
-
-/** Attempts at a write that a concurrent update can conflict with. */
-const CONFLICT_ATTEMPTS = 3;
 
 /** Why a request was refused: `unauthenticated` answers 401, `forbidden` 403. */
 export type AuthenticationFailure =
@@ -115,12 +113,3 @@ export class AuthenticateRequest {
 }
 
 /** Runs an idempotent write again when it hits a concurrent-update conflict. */
-async function withConflictRetry<T>(write: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await write();
-    } catch (error) {
-      if (!(error instanceof SessionConflictError) || attempt >= CONFLICT_ATTEMPTS) throw error;
-    }
-  }
-}

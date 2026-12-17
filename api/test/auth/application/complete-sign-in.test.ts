@@ -86,10 +86,23 @@ describe('CompleteSignIn', () => {
     expect(sessions.sessions.size).toBe(0);
   });
 
-  it('reports a store failure instead of throwing', async () => {
+  it('reports a store failure instead of throwing, without retrying it', async () => {
     const { callback, sessions } = started();
     sessions.failCreate = true;
     expect(await callback()).toStrictEqual({ ok: false, reason: 'store_failed' });
+    expect(sessions.createCalls).toBe(1);
+  });
+
+  it('retries the session write after a conflict (FR-054), and gives up after three', async () => {
+    const once = started();
+    once.sessions.conflictsOnCreate = 1;
+    expect(await once.callback()).toMatchObject({ ok: true });
+    expect(once.sessions.createCalls).toBe(2);
+    expect(once.sessions.audit.filter((entry) => entry.action === 'sign_in')).toHaveLength(1);
+    const always = started();
+    always.sessions.conflictsOnCreate = 3;
+    expect(await always.callback()).toStrictEqual({ ok: false, reason: 'store_failed' });
+    expect(always.sessions.createCalls).toBe(3);
   });
 
   it('validates the return path again, in case the cookie was altered', async () => {
