@@ -14,6 +14,12 @@ export class InMemorySessionStore implements SessionStore {
   conflictOnTouch = false;
   /** How many of the next completeRefresh calls fail with a conflict. */
   conflictsOnCompleteRefresh = 0;
+  /** How many of the next create calls fail with a conflict. */
+  conflictsOnCreate = 0;
+  /** How many of the next revoke calls fail with a conflict. */
+  conflictsOnRevoke = 0;
+  createCalls = 0;
+  revokeCalls = 0;
 
   async create(request: {
     session: Session;
@@ -22,7 +28,12 @@ export class InMemorySessionStore implements SessionStore {
     audit: AuditEntry;
     replaced?: { sessionId: Uuid; audit: AuditEntry };
   }): Promise<void> {
+    this.createCalls += 1;
     if (this.failCreate) throw new Error('database_unavailable');
+    if (this.conflictsOnCreate > 0) {
+      this.conflictsOnCreate -= 1;
+      throw new SessionConflictError();
+    }
     if (request.replaced !== undefined) {
       this.update(request.replaced.sessionId, { revokedAt: request.replaced.audit.at });
       this.audit.push(request.replaced.audit);
@@ -64,6 +75,11 @@ export class InMemorySessionStore implements SessionStore {
   }
 
   async revoke(sessionId: Uuid, audit: AuditEntry, claim?: Date): Promise<boolean> {
+    this.revokeCalls += 1;
+    if (this.conflictsOnRevoke > 0) {
+      this.conflictsOnRevoke -= 1;
+      throw new SessionConflictError();
+    }
     if (claim !== undefined && !this.holdsClaim(sessionId, claim)) return false;
     this.update(sessionId, { revokedAt: audit.at });
     this.audit.push(audit);

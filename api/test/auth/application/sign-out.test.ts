@@ -19,6 +19,17 @@ describe('SignOut', () => {
     expect(await authenticateRequest.execute({ sessionKey, requires: 'placeholder:read' })).toMatchObject({ ok: false });
   });
 
+  it('retries the revoke after a conflict (FR-054) and signs out once', async () => {
+    const { signInAdmin, signOut, authenticateRequest, identityProvider, sessions } = authFixture();
+    const sessionKey = await signInAdmin();
+    sessions.conflictsOnRevoke = 1;
+    expect(await signOut.execute({ sessionKey })).toStrictEqual({ signedOut: true, providerRevoked: true });
+    expect(sessions.revokeCalls).toBe(2);
+    expect(sessions.audit.filter((entry) => entry.action === 'sign_out')).toHaveLength(1);
+    expect(identityProvider.revoked).toHaveLength(1);
+    expect(await authenticateRequest.execute({ sessionKey, requires: 'placeholder:read' })).toMatchObject({ reason: 'revoked' });
+  });
+
   it('does nothing for an unknown or already ended session', async () => {
     const { signInAdmin, signOut, identityProvider } = authFixture();
     const sessionKey = await signInAdmin();
