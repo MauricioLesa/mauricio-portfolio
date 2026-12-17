@@ -43,6 +43,10 @@ All three are `Secure` and `Path=/`, with no `Domain`.
 
 ## Request rules (stage 2)
 
+- **Session-only routes**: `GET /api/auth/session` and `POST /api/auth/logout` need an active session
+  and no permission (`@RequireSession()`); every other non-public route names a permission (FR-033).
+- **Query parameters**: each route has a strict schema (FR-037). Login answers 400 `invalid_query` to
+  an unknown, repeated or too-long parameter; the callback sends any mismatch to the failure redirect.
 - **Credential kind**: `/api/v1/*`, `/api/auth/session` and `/api/auth/logout` accept only the
   session cookie; `/api/mcp/*` accepts only `Authorization: Bearer`. The wrong kind, or both → 400.
 - **Writes with the cookie**: they need `X-CSRF-Token` equal to the session's value and `Origin`

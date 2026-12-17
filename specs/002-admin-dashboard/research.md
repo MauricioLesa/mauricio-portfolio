@@ -183,6 +183,9 @@ limited, in both bootstraps.
      - a cleared `refreshing_until`.
   3. A request that loses the election, or gets `40001`, carries on with the session's current role.
   4. A failed refresh revokes the session.
+  5. Known limit: if KMS fails while encrypting a rotated refresh token, the new token is lost and
+     Cognito has already retired the old one, so the next refresh fails and revokes the session; the
+     admin signs in again.
 - **Rationale**: the API calls nothing with the access token; it only needs a proof every 15 minutes
   that the user is still enabled and still `admin`. Storing less is safer.
 - **Alternative**: store both tokens encrypted. Open question J decides.

@@ -24,12 +24,12 @@ nothing here is deployed before then; see "Open decisions" below.
 | #38 | `auth/application/`, ports, `test/fakes/` | T043 (ports and fakes), T045 to T048 | open, stacked on #37 |
 | #39 | Guard, cookies, CSRF and `Origin`, auth controller, route check, not-configured wiring | T044, T045, T047, T050 to T054 | open, stacked on #38 |
 | #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | open, stacked on #39 |
-| #41 | `api-ci.yml` | T007 | open, base #35 |
-| #23 | This specification | | open, base #35 |
+| #41 | `api-ci.yml` | T007 | merged into #35 |
+| #23 | This specification | | merged into #35 |
+| #42 | Strict zod schemas for the auth routes' query parameters (FR-037) | T044, T045 (query part) | open, stacked on #40 |
 
-Merge order: #41 first (so every later PR runs the API checks), #23 at any time, then #37, #38, #39
-and #40 (each is retargeted to the integration branch when the one before it merges), and #35 into
-`main` last.
+Merge order: #37, #38, #39, #40 and #42 (each is retargeted to the integration branch when the one
+before it merges), then #35 into `main` last.
 
 Built differently from the text below, and kept:
 - T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
@@ -50,6 +50,11 @@ Built differently from the text below, and kept:
 - T054: the matrix covers anonymous, idle, expired and revoked sessions and the wrong credential kind
   on every route; the permission no role holds is tested on a fixture route in `session.guard.test.ts`.
   The 100-request test counts session store calls; with no credential no port is called, KMS included.
+- FR-054: sign-in's session write and sign-out's revoke retry a conflict like the role refresh does
+  (`auth/application/conflict-retry.ts`, 3 attempts, conflicts only), added to #38.
+- FR-037: `GET /api/auth/login` validates its query with `ZodQueryPipe` (400 `invalid_query`); the
+  callback parses `code` and `state` with a strict schema and sends any mismatch, Cognito's `?error=`
+  answer included, to the failure redirect (#42).
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
