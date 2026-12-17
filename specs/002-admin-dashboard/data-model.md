@@ -46,7 +46,7 @@ log keeps the record of each sign-in, sign-out and revocation.
 | `actor` | text | Cognito `sub` |
 | `session_id` | uuid, null | the session's internal `id`, never the cookie value |
 | `action` | text | `sign_in`, `sign_out`, `session_revoked`, `refresh_failed` |
-| `outcome` | text | `ok` or a short reason code |
+| `outcome` | text | `ok` (sign-in, sign-out), `replaced` (session revoked by a new sign-in in the same browser) or `role_not_confirmed` (session revoked by a failed role refresh) |
 
 **Rules**: written in the same transaction as the change it records (FR-053). The API's database
 role has `INSERT` and `SELECT` only on this table (FR-052). Rejected requests (401, 403) are not
