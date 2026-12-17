@@ -20,6 +20,17 @@ describe('GET /api/auth/login', () => {
     expect(testApp.sessionStore.sessions.size).toBe(0);
     expect(testApp.secretBox.calls).toHaveLength(0);
   });
+
+  it.each([
+    ['an unknown parameter', '?returnTo=/admin&debug=1'],
+    ['a repeated returnTo', '?returnTo=/admin&returnTo=/admin/jobs'],
+    ['a returnTo over 512 characters', `?returnTo=/admin/${'a'.repeat(512)}`],
+  ])('answers 400 invalid_query to %s, with no cookie (FR-037)', async (_case, query) => {
+    const response = await testApp.send(`/api/auth/login${query}`);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({ error: 'invalid_query' });
+    expect(setCookies(response).size).toBe(0);
+  });
 });
 
 describe('GET /api/auth/callback', () => {
@@ -36,7 +47,8 @@ describe('GET /api/auth/callback', () => {
   it('on failure clears the sign-in cookie, logs one reason and redirects without detail', async () => {
     const login = await testApp.send('/api/auth/login');
     const cookie = `__Host-signin=${setCookies(login).get('__Host-signin')}`;
-    const response = await testApp.send('/api/auth/callback?code=code-1&state=forged', { headers: { cookie } });
+    const forgedState = 'f'.repeat(43);
+    const response = await testApp.send(`/api/auth/callback?code=code-1&state=${forgedState}`, { headers: { cookie } });
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/admin/signed-out?reason=signin_failed');
     expect([...setCookies(response).entries()]).toStrictEqual([['__Host-signin', '']]);
@@ -44,6 +56,26 @@ describe('GET /api/auth/callback', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain('"reason":"state_mismatch"');
     expect(testApp.sessionStore.sessions.size).toBe(0);
+  });
+
+  it.each([
+    ['an unknown parameter', (state: string) => `code=code-1&state=${state}&debug=1`],
+    ['a repeated code', (state: string) => `code=code-1&code=code-2&state=${state}`],
+    ['a state of the wrong length', (state: string) => `code=code-1&state=${state}x`],
+    ["Cognito's error answer", (state: string) => `error=access_denied&error_description=cancelled&state=${state}`],
+  ])('treats %s as a failed sign-in: cookie cleared, one log line, failure redirect (FR-037)', async (_case, query) => {
+    const login = await testApp.send('/api/auth/login');
+    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const cookie = `__Host-signin=${setCookies(login).get('__Host-signin')}`;
+    const response = await testApp.send(`/api/auth/callback?${query(state)}`, { headers: { cookie } });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/admin/signed-out?reason=signin_failed');
+    expect([...setCookies(response).entries()]).toStrictEqual([['__Host-signin', '']]);
+    const failures = testApp.logLines.filter((line) => line.includes('sign_in_failed'));
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('"reason":"invalid_query"');
+    expect(testApp.sessionStore.sessions.size).toBe(0);
+    expect(testApp.identityProvider.exchanged).toHaveLength(0);
   });
 
   it('puts no token in the redirect, the cookies or the logs', async () => {
