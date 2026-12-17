@@ -99,7 +99,7 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │   ├── main.ts                        [B] starts the HTTP server (stage 1)
 │   ├── create-app.ts                  [B] body limit, x-powered-by off, headers, error filter, global guard, no CORS
 │   ├── app.module.ts                  [B] imports the modules
-│   ├── config/config.ts               [B] reads and validates settings with zod at startup; fails fast; the AWS settings all or none
+│   ├── config/config.ts               [B] reads and validates settings with zod at startup; fails fast; the AWS settings all or none (`AWS_REGION` alone counts as none)
 │   ├── health/health.controller.ts    plain controller (stage 1)
 │   ├── placeholder/placeholder.controller.ts   plain controller (stage 1)
 │   ├── shared/
@@ -111,7 +111,7 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │   │   ├── http/zod-body.pipe.ts      [B] strict body validation, 400 with no detail
 │   │   ├── http/error.filter.ts       [B] generic error bodies; same answer for unknown and forbidden
 │   │   ├── logging/logger.ts, redact.ts, request-logger.middleware.ts   [B] structured JSON logs; removes credentials, codes, bodies, IPs
-│   │   └── db/dsql-connection.ts, migrate.ts, migrations/   [O] DsqlSigner, TLS, 40001 retry; migration runner
+│   │   └── db/dsql-connection.ts, migrate.ts, migrations/   [O] DsqlSigner, TLS, one connection; migration runner (the 40001 retry is in authenticate-request.ts)
 │   └── auth/
 │       ├── domain/session.ts          [D] idle 30 min, absolute 8 h, role due after 15 min, last-seen throttle
 │       ├── domain/permissions.ts      [D] role → permissions table; can(role, permission)

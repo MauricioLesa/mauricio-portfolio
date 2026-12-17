@@ -33,15 +33,19 @@ Built differently from the text below, and kept:
   (PostgreSQL compiled to WebAssembly, in the test process) instead of a PostgreSQL service container.
 - T051: the route check is the test `api/test/auth/adapters/inbound/undeclared-routes.test.ts` over
   `auth/adapters/inbound/http/undeclared-routes.ts`, not a script. It runs in every `npm test`, so in
-  `api-ci.yml`; `npm run --workspace api test:routes` runs it alone.
+  `api-ci.yml` once #41 is in the branch below a PR; `npm run --workspace api test:routes` runs it alone.
 - T032: the bounded `40001` retry is in `authenticate-request.ts` (3 attempts) rather than the connection.
   The connection is one per instance, replaced after 50 minutes, and logs only the error code of a
   dropped idle connection.
 - Without the seven AWS settings (`COGNITO_DOMAIN`, `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`,
-  `COGNITO_REDIRECT_URI`, `KMS_KEY_ID`, `DSQL_ENDPOINT`, `AWS_REGION`; all or none), the app binds
+  `COGNITO_REDIRECT_URI`, `KMS_KEY_ID`, `DSQL_ENDPOINT`, `AWS_REGION`; all or none, and `AWS_REGION`
+  alone counts as none), the app binds
   fail-closed stand-ins: public routes answer, no credential gets 401, sign-in and sessions get 500,
   and a callback ends on the failure redirect. `SITE_ORIGIN` (required) is the origin the `Origin`
   check compares with.
+- T054: the matrix covers anonymous, idle, expired and revoked sessions and the wrong credential kind
+  on every route; the permission no role holds is tested on a fixture route in `session.guard.test.ts`.
+  The 100-request test counts session store calls; with no credential no port is called, KMS included.
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
@@ -390,8 +394,8 @@ Found while comparing these documents with PRs #35 to #41; none is decided yet.
 - **Revoked session rows.** data-model.md keeps them 24 hours; `deleteEnded` deletes them at the next
   cleanup.
 - **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
-- **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements and a plain
-  `CREATE UNIQUE INDEX`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
+- **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements in one file
+  (two `CREATE TABLE` and a plain `CREATE UNIQUE INDEX`), none with `IF NOT EXISTS`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
   needs `CREATE UNIQUE INDEX ASYNC`.
 
 ## Not planned yet
