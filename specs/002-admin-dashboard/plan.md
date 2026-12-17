@@ -29,7 +29,7 @@ the deployed stack.
 
 **Language/Version**: TypeScript 5 (strict), Node.js 22 on Lambda (arm64), like the site.
 **Primary Dependencies**:
-- NestJS 11 (`@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`,
+- NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`,
   `rxjs`);
 - zod for validation (constitution II);
 - stage 2 adds `jose`, `drizzle-orm`, `pg`, `@aws-sdk/dsql-signer` and `@aws-sdk/client-kms`;
@@ -39,8 +39,8 @@ Each is justified in [research.md](./research.md) R9.
 **Storage**: none in stage 1. Stage 2: Aurora DSQL (single-region cluster, us-east-2) for sessions
 and audit entries only.
 **Testing**:
-- Vitest for the API's unit tests, and integration tests against a PostgreSQL service container in
-  CI;
+- Vitest for the API's unit tests, and the session store's tests against PGlite (PostgreSQL in
+  WebAssembly, in the test process), so CI needs no database service;
 - CDK assertion tests and cdk-nag in `infra/test/`;
 - Playwright for the `/admin` shell;
 - deployed check scripts for what only AWS can show: CloudFront routing, origin access, cookies
@@ -99,18 +99,18 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │   ├── main.ts                        [B] starts the HTTP server (stage 1)
 │   ├── create-app.ts                  [B] body limit, x-powered-by off, headers, error filter, global guard, no CORS
 │   ├── app.module.ts                  [B] imports the modules
-│   ├── config/config.ts               [B] reads and validates settings with zod at startup; fails fast
+│   ├── config/config.ts               [B] reads and validates settings with zod at startup; fails fast; the AWS settings all or none
 │   ├── health/health.controller.ts    plain controller (stage 1)
 │   ├── placeholder/placeholder.controller.ts   plain controller (stage 1)
 │   ├── shared/
-│   │   ├── domain/ids.ts              [D] branded ID types
+│   │   ├── domain/ids.ts, encoding.ts [D] branded ID types; base64url
 │   │   ├── application/ports/clock.ts, random-source.ts   [P] time; random bytes and UUIDs
 │   │   └── adapters/system-clock.ts, crypto-random-source.ts   [O] node time and node:crypto
 │   ├── platform/
 │   │   ├── http/api-response-headers.middleware.ts   [B] no-store, noindex, no-referrer on every response
 │   │   ├── http/zod-body.pipe.ts      [B] strict body validation, 400 with no detail
 │   │   ├── http/error.filter.ts       [B] generic error bodies; same answer for unknown and forbidden
-│   │   ├── logging/logger.ts, redact.ts   [B] structured JSON logs; removes credentials, codes, bodies, IPs
+│   │   ├── logging/logger.ts, redact.ts, request-logger.middleware.ts   [B] structured JSON logs; removes credentials, codes, bodies, IPs
 │   │   └── db/dsql-connection.ts, migrate.ts, migrations/   [O] DsqlSigner, TLS, 40001 retry; migration runner
 │   └── auth/
 │       ├── domain/session.ts          [D] idle 30 min, absolute 8 h, role due after 15 min, last-seen throttle
@@ -125,12 +125,14 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │       ├── adapters/inbound/http/auth.controller.ts   [I] /api/auth/login, callback, session, logout
 │       ├── adapters/inbound/http/session.guard.ts     [I] global guard: deny by default, credential kind, CSRF and Origin on writes
 │       ├── adapters/inbound/http/csrf.ts, auth-cookies.ts, permission.decorators.ts   [I]
+│       ├── adapters/inbound/http/undeclared-routes.ts   [I] lists routes with no access marker (the route check, T051)
 │       ├── adapters/outbound/cognito/cognito-identity-provider.ts, jose-token-verifier.ts   [O]
 │       ├── adapters/outbound/db/drizzle-session-store.ts, schema.ts   [O] hashes the session ID; session and audit rows in one transaction
 │       ├── adapters/outbound/kms/kms-secret-box.ts   [O] refresh token encryption with context
+│       ├── adapters/outbound/aws-auth-ports.ts, not-configured.ts   [O] the AWS adapters when every AWS setting is set; otherwise fail-closed stand-ins
 │       └── auth.module.ts             [B] binds each port to its adapter
 ├── test/                  # mirrors src/; fakes for every port in test/fakes/
-├── scripts/package-lambda.ts, check-routes.ts
+├── scripts/package-lambda.ts
 ├── eslint.config.mjs      # import boundaries of research R13 (T071)
 ├── .env.example           # every setting config.ts reads (T072)
 └── package.json
@@ -143,7 +145,7 @@ infra/
 ├── lib/github-deploy-stack.ts  # changed: API deploy role, then migration role
 └── test/
 .github/workflows/
-├── api-ci.yml             # new: api/ changes only
+├── api-ci.yml             # new: every pull request; typecheck, lint, tests, build
 ├── secret-scan.yml        # new: gitleaks on every pull request
 └── deploy-api.yml         # new: separate API deploy (manual start, main only)
 scripts/check-api-origin.ts  scripts/check-security.ts   # deployed checks

@@ -216,7 +216,7 @@ limited, in both bootstraps.
 | Package | Stage | Why the platform or existing code can't do it |
 |---|---|---|
 | `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` | 1 | The framework chosen by the spec; its required runtime pieces |
-| `@nestjs/testing`, `@nestjs/cli` (dev) | 1 | Test module and build |
+| `@electric-sql/pglite` (dev) | 2 | PostgreSQL in the test process for the session store's tests |
 | `zod` | 1 | Already used by the site; constitution II requires it |
 | `cdk-nag` (dev, `infra/`) | 1 | SR-08 asks for it or an equivalent rule pack; writing the same checks by hand is larger |
 | `@aws-sdk/client-secrets-manager` | 1, only under H(b) | The API reads the origin secret at cold start |
@@ -234,7 +234,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   - The API connects with `pg` over TLS with certificate verification. The password is an IAM token
     from `DsqlSigner` for the database role `api`, which is mapped to the Lambda's IAM role
     (`dsql:DbConnect` only).
-  - There is one connection per Lambda instance, replaced before 55 minutes.
+  - There is one connection per Lambda instance, replaced before 55 minutes (built: after 50).
 - **Migrations**:
   - `api/src/platform/db/migrate.ts` applies each step's single DDL statement in its own transaction, written
     with `IF NOT EXISTS` so a rerun is safe. It then records the step in `schema_migrations` in a

@@ -61,15 +61,16 @@ Expected output of step 8: every row is `ok`.
 ### Local
 
 ```sh
-docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=local --name api-pg postgres:16
 npm run --workspace api test           # unit and integration tests, including the security suite
-npm run --workspace api test:routes    # fails if any route lacks a permission or public marker
+npm run --workspace api test:routes    # only the route check: fails if a route lacks a permission or public marker
 npm test                               # site unit tests
 npm run test:e2e                       # site e2e, including the /admin shell and headers
 ```
 
-The integration tests run against local PostgreSQL (a service container in CI), with fakes for
-Cognito (a local JWKS and token endpoint) and KMS. Two behaviours are specific to DSQL and are proven
+The session store's tests run on PGlite (PostgreSQL in the test process; no database to start), with
+fakes for Cognito (a local JWKS and token endpoint) and KMS. Without the AWS settings in
+`api/.env.example` the server starts with fail-closed stand-ins: health answers, sign-in and sessions
+answer 500. Two behaviours are specific to DSQL and are proven
 only by the deployed check:
 - the IAM role mapping of the database role;
 - `40001` conflicts between concurrent refreshes.

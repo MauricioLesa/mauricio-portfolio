@@ -7,6 +7,47 @@
 - `[P]` means the task can be done in parallel with the other `[P]` tasks of the same PR.
 - Each `### PR` heading is one pull request.
 - **Owner** marks a step only the repository owner can do.
+- `[x]` marks a task whose code is in a pull request (see Progress); a task stays open until all of it is built.
+
+## Branches and progress
+
+All stage 1 and 2 API work goes into the integration branch `feat/api-placeholder-server` (PR #35).
+Each piece is a pull request into that branch, or stacked on one that is. PR #35 merges into `main`
+last, after the whole feature is tested. Deploys run only from `main` today (FR-013, SR-11), so
+nothing here is deployed before then; see "Open decisions" below.
+
+| PR | Contents | Tasks | State |
+|---|---|---|---|
+| #35 | API workspace, bare server, health and placeholder routes | T001 to T005 | open (the integration branch) |
+| #36 | Platform and bootstrap: config, logger and redaction, error filter, headers, body pipe, `shared/`, import rules | T055, T057, T069 to T072 | merged into #35 |
+| #37 | `auth/domain/` | domain parts of T044, T046, T049, T050 | open, base #35 |
+| #38 | `auth/application/`, ports, `test/fakes/` | T043 (ports and fakes), T045 to T048 | open, stacked on #37 |
+| #39 | Guard, cookies, CSRF and `Origin`, auth controller, route check, not-configured wiring | T044, T045, T047, T050 to T054 | open, stacked on #38 |
+| #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | open, stacked on #39 |
+| #41 | `api-ci.yml` | T007 | open, base #35 |
+| #23 | This specification | | open, base #35 |
+
+Built differently from the text below, and kept:
+- T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
+  yet; T022 adds `workflow_call` when `deploy-api.yml` needs it). The store's tests use PGlite
+  (PostgreSQL compiled to WebAssembly, in the test process) instead of a PostgreSQL service container.
+- T051: the route check is the test `api/test/auth/adapters/inbound/undeclared-routes.test.ts` over
+  `auth/adapters/inbound/http/undeclared-routes.ts`, not a script. It runs in every `npm test`, so in
+  `api-ci.yml`; `npm run --workspace api test:routes` runs it alone.
+- T032: the bounded `40001` retry is in `authenticate-request.ts` (3 attempts) rather than the connection.
+  The connection is one per instance, replaced after 50 minutes, and logs only the error code of a
+  dropped idle connection.
+- Without the seven AWS settings (`COGNITO_DOMAIN`, `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`,
+  `COGNITO_REDIRECT_URI`, `KMS_KEY_ID`, `DSQL_ENDPOINT`, `AWS_REGION`; all or none), the app binds
+  fail-closed stand-ins: public routes answer, no credential gets 401, sign-in and sessions get 500,
+  and a callback ends on the failure redirect. `SITE_ORIGIN` (required) is the origin the `Origin`
+  check compares with.
+- The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
+  after PRs 2.1 to 2.4 exist.
+
+Still open from the PRs above: T008 (the site's `package:lambda` guard for `api/`), T029 (secret
+scan), T032's fake-driver tests, T033 (migration runner, `schema_migrations`, the `sql.raw` lint rule),
+T036 and T037 (role `api` and its grants), T057's CI log search, and invoking T048's cleanup.
 
 ---
 
@@ -20,16 +61,16 @@ yet.
 
 A bare server only: no input handling, header checks or security behaviour, which come in PR 1.8 and stage 2.
 
-- [ ] T001 Amend the constitution's technology section to add "NestJS for the private API in `api/`" (version bump, sync report); add `api` to the root `workspaces` (constitution VIII) → review
-- [ ] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace api lint` and `typecheck` pass
-- [ ] T003 `api/src/main.ts` and `app.module.ts`: Express platform, `/api` prefix, port from `PORT`, graceful shutdown (FR-001) → a unit test boots the app
-- [ ] T004 [P] `GET /api/health` returning only the status and a 7-character commit (FR-005) → a unit test asserts the exact body keys
-- [ ] T005 [P] `GET /api/v1/placeholder` and `POST /api/mcp/placeholder` answering `{ "message": "placeholder" }` → unit tests: each route's status and body; an unknown route → 404
+- [x] T001 Amend the constitution's technology section to add "NestJS for the private API in `api/`" (version bump, sync report); add `api` to the root `workspaces` (constitution VIII) → review
+- [x] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace api lint` and `typecheck` pass
+- [x] T003 `api/src/main.ts` and `app.module.ts`: Express platform, `/api` prefix, port from `PORT`, graceful shutdown (FR-001) → a unit test boots the app
+- [x] T004 [P] `GET /api/health` returning only the status and a 7-character commit (FR-005) → a unit test asserts the exact body keys
+- [x] T005 [P] `GET /api/v1/placeholder` and `POST /api/mcp/placeholder` answering `{ "message": "placeholder" }` → unit tests: each route's status and body; an unknown route → 404
 - T006 moved: the response headers are T070 (PR 2.7).
 
 ### PR 1.2: CI and secret scan
 
-- [ ] T007 `.github/workflows/api-ci.yml`:
+- [x] T007 `.github/workflows/api-ci.yml`:
   - triggers: pull requests and pushes that change `api/**`, `package-lock.json` or the workflow, plus `workflow_call`;
   - `contents: read` only; Actions pinned to SHAs;
   - a PostgreSQL service container for the integration tests;
@@ -42,7 +83,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 ### PR 1.3: Lambda packaging
 
 - [ ] T009 `api/scripts/package-lambda.ts` (FR-001):
-  - runs `nest build`;
+  - runs the workspace build (`tsc -p tsconfig.build.json`);
   - stages `dist/` with production dependencies only;
   - adds a start script for the Lambda Web Adapter (`AWS_LWA_PORT`);
   - writes `infra/.build/api.zip`;
@@ -165,7 +206,7 @@ The task IDs, tests and verification list stay as written; each task's files go 
    `audit-entry.ts` (the domain parts of T044, T046, T049, T050).
 3. **Application and ports**: `auth/application/`, its `ports/` and the fakes in `test/fakes/` (the
    use-case parts of T043 to T048).
-4. **Inbound adapters**: `auth/adapters/inbound/http/`, `auth.module.ts`, `scripts/check-routes.ts`
+4. **Inbound adapters**: `auth/adapters/inbound/http/`, `auth.module.ts`, the route check
    (the HTTP parts of T044, T045, T047, and T050 to T054).
 5. **Outbound adapters**: Cognito, `jose`, the DSQL session store and schema, KMS, and
    `platform/db/` (T032, T033, T035, T039, T043, T046's store, T056).
@@ -185,8 +226,8 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - `GithubDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
 
   → CDK assertions: the API role has no `DbConnectAdmin`; the migration role has nothing else
-- [ ] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
-- [ ] T072 `api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `api/.env.example` → unit tests: a missing value stops startup; the message has no value
+- [x] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
+- [x] T072 `api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `api/.env.example` → unit tests: a missing value stops startup; the message has no value
 - [ ] T032 `api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
 - [ ] T033 Migration runner (FR-015, SR-09):
   - each step's single DDL statement written with `IF NOT EXISTS`, in its own transaction;
@@ -198,7 +239,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.2: Schema and grants
 
-- [ ] T035 Migrations in `platform/db/migrations/` and the Drizzle table definitions in `auth/adapters/outbound/db/schema.ts` for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
+- [x] T035 Migrations in `platform/db/migrations/` and the Drizzle table definitions in `auth/adapters/outbound/db/schema.ts` for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
 - [ ] T036 Migration that creates the database role `api`, maps it to the API's IAM role, and grants it what research R10 lists (FR-052) → integration test of the grants on PostgreSQL (without the IAM mapping); the deployed check proves the mapping (T065)
 - [ ] T037 Integration test: as `api`, `UPDATE` and `DELETE` on `audit_entries` fail (SR-14) → test
 
@@ -209,7 +250,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - one gives the API role `kms:Encrypt` and `kms:Decrypt`, with the encryption context key `purpose` required.
 
   → CDK assertions: no principal other than the API role holds a cryptographic action; no `kms:*`
-- [ ] T039 `auth/application/ports/secret-box.ts` and `auth/adapters/outbound/kms/kms-secret-box.ts`: encrypt and decrypt with the encryption context `{ purpose: "refresh-token", sessionId }` (FR-024) → unit tests with a fake KMS: a ciphertext from one session doesn't decrypt for another
+- [x] T039 `auth/application/ports/secret-box.ts` and `auth/adapters/outbound/kms/kms-secret-box.ts`: encrypt and decrypt with the encryption context `{ purpose: "refresh-token", sessionId }` (FR-024) → unit tests with a fake KMS: a ciphertext from one session doesn't decrypt for another
 
 ### PR 2.4: Cognito
 
@@ -219,17 +260,17 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 
 ### PR 2.5: Sign-in flow and sessions
 
-- [ ] T043 `shared/domain/ids.ts`; an in-memory fake for each auth port in `test/fakes/`; ports `identity-provider.ts` and `token-verifier.ts`; adapters `auth/adapters/outbound/cognito/cognito-identity-provider.ts` (authorize URL, token exchange and revoke with `fetch`) and `jose-token-verifier.ts` (access and ID token verification with `jose` as in research R7 (FR-031) → unit tests with a local JWKS (SR-06):
+- [x] T043 `shared/domain/ids.ts`; an in-memory fake for each auth port in `test/fakes/`; ports `identity-provider.ts` and `token-verifier.ts`; adapters `auth/adapters/outbound/cognito/cognito-identity-provider.ts` (authorize URL, token exchange and revoke with `fetch`) and `jose-token-verifier.ts` (access and ID token verification with `jose` as in research R7 (FR-031) → unit tests with a local JWKS (SR-06):
   - a wrong issuer, a wrong client and a wrong `aud` are rejected;
   - an access token presented as an ID token, and the reverse (`token_use`), are rejected;
   - `alg: none` and a token expired beyond 60 s are rejected;
   - a wrong `nonce` is rejected;
   - an unknown `kid` is refetched at most once a minute.
-- [ ] T044 `auth/auth.module.ts` (binds each port to its adapter with explicit tokens; imported by `app.module.ts`), `auth/domain/return-to.ts`, `auth/application/start-sign-in.ts`, `shared/` clock and random source, and `GET /api/auth/login` in `auth/adapters/inbound/http/auth.controller.ts` with `auth-cookies.ts`: the sign-in cookie only, no database or KMS call (FR-023) → tests (SR-19, SR-23):
+- [x] T044 `auth/auth.module.ts` (binds each port to its adapter with explicit tokens; imported by `app.module.ts`), `auth/domain/return-to.ts`, `auth/application/start-sign-in.ts`, `shared/` clock and random source, and `GET /api/auth/login` in `auth/adapters/inbound/http/auth.controller.ts` with `auth-cookies.ts`: the sign-in cookie only, no database or KMS call (FR-023) → tests (SR-19, SR-23):
   - an absolute `returnTo`, one starting `//`, and one outside `/admin` all become `/admin`;
   - the cookie's attributes are correct;
   - 100 login requests make no database or KMS call.
-- [ ] T045 `auth/application/complete-sign-in.ts` and `GET /api/auth/callback` per the contract (FR-023 to FR-025, FR-027) → tests (SR-19, SR-03):
+- [x] T045 `auth/application/complete-sign-in.ts` and `GET /api/auth/callback` per the contract (FR-023 to FR-025, FR-027) → tests (SR-19, SR-03):
   - a missing, expired or foreign sign-in cookie is rejected, with no database write;
   - reuse is prevented by two things, both tested: the callback clears the cookie on every outcome, and a replayed code is rejected by Cognito (the fake token endpoint answers `invalid_grant`); the API keeps no sign-in state;
   - `returnTo` is validated again at the callback;
@@ -238,7 +279,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - an old session cookie presented at the callback is revoked, in the same transaction as the new session;
   - a failure is logged once by the controller, from the result the use case returns;
   - no token appears in the response or the redirect URL.
-- [ ] T046 `auth/domain/session.ts`, `auth/domain/audit-entry.ts`, `auth/application/authenticate-request.ts`, `auth/application/ports/session-store.ts` and `auth/adapters/outbound/db/drizzle-session-store.ts` (FR-025, FR-026, FR-027, FR-053):
+- [x] T046 `auth/domain/session.ts`, `auth/domain/audit-entry.ts`, `auth/application/authenticate-request.ts`, `auth/application/ports/session-store.ts` and `auth/adapters/outbound/db/drizzle-session-store.ts` (FR-025, FR-026, FR-027, FR-053):
   - lookup by hash;
   - idle and absolute checks;
   - last-seen written at most once a minute;
@@ -249,26 +290,26 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - the store writes the session change and its audit row in one transaction.
 
   → fake-clock tests (SR-17): 31 minutes idle → 401; 8 hours → 401; two concurrent requests → one Cognito call; a rotated refresh token is stored
-- [ ] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; Cognito's revoke is called once; the cookies are cleared
-- [ ] T048 `auth/application/clean-up-sessions.ts`: cleanup of expired and revoked sessions, at most once an hour → unit test
+- [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; Cognito's revoke is called once; the cookies are cleared
+- [x] T048 `auth/application/clean-up-sessions.ts`: cleanup of expired and revoked sessions, at most once an hour → unit test
 
 ### PR 2.6: Guard, permissions and CSRF
 
-- [ ] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
-- [ ] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered as the app guard in `auth/auth.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
-- [ ] T051 `api/scripts/check-routes.ts` run as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
-- [ ] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403; a wrong value → 403; a wrong `Origin` → 403; valid → 200
-- [ ] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
-- [ ] T054 The access-control matrix over every route (FR-030, SR-05, SR-23) → test:
+- [x] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
+- [x] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered as the app guard in `auth/auth.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
+- [x] T051 The route check (built as a test, see Progress), also run alone as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
+- [x] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403; a wrong value → 403; a wrong `Origin` → 403; valid → 200
+- [x] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
+- [x] T054 The access-control matrix over every route (FR-030, SR-05, SR-23) → test:
   - each route is called anonymous, with an expired, idle and revoked session, with the wrong credential kind, and with a test-only permission that no role holds;
   - 100 requests with no credential make no database or KMS call.
 
 ### PR 2.7: Errors, audit and logs
 
-- [ ] T069 `platform/http/zod-body.pipe.ts` for request bodies (strict schemas, unknown fields → 400), and in `create-app.ts` a 100 KB JSON body limit (→ 413) and `x-powered-by` off (FR-037, SR-09) → unit tests: a valid body → 200; an unknown field → 400; a body over 100 KB → 413
-- [ ] T070 `platform/http/api-response-headers.middleware.ts`, registered first in `create-app.ts`, adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, errors included, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route, a 404 and a 413 checks the headers and that no `Access-Control-*` header is present
-- [ ] T055 `platform/http/error.filter.ts`: generic error bodies, giving the same status and body for unknown and forbidden resources (FR-038, FR-039) → tests (SR-15): a forced database error returns `{"error":"internal"}` with no detail
-- [ ] T056 Integration test of the audit rows written by `drizzle-session-store.ts` (T046) for sign-in, sign-out, revocation and refresh failure (FR-053) → test (SR-14): when the audit insert fails, the session change rolls back
+- [x] T069 `platform/http/zod-body.pipe.ts` for request bodies (strict schemas, unknown fields → 400), and in `create-app.ts` a 100 KB JSON body limit (→ 413) and `x-powered-by` off (FR-037, SR-09) → unit tests: a valid body → 200; an unknown field → 400; a body over 100 KB → 413
+- [x] T070 `platform/http/api-response-headers.middleware.ts`, registered first in `create-app.ts`, adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, errors included, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route, a 404 and a 413 checks the headers and that no `Access-Control-*` header is present
+- [x] T055 `platform/http/error.filter.ts`: generic error bodies, giving the same status and body for unknown and forbidden resources (FR-038, FR-039) → tests (SR-15): a forced database error returns `{"error":"internal"}` with no detail
+- [x] T056 Integration test of the audit rows written by `drizzle-session-store.ts` (T046) for sign-in, sign-out, revocation and refresh failure (FR-053) → test (SR-14): when the audit insert fails, the session change rolls back
 - [ ] T057 `platform/logging/logger.ts` and `redact.ts`: a structured JSON logger (FR-053, FR-056):
   - it redacts the credential header, cookies, `Set-Cookie`, `/api/auth/*` query strings, tokens and bodies;
   - it logs no client IP or any value derived from one;
@@ -311,7 +352,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 | SR-02 | yes | `auth/adapters/inbound/http/csrf.ts`, called by `session.guard.ts` | T052 tests; T065 deployed: a write without CSRF → 403 |
 | SR-03 | yes | `platform/logging/redact.ts`; `complete-sign-in.ts` (no token in the redirect) | T045 and T057 tests; T057's CI log search |
 | SR-04 | yes | `platform/http/api-response-headers.middleware.ts`; CDK behaviors; `next.config.ts` for `/admin` | T070 test; T020 and T063 CDK; T062 e2e; T024 and T065 deployed: `X-Cache` never `Hit` |
-| SR-05 | yes | `session.guard.ts`, `permission.decorators.ts`, `auth/domain/permissions.ts`; `scripts/check-routes.ts` | T054 matrix; T051 route check |
+| SR-05 | yes | `session.guard.ts`, `permission.decorators.ts`, `auth/domain/permissions.ts`; `undeclared-routes.ts` | T054 matrix; T051 route check |
 | SR-06 | yes | `auth/adapters/outbound/cognito/jose-token-verifier.ts` | T043 tests |
 | SR-07 | deferred | personal access tokens are not planned yet |  |
 | SR-08 | yes | `infra/` stacks and bootstrap templates | T014 (with cdk-nag), T015, T016, T031 and T038 assertions; T018 negative checks |
@@ -339,6 +380,19 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 - [ ] **Stop for review.** No feature work is planned before this review.
 
 ---
+
+## Open decisions
+
+Found while comparing these documents with PRs #35 to #41; none is decided yet.
+- **Deploying from the integration branch.** FR-013, SR-11, T022 and the quickstart allow deploys only
+  from `main`, but the integration branch reaches `main` last, while T025, T065 and T067 need
+  deployed checks before then.
+- **Revoked session rows.** data-model.md keeps them 24 hours; `deleteEnded` deletes them at the next
+  cleanup.
+- **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
+- **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements and a plain
+  `CREATE UNIQUE INDEX`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
+  needs `CREATE UNIQUE INDEX ASYNC`.
 
 ## Not planned yet
 
