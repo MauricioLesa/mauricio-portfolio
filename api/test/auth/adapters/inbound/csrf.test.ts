@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { csrfTokenMatches, isAllowedOrigin, isStateChanging } from '../../../../src/auth/adapters/inbound/http/csrf.js';
 
 describe('isStateChanging', () => {
-  it.each(['POST', 'post'])('%s changes state, in any case', (method) => expect(isStateChanging(method)).toBe(true));
+  it.each(['POST', 'DELETE', 'post'])('%s changes state, in any case', (method) => expect(isStateChanging(method)).toBe(true));
   it('GET does not', () => expect(isStateChanging('GET')).toBe(false));
 });
 
