@@ -98,6 +98,7 @@ describe('CompleteSignIn', () => {
     once.sessions.conflictsOnCreate = 1;
     expect(await once.callback()).toMatchObject({ ok: true });
     expect(once.sessions.createCalls).toBe(2);
+    expect(once.sessions.sessions.size).toBe(1);
     expect(once.sessions.audit.filter((entry) => entry.action === 'sign_in')).toHaveLength(1);
     const always = started();
     always.sessions.conflictsOnCreate = 3;
