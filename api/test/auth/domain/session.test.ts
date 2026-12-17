@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ABSOLUTE_LIFETIME_MS,
   IDLE_TIMEOUT_MS,
-  isActivityWriteDue,
+  isLastSeenSaveDue,
   isRefreshClaimFree,
   isRoleConfirmationDue,
   newSession,
@@ -58,10 +58,10 @@ describe('isRoleConfirmationDue', () => {
   });
 });
 
-describe('isActivityWriteDue', () => {
-  it('writes last-seen at most once a minute', () => {
-    expect(isActivityWriteDue(session(), minutes(0.99))).toBe(false);
-    expect(isActivityWriteDue(session(), minutes(1))).toBe(true);
+describe('isLastSeenSaveDue', () => {
+  it('saves last-seen at most once a minute', () => {
+    expect(isLastSeenSaveDue(session(), minutes(0.99))).toBe(false);
+    expect(isLastSeenSaveDue(session(), minutes(1))).toBe(true);
   });
 });
 

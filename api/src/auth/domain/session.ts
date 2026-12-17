@@ -9,8 +9,8 @@ export const IDLE_TIMEOUT_MS = 30 * MINUTE_MS;
 export const ABSOLUTE_LIFETIME_MS = 8 * 60 * MINUTE_MS;
 /** The role is confirmed with Cognito again after this long (FR-025). */
 export const ROLE_CONFIRMATION_INTERVAL_MS = 15 * MINUTE_MS;
-/** Last-seen is written at most this often, to keep database writes low (FR-026). */
-export const ACTIVITY_WRITE_INTERVAL_MS = MINUTE_MS;
+/** Every authenticated request, reads included, counts as activity; last-seen is saved at most this often to avoid a database write on each request (FR-026). */
+export const LAST_SEEN_SAVE_INTERVAL_MS = MINUTE_MS;
 /** How long one request holds the right to refresh before another may try (research R7). */
 export const REFRESH_CLAIM_MS = 30_000;
 
@@ -61,9 +61,9 @@ export function isRoleConfirmationDue(session: Session, now: Date): boolean {
   return now.getTime() >= session.roleConfirmedAt.getTime() + ROLE_CONFIRMATION_INTERVAL_MS;
 }
 
-/** True when enough time has passed since last-seen to write it again. */
-export function isActivityWriteDue(session: Session, now: Date): boolean {
-  return now.getTime() >= session.lastSeenAt.getTime() + ACTIVITY_WRITE_INTERVAL_MS;
+/** True when last-seen is at least one save interval old, so this request saves it again. */
+export function isLastSeenSaveDue(session: Session, now: Date): boolean {
+  return now.getTime() >= session.lastSeenAt.getTime() + LAST_SEEN_SAVE_INTERVAL_MS;
 }
 
 /** True when no other request holds an unexpired claim to refresh this session. */
