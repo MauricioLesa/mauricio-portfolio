@@ -1,7 +1,6 @@
 name: API CI
 
-# The API workspace (api/) has its own checks; the site's ci.yml skips api/. No secrets, no AWS: the
-# tests use local fakes and an in-process PostgreSQL.
+# The API workspace (api/) has its own checks; the site's ci.yml skips api/. No secrets, no AWS.
 on:
   pull_request:
   workflow_dispatch:
@@ -32,6 +31,5 @@ jobs:
       - run: npm ci
       - run: npm run --workspace api typecheck
       - run: npm run --workspace api lint
-      # Every API test file, so the check that every route declares its access runs here too.
       - run: npm run --workspace api test
       - run: npm run --workspace api build
