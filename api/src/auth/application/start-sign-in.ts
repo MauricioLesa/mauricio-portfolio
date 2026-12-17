@@ -16,6 +16,9 @@ export interface SignInRequest {
 /** Bytes of randomness in `state`, `nonce` and the PKCE verifier (43 base64url characters). */
 const RANDOM_VALUE_BYTES = 32;
 
+/** Length of `state`, `nonce` and the PKCE verifier: 32 bytes in base64url without padding. */
+export const RANDOM_VALUE_LENGTH = Math.ceil((RANDOM_VALUE_BYTES * 4) / 3);
+
 /** Starts a sign-in: fresh state, nonce and PKCE verifier, and the provider URL. Writes nothing (FR-023). */
 export class StartSignIn {
   constructor(

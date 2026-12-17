@@ -4,7 +4,8 @@ import { ZodQueryPipe } from '../../../../platform/http/zod-query.pipe.js';
 import { JsonLogger } from '../../../../platform/logging/logger.js';
 import { CompleteSignIn } from '../../../application/complete-sign-in.js';
 import { SignOut } from '../../../application/sign-out.js';
-import { StartSignIn } from '../../../application/start-sign-in.js';
+import { RANDOM_VALUE_LENGTH, StartSignIn } from '../../../application/start-sign-in.js';
+import { MAX_RETURN_TO_LENGTH } from '../../../domain/return-to.js';
 import type { Session } from '../../../domain/session.js';
 import {
   SESSION_COOKIE,
@@ -32,12 +33,12 @@ interface CookieResponse {
 const URL_SAFE = /^[\w-]+$/;
 
 /** `GET /api/auth/login` query: only an optional `returnTo`, capped like `safeReturnTo` (FR-037). */
-const LOGIN_QUERY = z.strictObject({ returnTo: z.string().max(512).optional() });
+const LOGIN_QUERY = z.strictObject({ returnTo: z.string().max(MAX_RETURN_TO_LENGTH).optional() });
 
-/** `GET /api/auth/callback` query: Cognito's `code`, and the `state` the API generated (32 bytes, base64url) (FR-037). */
+/** `GET /api/auth/callback` query: Cognito's `code`, and the `state` the API generated (FR-037). */
 const CALLBACK_QUERY = z.strictObject({
   code: z.string().min(1).max(2048).regex(URL_SAFE),
-  state: z.string().length(43).regex(URL_SAFE),
+  state: z.string().length(RANDOM_VALUE_LENGTH).regex(URL_SAFE),
 });
 
 /** `/api/auth/*`: sign-in, callback, current session and sign-out (contract: Stage 2). */
