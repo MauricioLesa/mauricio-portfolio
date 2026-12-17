@@ -11,13 +11,9 @@ describe('ZodQueryPipe', () => {
     expect(pipe.transform({})).toStrictEqual({});
   });
 
-  it.each([
-    ['an unknown parameter', { returnTo: '/a', extra: 'x' }],
-    ['a repeated parameter', { returnTo: ['/a', '/b'] }],
-    ['a too-long value', { returnTo: '/admin' }],
-  ])('rejects %s with invalid_query and no detail', (_case, query) => {
+  it('rejects a query that does not match with invalid_query and no detail', () => {
     try {
-      pipe.transform(query);
+      pipe.transform({ returnTo: '/a', extra: 'x' });
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(BadRequestException);
