@@ -5,7 +5,7 @@
 
 **Format**: `- [ ] T### [P?] Description (covers) → verified by`.
 - `[P]` means the task can be done in parallel with the other `[P]` tasks of the same PR.
-- Each `### PR` heading is one pull request.
+- Each `### PR` heading is one pull request, except the stage 2 API code (see "Order of the API code").
 - **Owner** marks a step only the repository owner can do.
 - `[x]` marks a task whose code is in a pull request (see Progress); a task stays open until all of it is built.
 
@@ -26,6 +26,10 @@ nothing here is deployed before then; see "Open decisions" below.
 | #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | open, stacked on #39 |
 | #41 | `api-ci.yml` | T007 | open, base #35 |
 | #23 | This specification | | open, base #35 |
+
+Merge order: #41 first (so every later PR runs the API checks), #23 at any time, then #37, #38, #39
+and #40 (each is retargeted to the integration branch when the one before it merges), and #35 into
+`main` last.
 
 Built differently from the text below, and kept:
 - T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
@@ -391,8 +395,6 @@ Found while comparing these documents with PRs #35 to #41; none is decided yet.
 - **Deploying from the integration branch.** FR-013, SR-11, T022 and the quickstart allow deploys only
   from `main`, but the integration branch reaches `main` last, while T025, T065 and T067 need
   deployed checks before then.
-- **Revoked session rows.** data-model.md keeps them 24 hours; `deleteEnded` deletes them at the next
-  cleanup.
 - **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
 - **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements in one file
   (two `CREATE TABLE` and a plain `CREATE UNIQUE INDEX`), none with `IF NOT EXISTS`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
@@ -408,11 +410,14 @@ These are planned after the stage 2 review:
 
 ## Dependencies
 
+Every PR merges into the integration branch (see "Branches and progress"), never straight into `main`.
+
 - **Stage 1**:
   - PRs merge in order 1.1 → 1.8; 1.2 and 1.3 can swap.
   - 1.6 merges before the owner's bootstrap step 2, so the site deploy outputs `DistributionId`.
   - 1.9 only if 1.8 fails.
-- **Stage 2** needs stage 1's exit.
+- **Stage 2**: its API code is already in five stacked PRs (#36 to #40); its infrastructure PRs and
+  deployed checks need stage 1's exit.
   - 2.1 → 2.2 → 2.5, in order.
   - 2.3 and 2.4 can run alongside 2.2.
   - 2.6 and 2.7 come after 2.5.

@@ -4,8 +4,9 @@
 
 **Created**: 2026-12-10 | **Rewritten**: 2026-12-15 for the NestJS API architecture
 
-**Status**: Draft, spec only. `plan.md`, `research.md` and `tasks.md` in this folder describe the
-earlier Next.js-only design and are superseded; they are rewritten after this spec is approved.
+**Status**: Stages 1 and 2 are being built in the integration branch `feat/api-placeholder-server`
+(PR #35), which merges into `main` after the whole feature is tested. `plan.md`, `research.md` and
+`tasks.md` in this folder describe that work; `tasks.md` tracks progress and open decisions.
 
 **Summary**: A NestJS API in this repository owns every private feature and all private data. The
 public Next.js site stays as it is and gains a hidden `/admin` area, signed in through Amazon Cognito.

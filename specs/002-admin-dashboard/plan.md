@@ -176,12 +176,14 @@ function, and the four API patterns (`/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `
 added ahead of it. CloudFront matches them first, and everything else under `/api/` still reaches
 Next.js exactly as today. A CDK assertion checks the order (research R2).
 
-**Proposed PRs, in order** (tasks in [tasks.md](./tasks.md)):
+**Proposed PRs, in order** (tasks in [tasks.md](./tasks.md)). Every PR merges into the integration
+branch `feat/api-placeholder-server` (PR #35), which merges into `main` after the whole feature is
+tested:
 
 | PR | Contents | Tasks |
 |---|---|---|
 | 1.1 | `api/` workspace, constitution amendment, Nest skeleton, health and fixed placeholder endpoints, unit tests | T001–T005 |
-| 1.2 | API CI workflow (`api/` paths only) and the secret scan on every PR | T007, T008, T029 |
+| 1.2 | API CI workflow (every PR) and the secret scan on every PR | T007, T008, T029 |
 | 1.3 | Lambda packaging and local smoke test | T009–T010 |
 | 1.4 | `ApiStack` (Lambda, origin access option (a), logs) with CDK tests and cdk-nag | T011–T014 |
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
@@ -279,6 +281,9 @@ Two are covered in part now:
 | 2.7 | Body validation and limit, API response headers, errors, audit of sign-in and sign-out, rejected-request logging, log redaction | T069–T070, T055–T058 |
 | 2.8 | Site: security headers and CSP, `/admin` shell, cache override, `/admin*` behavior | T059–T064 |
 | 2.9 | Deployed security check, reserved concurrency, verification run | T065–T067 |
+
+The API code of 2.1 to 2.7 landed as five stacked PRs by layer (#36 to #40) instead; those rows still
+hold their infrastructure, migration and deploy tasks. See "Branches and progress" in tasks.md.
 
 **Owner's manual steps, in order**:
 
