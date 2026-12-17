@@ -21,7 +21,7 @@ describe('CompleteSignIn', () => {
     const stored = sessions.sessions.get(result.sessionKey);
     expect(stored?.session).toMatchObject({ userSub: 'user-1', role: 'admin', email: 'admin@example.com', csrfToken: result.csrfToken });
     expect(stored?.refreshTokenCiphertext).toBe(`sealed(${stored?.session.id}):refresh-1`);
-    expect(sessions.audit).toMatchObject([{ action: 'sign_in', outcome: 'ok', actor: 'user-1' }]);
+    expect(sessions.audit).toMatchObject([{ action: 'sign_in', outcome: 'ok', actor: 'user-1', sessionId: stored?.session.id }]);
   });
 
   it.each([
