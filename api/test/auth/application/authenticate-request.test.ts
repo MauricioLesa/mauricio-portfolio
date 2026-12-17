@@ -35,6 +35,15 @@ describe('AuthenticateRequest', () => {
     });
   });
 
+  it('keeps a session alive through read-only requests, each saving last-seen', async () => {
+    const { signInAdmin, authenticateRequest, clock } = authFixture();
+    const sessionKey = await signInAdmin();
+    clock.advanceMinutes(25);
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
+    clock.advanceMinutes(25);
+    expect(await authenticateRequest.execute({ sessionKey, requires: READ })).toMatchObject({ ok: true });
+  });
+
   it('answers 401 after 31 minutes idle', async () => {
     const { signInAdmin, authenticateRequest, clock } = authFixture();
     const sessionKey = await signInAdmin();
