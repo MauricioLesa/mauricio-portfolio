@@ -2,7 +2,7 @@ import type { Clock } from '../../shared/application/ports/clock.js';
 import { auditEntry } from '../domain/audit-entry.js';
 import { can, roleFromGroups, type Permission, type Role } from '../domain/permissions.js';
 import {
-  isActivityWriteDue,
+  isLastSeenSaveDue,
   isRefreshClaimFree,
   isRoleConfirmationDue,
   refreshClaimExpiry,
@@ -50,7 +50,7 @@ export class AuthenticateRequest {
       if (refreshed === 'revoked') return { ok: false, status: 'unauthenticated', reason: 'refresh_failed' };
       session = refreshed;
     }
-    if (isActivityWriteDue(session, now)) await this.recordActivity(session, now);
+    if (isLastSeenSaveDue(session, now)) await this.saveLastSeen(session, now);
     if (request.requires !== 'any_session' && !can(session.role, request.requires)) {
       return { ok: false, status: 'forbidden', reason: 'missing_permission' };
     }
@@ -102,8 +102,8 @@ export class AuthenticateRequest {
     }
   }
 
-  /** Writes last-seen; a concurrent write already moved it, so a conflict is ignored. */
-  private async recordActivity(session: Session, now: Date): Promise<void> {
+  /** Saves last-seen; on a conflict another request already moved it, so the conflict is ignored. */
+  private async saveLastSeen(session: Session, now: Date): Promise<void> {
     try {
       await this.sessions.touch(session.id, now);
     } catch (error) {
