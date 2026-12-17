@@ -1,0 +1,37 @@
+name: API CI
+
+# The API workspace (api/) has its own checks; the site's ci.yml skips api/. No secrets, no AWS: the
+# tests use local fakes and an in-process PostgreSQL.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run it supersedes.
+concurrency:
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: "API: lint, types, tests, build"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run --workspace api typecheck
+      - run: npm run --workspace api lint
+      # Every API test file, so the check that every route declares its access runs here too.
+      - run: npm run --workspace api test
+      - run: npm run --workspace api build
