@@ -111,5 +111,3 @@ export class AuthenticateRequest {
     }
   }
 }
-
-/** Runs an idempotent write again when it hits a concurrent-update conflict. */
