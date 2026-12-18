@@ -19,7 +19,7 @@ import type { TokenVerifier } from './ports/token-verifier.js';
 /** Why a request was refused: `unauthenticated` answers 401, `forbidden` 403. */
 export type AuthenticationFailure =
   | { ok: false; status: 'unauthenticated'; reason: 'no_session' | Exclude<SessionState, 'active'> | 'refresh_failed' }
-  | { ok: false; status: 'forbidden'; reason: 'missing_permission' };
+  | { ok: false; status: 'forbidden'; reason: 'csrf_mismatch' | 'missing_permission' };
 
 /** The outcome of checking a browser request's session and the route's permission. */
 export type AuthenticationResult = { ok: true; session: Session } | AuthenticationFailure;
@@ -27,7 +27,10 @@ export type AuthenticationResult = { ok: true; session: Session } | Authenticati
 /** What a route requires: a permission, or explicitly any active session (only `GET /api/auth/session`). */
 export type RouteRequirement = Permission | 'any_session';
 
-/** Checks a session cookie: session rules, the 15-minute role refresh with one refresher, then the route's requirement (FR-025 to FR-027, FR-033). */
+/**
+ * Checks a session cookie: session rules, the CSRF token on writes, the 15-minute role refresh with one refresher,
+ * then the route's requirement (FR-025 to FR-027, FR-033, FR-036).
+ */
 export class AuthenticateRequest {
   constructor(
     private readonly sessions: SessionStore,
@@ -37,12 +40,20 @@ export class AuthenticateRequest {
     private readonly clock: Clock,
   ) {}
 
-  async execute(request: { sessionKey: string; requires: RouteRequirement }): Promise<AuthenticationResult> {
+  /** For writes, `csrfTokenMatches` checks the request's token against the session's, before any refresh or last-seen write. */
+  async execute(request: {
+    sessionKey: string;
+    requires: RouteRequirement;
+    csrfTokenMatches?: (sessionCsrfToken: string) => boolean;
+  }): Promise<AuthenticationResult> {
     const now = this.clock.now();
     const stored = await this.sessions.findByKey(request.sessionKey);
     if (stored === undefined) return { ok: false, status: 'unauthenticated', reason: 'no_session' };
     const state = sessionState(stored.session, now);
     if (state !== 'active') return { ok: false, status: 'unauthenticated', reason: state };
+    if (request.csrfTokenMatches !== undefined && !request.csrfTokenMatches(stored.session.csrfToken)) {
+      return { ok: false, status: 'forbidden', reason: 'csrf_mismatch' };
+    }
 
     let session = stored.session;
     if (isRoleConfirmationDue(session, now) && isRefreshClaimFree(session, now)) {
