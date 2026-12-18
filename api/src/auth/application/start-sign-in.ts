@@ -13,8 +13,8 @@ export interface SignInRequest {
   readonly issuedAt: Date;
 }
 
-/** Bytes of randomness in `state`, `nonce` and the PKCE verifier (43 base64url characters). */
-const RANDOM_VALUE_BYTES = 32;
+/** Bytes of randomness in `state`, `nonce` and the PKCE verifier, written as unpadded base64url. */
+export const RANDOM_VALUE_BYTES = 32;
 
 /** Length of `state`, `nonce` and the PKCE verifier: 32 bytes in base64url without padding. */
 export const RANDOM_VALUE_LENGTH = Math.ceil((RANDOM_VALUE_BYTES * 4) / 3);
