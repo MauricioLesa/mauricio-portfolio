@@ -132,6 +132,7 @@ describe('CompleteSignIn', () => {
   it('calls no provider revoke when there is no previous session, or it was already revoked', async () => {
     const { signInAdmin, identityProvider, signOut } = authFixture();
     const first = await signInAdmin();
+    expect(identityProvider.revoked).toHaveLength(0);
     await signOut.execute({ sessionKey: first });
     identityProvider.revoked.length = 0;
     await signInAdmin(first);

@@ -33,7 +33,7 @@ export type SignInFailure =
 
 /**
  * The outcome of a callback: the new session's secrets and where to go, or why it failed.
- * `replacedProviderRevoked` is present only when an active session was replaced.
+ * `replacedProviderRevoked` is present only when an unrevoked session was replaced.
  */
 export type SignInResult =
   | { ok: true; sessionKey: string; csrfToken: string; expiresAt: Date; returnTo: string; replacedProviderRevoked?: boolean }
