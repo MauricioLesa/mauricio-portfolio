@@ -251,7 +251,8 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - **FR-025**: A new session ID MUST be issued at every sign-in. Access tokens MUST live at most 15
   minutes and are refreshed server-side, one refresh per session at a time (a conditional update on
   the session row elects the refresher across Lambda instances). Sign-out MUST revoke the
-  server-side session and call Cognito token revocation for the refresh token.
+  server-side session and call Cognito token revocation for the refresh token. A sign-in that
+  replaces a session in the same browser MUST do the same for the replaced session.
 - **FR-026**: Sessions are rows in the database with last-seen time, absolute expiry and a revoked
   flag. A session MUST end after 30 minutes idle and 8 hours absolute; the guard checks the row on
   every request, so revocation takes effect on the next request. Last-seen is written at most once a

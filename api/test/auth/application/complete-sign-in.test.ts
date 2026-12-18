@@ -121,6 +121,33 @@ describe('CompleteSignIn', () => {
     expect(await authenticateRequest.execute({ sessionKey: first, requires: 'placeholder:read' })).toMatchObject({ ok: false, reason: 'revoked' });
   });
 
+  it('revokes the replaced session\'s refresh token at the provider', async () => {
+    const { signInAdmin, identityProvider } = authFixture();
+    const first = await signInAdmin();
+    identityProvider.tokensForCode = { ...identityProvider.tokensForCode, refreshToken: 'refresh-2' };
+    await signInAdmin(first);
+    expect(identityProvider.revoked).toStrictEqual(['refresh-1']);
+  });
+
+  it('calls no provider revoke when there is no previous session, or it was already revoked', async () => {
+    const { signInAdmin, identityProvider, signOut } = authFixture();
+    const first = await signInAdmin();
+    await signOut.execute({ sessionKey: first });
+    identityProvider.revoked.length = 0;
+    await signInAdmin(first);
+    expect(identityProvider.revoked).toHaveLength(0);
+  });
+
+  it('still signs in, and reports it, when the provider revoke fails', async () => {
+    const { signInAdmin, identityProvider, completeSignIn, startSignIn, tokenVerifier } = authFixture();
+    const first = await signInAdmin();
+    identityProvider.revokeFails = true;
+    const { signIn } = startSignIn.execute({ returnTo: '/admin' });
+    tokenVerifier.issueAdminIdToken(signIn.nonce);
+    const result = await completeSignIn.execute({ signIn, code: 'code-next', state: signIn.state, previousSessionKey: first });
+    expect(result).toMatchObject({ ok: true, replacedProviderRevoked: false });
+  });
+
   it('never returns a provider token', async () => {
     const { callback } = started();
     const text = JSON.stringify(await callback());

@@ -8,7 +8,7 @@ import { newSession } from '../domain/session.js';
 import { withConflictRetry } from './conflict-retry.js';
 import type { IdentityProvider, SignInTokens } from './ports/identity-provider.js';
 import type { SecretBox } from './ports/secret-box.js';
-import type { SessionStore } from './ports/session-store.js';
+import type { SessionStore, StoredSession } from './ports/session-store.js';
 import type { TokenVerifier } from './ports/token-verifier.js';
 import type { SignInRequest } from './start-sign-in.js';
 
@@ -31,9 +31,12 @@ export type SignInFailure =
   | 'encrypt_failed'
   | 'store_failed';
 
-/** The outcome of a callback: the new session's secrets and where to go, or why it failed. */
+/**
+ * The outcome of a callback: the new session's secrets and where to go, or why it failed.
+ * `replacedProviderRevoked` is present only when an active session was replaced.
+ */
 export type SignInResult =
-  | { ok: true; sessionKey: string; csrfToken: string; expiresAt: Date; returnTo: string }
+  | { ok: true; sessionKey: string; csrfToken: string; expiresAt: Date; returnTo: string; replacedProviderRevoked?: boolean }
   | { ok: false; reason: SignInFailure };
 
 /** Finishes a sign-in at the callback: checks the sign-in cookie, exchanges the code, verifies the tokens and creates a session (FR-023 to FR-027). */
@@ -91,21 +94,35 @@ export class CompleteSignIn {
     } catch {
       return failure('encrypt_failed');
     }
+    let replaced: StoredSession | undefined;
     try {
-      const replaced = request.previousSessionKey === undefined ? undefined : await this.sessions.findByKey(request.previousSessionKey);
+      const previous = request.previousSessionKey === undefined ? undefined : await this.sessions.findByKey(request.previousSessionKey);
+      replaced = previous?.session.revokedAt === null ? previous : undefined;
       await withConflictRetry(() => this.sessions.create({
         session,
         sessionKey,
         refreshTokenCiphertext,
         audit: auditEntry('sign_in', session, 'ok', now),
-        ...(replaced === undefined || replaced.session.revokedAt !== null
+        ...(replaced === undefined
           ? {}
           : { replaced: { sessionId: replaced.session.id, audit: auditEntry('session_revoked', replaced.session, 'replaced', now) } }),
       }));
     } catch {
       return failure('store_failed');
     }
-    return { ok: true, sessionKey, csrfToken: session.csrfToken, expiresAt: session.expiresAt, returnTo: safeReturnTo(signIn.returnTo) };
+    const signedIn = { ok: true as const, sessionKey, csrfToken: session.csrfToken, expiresAt: session.expiresAt, returnTo: safeReturnTo(signIn.returnTo) };
+    if (replaced === undefined) return signedIn;
+    return { ...signedIn, replacedProviderRevoked: await this.revokeAtProvider(replaced) };
+  }
+
+  /** Revokes a replaced session's refresh token at the provider, like sign-out; a failure doesn't undo the new sign-in. */
+  private async revokeAtProvider(replaced: StoredSession): Promise<boolean> {
+    try {
+      await this.identityProvider.revoke(await this.secretBox.decrypt(replaced.refreshTokenCiphertext, replaced.session.id));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private secret(): string {

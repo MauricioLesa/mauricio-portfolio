@@ -83,6 +83,7 @@ export class AuthController {
       response.redirect(302, SIGN_IN_FAILED_URL);
       return;
     }
+    if (result.replacedProviderRevoked === false) this.logger.warn('provider_revoke_failed', { during: 'sign_in' });
     response.setHeader('Set-Cookie', [clearedSignInCookie(), ...sessionCookies(result.sessionKey, result.csrfToken)]);
     response.redirect(302, result.returnTo);
   }
