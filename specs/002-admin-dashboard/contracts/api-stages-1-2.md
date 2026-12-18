@@ -50,8 +50,10 @@ All three are `Secure` and `Path=/`, with no `Domain`.
 - **Credential kind**: `/api/v1/*`, `/api/auth/session` and `/api/auth/logout` accept only the
   session cookie; `/api/mcp/*` accepts only `Authorization: Bearer`. The wrong kind, or both → 400.
 - **Writes with the cookie**: they need `X-CSRF-Token` equal to the session's value and `Origin`
-  equal to the site's origin (the `SITE_ORIGIN` setting), otherwise 403. The `Origin` check runs
-  before any session lookup.
+  equal to the site's origin (the `SITE_ORIGIN` setting), otherwise 403. The `Origin` check and the
+  check that `X-CSRF-Token` is present run before any session lookup. The token is compared with the
+  session's right after the session is read, before the role refresh or the last-seen write, so a
+  bad token causes no Cognito call and no database write.
 - **Callers without access**: they get the same 401 or 404 body whether or not the resource exists
   (FR-039).
 - **Requests with no credential**: they are rejected before any database or KMS call (SR-23).
