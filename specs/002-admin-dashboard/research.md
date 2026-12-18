@@ -215,8 +215,8 @@ limited, in both bootstraps.
 - **Order of checks on a cookie request**: access declaration, credential kind, then on writes the
   `Origin` and a present `X-CSRF-Token` (all before any database call). Then the session is read and
   its state checked, and on writes the token is compared with the session's. Only then the 15-minute
-  role refresh, the last-seen write and the route's permission. A refused write therefore never
-  calls Cognito or writes to the database.
+  role refresh, the last-seen write and the route's permission. A write refused for its Origin or
+  CSRF token therefore never calls Cognito or writes to the database.
 - **Verified by**: the tests listed under SR-02, SR-19, SR-21 and SR-23 in [tasks.md](./tasks.md).
 
 ## R9. New dependencies (constitution VIII)
