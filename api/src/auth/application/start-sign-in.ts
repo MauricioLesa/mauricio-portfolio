@@ -13,7 +13,7 @@ export interface SignInRequest {
   readonly issuedAt: Date;
 }
 
-/** Bytes of randomness in `state`, `nonce` and the PKCE verifier (43 base64url characters). */
+/** Bytes of randomness in `state`, `nonce` and the PKCE verifier, written as unpadded base64url. */
 export const RANDOM_VALUE_BYTES = 32;
 
 /** Starts a sign-in: fresh state, nonce and PKCE verifier, and the provider URL. Writes nothing (FR-023). */
