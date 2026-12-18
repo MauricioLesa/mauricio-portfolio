@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { toBase64Url } from '../../src/shared/domain/encoding.js';
+import { base64UrlLength, toBase64Url } from '../../src/shared/domain/encoding.js';
+
+describe('base64UrlLength', () => {
+  it('matches the length toBase64Url gives, with and without a partial last group', () => {
+    for (const byteCount of [30, 31, 32, 33]) expect(base64UrlLength(byteCount)).toBe(toBase64Url(new Uint8Array(byteCount)).length);
+  });
+});
 
 describe('toBase64Url', () => {
   it('uses the URL-safe alphabet without padding', () => {
