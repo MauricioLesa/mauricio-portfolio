@@ -33,7 +33,8 @@ export function header(request: GuardedRequest, name: string): string | undefine
 
 /**
  * The global guard (FR-030, FR-033, FR-036). Denies routes without an access declaration, checks the
- * credential kind before any database call, then the Origin, the session, the permission and the CSRF token.
+ * credential kind and, on writes, the Origin and the presence of a CSRF token before any database call. Then the
+ * session, the CSRF token against the session's (before any write the session check makes), and the permission.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -64,15 +65,17 @@ export class SessionGuard implements CanActivate {
 
     const writes = isStateChanging(request.method);
     if (writes && !isAllowedOrigin(header(request, 'origin'), this.config.siteOrigin)) throw refuse(403, 'forbidden');
+    const csrfHeader = header(request, 'x-csrf-token');
+    if (writes && !csrfHeader) throw refuse(403, 'forbidden');
     const result = await this.authenticateRequest.execute({
       sessionKey: sessionKey!,
       requires: access.kind === 'permission' ? access.permission : 'any_session',
+      ...(writes ? { csrfTokenMatches: (sessionToken: string) => csrfTokenMatches(csrfHeader, sessionToken) } : {}),
     });
     if (!result.ok) {
       this.logger.warn('request_refused', { reason: result.reason, path: request.path });
       throw result.status === 'forbidden' ? refuse(403, 'forbidden') : refuse(401, 'unauthenticated');
     }
-    if (writes && !csrfTokenMatches(header(request, 'x-csrf-token'), result.session.csrfToken)) throw refuse(403, 'forbidden');
     request.authSession = result.session;
     return true;
   }
