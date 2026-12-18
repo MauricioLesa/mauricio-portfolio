@@ -26,6 +26,29 @@ describe('AuthenticateRequest', () => {
     expect(await authenticateRequest.execute({ sessionKey, requires: 'any_session' })).toMatchObject({ ok: true });
   });
 
+  it('answers 403 for a wrong CSRF token before refreshing the role or saving last-seen', async () => {
+    const { signInAdmin, authenticateRequest, clock, identityProvider, sessions } = authFixture();
+    const sessionKey = await signInAdmin();
+    clock.advanceMinutes(16);
+    const result = await authenticateRequest.execute({ sessionKey, requires: READ, csrfTokenMatches: () => false });
+    expect(result).toStrictEqual({ ok: false, status: 'forbidden', reason: 'csrf_mismatch' });
+    expect(identityProvider.refreshed).toHaveLength(0);
+    expect(sessions.touches).toBe(0);
+  });
+
+  it('compares the CSRF token with the session\'s own token', async () => {
+    const { signInAdmin, authenticateRequest, sessions } = authFixture();
+    const sessionKey = await signInAdmin();
+    const compared: string[] = [];
+    const result = await authenticateRequest.execute({
+      sessionKey,
+      requires: READ,
+      csrfTokenMatches: (token) => compared.push(token) > 0,
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(compared).toStrictEqual([(await sessions.findByKey(sessionKey))?.session.csrfToken]);
+  });
+
   it('answers 403 for a permission the role lacks', async () => {
     const { signInAdmin, authenticateRequest } = authFixture();
     const sessionKey = await signInAdmin();
