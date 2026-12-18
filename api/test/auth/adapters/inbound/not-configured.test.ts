@@ -32,9 +32,9 @@ describe('the app before the outbound adapters exist', () => {
     expect((await send('/api/auth/login')).status).toBe(500);
     expect((await send('/api/v1/placeholder', { cookie: '__Host-session=anything' })).status).toBe(500);
     // A valid sign-in cookie, so the callback reaches the identity provider, which is not configured.
-    const signIn = { state: 's', codeVerifier: 'v'.repeat(43), nonce: 'n', returnTo: '/admin', issuedAt: new Date() };
+    const signIn = { state: 's'.repeat(43), codeVerifier: 'v'.repeat(43), nonce: 'n'.repeat(43), returnTo: '/admin', issuedAt: new Date() };
     const cookie = signInCookie(signIn).split(';')[0]!;
-    const callback = await send('/api/auth/callback?code=c&state=s', { cookie });
+    const callback = await send(`/api/auth/callback?code=c&state=${signIn.state}`, { cookie });
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toBe('/admin/signed-out?reason=signin_failed');
   });
