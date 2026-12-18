@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { base64UrlLength } from '../../../../shared/domain/encoding.js';
 import { safeReturnTo } from '../../../domain/return-to.js';
-import { RANDOM_VALUE_BYTES, type SignInRequest } from '../../../application/start-sign-in.js';
+import { RANDOM_VALUE_LENGTH, type SignInRequest } from '../../../application/start-sign-in.js';
 
 /** The browser session's secret key (contract: Cookies). */
 export const SESSION_COOKIE = '__Host-session';
@@ -14,7 +13,7 @@ const SIGN_IN_MAX_AGE_SECONDS = 600;
 const MAX_COOKIE_VALUE_LENGTH = 2048;
 
 /** Exactly what `StartSignIn` makes for state, nonce and verifier: its random bytes as unpadded base64url. */
-const randomValue = z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${base64UrlLength(RANDOM_VALUE_BYTES)}}$`));
+const randomValue = z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${RANDOM_VALUE_LENGTH}}$`));
 
 const signInCookieSchema = z.strictObject({
   state: randomValue,
