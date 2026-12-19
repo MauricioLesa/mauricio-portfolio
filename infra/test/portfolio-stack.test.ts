@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PortfolioStack } from '../lib/portfolio-stack';
+import { API_PATH_PATTERNS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
@@ -28,7 +28,7 @@ beforeAll(() => {
   // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
 }, 60_000);
 
-function synth(extra: { reservedConcurrency?: number } = {}): Template {
+function synth(extra: Partial<PortfolioStackProps> = {}): Template {
   const stack = new PortfolioStack(new App(), 'TestStack', {
     env: { region: 'us-east-2' },
     budgetAlertEmail: 'alerts@example.com',
@@ -298,5 +298,70 @@ describe('PortfolioStack S3 access', () => {
     for (const removed of ['CV_BUCKET_NAME', 'CV_OBJECT_KEY', 'RATE_LIMIT_CV_PER_HOUR']) {
       expect(variables).not.toHaveProperty(removed);
     }
+  });
+});
+
+describe('PortfolioStack with the API routes (T019, T020)', () => {
+  const API_DOMAIN = 'abc123def.lambda-url.us-east-2.on.aws';
+  let withApi: Template;
+  type Behavior = { PathPattern: string; TargetOriginId: string; CachePolicyId: unknown; OriginRequestPolicyId: unknown; AllowedMethods: string[]; ViewerProtocolPolicy: string };
+  type Origin = { Id: string; DomainName: string; OriginAccessControlId?: unknown; OriginCustomHeaders?: Array<{ HeaderName: string; HeaderValue: string }> };
+  let behaviors: Behavior[];
+  let apiOrigin: Origin;
+
+  beforeAll(() => {
+    withApi = synth({ api: { originDomain: API_DOMAIN, originSecretVersion: 3 } });
+    const [distribution] = Object.values(withApi.findResources('AWS::CloudFront::Distribution')) as Resource[];
+    const config = distribution!.Properties!.DistributionConfig as { CacheBehaviors: Behavior[]; Origins: Origin[] };
+    behaviors = config.CacheBehaviors;
+    apiOrigin = config.Origins.find((origin) => origin.DomainName === API_DOMAIN)!;
+  }, 60_000);
+
+  it('sends the four API paths to the API origin, ahead of /api/*, on every method over https only', () => {
+    const patterns = behaviors.map((behavior) => behavior.PathPattern);
+    expect(patterns.indexOf('/api/*')).toBeGreaterThan(Math.max(...API_PATH_PATTERNS.map((pattern) => patterns.indexOf(pattern))));
+    for (const pattern of API_PATH_PATTERNS) {
+      const behavior = behaviors.find((candidate) => candidate.PathPattern === pattern)!;
+      expect(behavior.TargetOriginId).toBe(apiOrigin.Id);
+      expect(behavior.AllowedMethods).toEqual(expect.arrayContaining(['POST', 'PUT', 'PATCH', 'DELETE']));
+      expect(behavior.ViewerProtocolPolicy).toBe('https-only');
+    }
+    expect(behaviors.find((behavior) => behavior.PathPattern === '/api/*')!.TargetOriginId).not.toBe(apiOrigin.Id);
+  });
+
+  it('adds the origin secret from SSM by version, with no origin access control', () => {
+    expect(apiOrigin.OriginAccessControlId).toBeUndefined();
+    expect(apiOrigin.OriginCustomHeaders).toEqual([
+      { HeaderName: 'x-origin-secret', HeaderValue: '{{resolve:ssm:/portfolio/api-origin-secret:3}}' },
+    ]);
+  });
+
+  it('never caches API responses, and keys on Authorization so it reaches the API on GET', () => {
+    withApi.hasResourceProperties('AWS::CloudFront::CachePolicy', {
+      CachePolicyConfig: Match.objectLike({
+        MinTTL: 0,
+        DefaultTTL: 0,
+        MaxTTL: 1,
+        ParametersInCacheKeyAndForwardedToOrigin: Match.objectLike({
+          HeadersConfig: { HeaderBehavior: 'whitelist', Headers: ['Authorization'] },
+          CookiesConfig: { CookieBehavior: 'none' },
+          QueryStringsConfig: { QueryStringBehavior: 'none' },
+        }),
+      }),
+    });
+  });
+
+  it('forwards cookies, query strings and only the headers the API reads, never Host', () => {
+    withApi.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
+      OriginRequestPolicyConfig: Match.objectLike({
+        HeadersConfig: { HeaderBehavior: 'whitelist', Headers: ['Origin', 'Content-Type', 'Accept', 'X-CSRF-Token', 'Mcp-Protocol-Version'] },
+        CookiesConfig: { CookieBehavior: 'all' },
+        QueryStringsConfig: { QueryStringBehavior: 'all' },
+      }),
+    });
+  });
+
+  it('refuses an API origin that is not a function URL host', () => {
+    expect(() => synth({ api: { originDomain: 'https://abc.lambda-url.us-east-2.on.aws', originSecretVersion: 1 } })).toThrow(/apiOriginDomain/);
   });
 });

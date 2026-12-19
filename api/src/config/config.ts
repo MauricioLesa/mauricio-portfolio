@@ -26,6 +26,9 @@ function isHttpsUrl(value: string): boolean {
 
 const httpsUrl = z.string().refine(isHttpsUrl);
 
+/** A shared secret CloudFront sends to the API origin: 32 to 256 characters, base64 or base64url. */
+const originSecret = z.string().regex(/^[A-Za-z0-9+/_=-]{32,256}$/);
+
 /** The Cognito and DSQL settings: all set to use AWS, or none to run with fail-closed stand-ins. */
 const AWS_AUTH_SETTINGS = {
   COGNITO_DOMAIN: httpsUrl,
@@ -47,9 +50,20 @@ const settingsSchema = z
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     // The site's origin (scheme and host, no path); cookie-authenticated writes must come from it.
     SITE_ORIGIN: z.string().refine(isBareOrigin),
+    // Lambda sets AWS_LAMBDA_FUNCTION_NAME; there the origin secret is required (FR-011, open question H(b)).
+    AWS_LAMBDA_FUNCTION_NAME: z.string().optional(),
+    ORIGIN_SECRET: z.preprocess((value) => (value === '' ? undefined : value), originSecret.optional()),
+    // The secret before a rotation, accepted until the site sends the new one.
+    ORIGIN_SECRET_PREVIOUS: z.preprocess((value) => (value === '' ? undefined : value), originSecret.optional()),
     ...Object.fromEntries(AWS_AUTH_NAMES.map((key) => [key, z.preprocess((value) => (value === '' ? undefined : value), AWS_AUTH_SETTINGS[key].optional())])),
   })
   .superRefine((env, context) => {
+    if (env.AWS_LAMBDA_FUNCTION_NAME !== undefined && env.ORIGIN_SECRET === undefined) {
+      context.addIssue({ code: 'custom', path: ['ORIGIN_SECRET'], message: 'required on Lambda' });
+    }
+    if (env.ORIGIN_SECRET_PREVIOUS !== undefined && env.ORIGIN_SECRET === undefined) {
+      context.addIssue({ code: 'custom', path: ['ORIGIN_SECRET'], message: 'required with ORIGIN_SECRET_PREVIOUS' });
+    }
     const values = env as Record<string, unknown>;
     // AWS_REGION alone is often set by the AWS tooling, so only the other settings switch AWS auth on.
     const set = AWS_AUTH_NAMES.filter((key) => values[key] !== undefined);
@@ -73,6 +87,8 @@ export interface AppConfig {
   readonly commit: string;
   readonly logLevel: LogLevel;
   readonly siteOrigin: string;
+  /** Values accepted in the origin secret header; absent off Lambda, where no check runs. */
+  readonly originSecrets?: readonly string[];
   /** Absent when none of the AWS auth settings is set; the auth ports then fail closed. */
   readonly awsAuth?: AwsAuthSettings;
 }
@@ -90,7 +106,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     throw new ConfigError(`Missing or invalid settings: ${names.join(', ')}`);
   }
   const data = result.data as typeof result.data & Partial<Record<keyof typeof AWS_AUTH_SETTINGS, string>>;
-  const config: AppConfig = { port: data.PORT, commit: data.COMMIT, logLevel: data.LOG_LEVEL, siteOrigin: data.SITE_ORIGIN };
+  const originSecrets = data.ORIGIN_SECRET ? [data.ORIGIN_SECRET, ...(data.ORIGIN_SECRET_PREVIOUS ? [data.ORIGIN_SECRET_PREVIOUS] : [])] : undefined;
+  const config: AppConfig = {
+    port: data.PORT,
+    commit: data.COMMIT,
+    logLevel: data.LOG_LEVEL,
+    siteOrigin: data.SITE_ORIGIN,
+    ...(originSecrets ? { originSecrets } : {}),
+  };
   if (!data.COGNITO_DOMAIN) return config;
   return {
     ...config,

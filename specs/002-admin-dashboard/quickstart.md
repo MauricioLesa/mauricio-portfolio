@@ -14,8 +14,8 @@ npm run --workspace api lint
 npm run --workspace api typecheck
 npm run --workspace api test
 npm run --workspace api start:dev      # http://localhost:4000/api/health
-npm run --workspace api package:lambda # writes infra/.build/api.zip and smoke-tests it
-npx --prefix infra cdk synth --app "npx tsx bin/api.ts"
+npm run package:api-lambda            # writes infra/.build/api.zip (api-ci.yml smoke-tests it)
+cd infra && npx cdk synth --app "npx tsx bin/api.ts" -c siteUrl=https://example.cloudfront.net -c originSecretVersion=1
 ```
 
 Expected:
@@ -26,7 +26,8 @@ Expected:
 ### First deploy (owner, in order)
 
 1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase, for example to 100.
+   an increase, for example to 100. The API's first deploy waits for it: the API reserves its own
+   concurrency (FR-067), and AWS keeps 10 executions unreserved.
 2. **Site bootstrap limits.** From `infra/`:
    `npx cdk bootstrap --template bootstrap/site.yaml --profile dev aws://<account>/us-east-2`.
    Then run the site's Deploy workflow once; it must still succeed.
@@ -36,23 +37,28 @@ Expected:
 4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (this stack
    deploys with your own credentials, never through bootstrap roles). Note
    `ApiDeployRoleArn`. Stage 2 redeploys this stack to add the migration role.
-5. **GitHub.**
+5. **Origin secret** (research R14). Made and stored in one step, so the value is never shown; the
+   command prints only the parameter's version:
+   `aws ssm put-parameter --name /portfolio/api-origin-secret --type String --value "$(openssl rand -base64 48 | tr -d '\n')" --profile dev --region us-east-2`.
+   To rotate it later, follow the four steps in research R14.
+6. **GitHub.**
    - Environment `AWS deploy API`: deployment branches `main` only, required reviewer yourself,
      secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`.
-   - Repository variable `SITE_DISTRIBUTION_ID`: the site stack's `DistributionId` output.
-6. **Deploy the API.** Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
-7. **Route the site to it.** Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's
+   - Repository variable `API_ORIGIN_SECRET_VERSION`: the version step 5 printed.
+   - Repository variable `API_RESERVED_CONCURRENCY`: the API's reserved executions, for example 5 (needs step 1).
+7. **Deploy the API.** Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
+8. **Route the site to it.** Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's
    Deploy.
-8. **Check.**
+9. **Check.**
    `npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>`.
-9. **Negative checks** (T018 gives the exact commands): the site chain's `cdk deploy ApiStack` and
+10. **Negative checks** (T018 gives the exact commands): the site chain's `cdk deploy ApiStack` and
    `cdk deploy GithubDeployStack`, and the API chain's `cdk deploy PortfolioStack`, are all denied.
 
-Expected output of step 8: every row is `ok`.
+Expected output of step 9: every row is `ok`.
 - The POST body's byte count is echoed.
 - `bearerReceived` is true with `Authorization: Bearer …` on both GET and POST, and false without
   it.
-- The direct request to the origin is refused.
+- The direct request to the origin, without the secret header or with a wrong one, gets 403.
 - `/api/chat` answers as before.
 - No API response is served from the CloudFront cache.
 
@@ -99,7 +105,7 @@ Locally, PostgreSQL waits on row locks instead of raising `40001`.
    4. Set the Cognito settings for Deploy API and run it. Then sign in at `/admin`: set your
       password and scan the QR code with an authenticator app.
 6. Run the site's Deploy (CSP, `/admin` behavior and page).
-7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
+7. To change the API's reserved concurrency, set `API_RESERVED_CONCURRENCY` and run Deploy API.
 8. **Check.**
    `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>`.
    - For the signed-in rows, the script asks for your session cookie at a hidden prompt; copy it

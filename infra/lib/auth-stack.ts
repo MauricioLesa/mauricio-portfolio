@@ -6,6 +6,7 @@ import {
   Stack,
   StackProps,
   Tags,
+  Validations,
   aws_cognito as cognito,
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
@@ -82,6 +83,11 @@ export class AuthStack extends Stack {
       email: cognito.UserPoolEmail.withCognito(),
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // cdk-nag (SR-08): the threat protection that comes with Plus is not used.
+    Validations.of(userPool).acknowledge({
+      id: 'AwsSolutions-COG8',
+      reason: 'Essentials on purpose (research R6): Plus has no free tier, and one invited admin with TOTP required leaves its adaptive auth little to add',
     });
 
     new cognito.CfnUserPoolGroup(this, 'AdminGroup', {

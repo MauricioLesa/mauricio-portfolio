@@ -29,7 +29,8 @@ describe('AuthStack', () => {
     template = synth();
     [pool] = resourcesOf(template, 'AWS::Cognito::UserPool') as [Resource];
     clients = resourcesOf(template, 'AWS::Cognito::UserPoolClient');
-  });
+    // A synth can pass the 10 s hook default when the whole suite runs in parallel.
+  }, 60_000);
 
   it('lets only an administrator create users', () => {
     expect(pool.Properties.AdminCreateUserConfig).toEqual({ AllowAdminCreateUserOnly: true });

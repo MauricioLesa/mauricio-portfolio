@@ -28,6 +28,33 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('origin secret', () => {
+    const SECRET = 'origin-secret-value-0123456789abcdef7a';
+
+    it('is required on Lambda', () => {
+      expect(configError({ ...REQUIRED, AWS_LAMBDA_FUNCTION_NAME: 'portfolio-api-server' })).toContain('ORIGIN_SECRET');
+    });
+
+    it('reads the current and the previous secret, current first', () => {
+      const previous = `${SECRET}-old`;
+      expect(loadConfig({ ...REQUIRED, AWS_LAMBDA_FUNCTION_NAME: 'f', ORIGIN_SECRET: SECRET, ORIGIN_SECRET_PREVIOUS: previous }).originSecrets).toStrictEqual([SECRET, previous]);
+    });
+
+    it('is absent off Lambda when not set', () => {
+      expect(loadConfig(REQUIRED).originSecrets).toBeUndefined();
+    });
+
+    it.each([['too short', 'short-7a'], ['with a space', `${SECRET} 7a`]])('refuses a secret %s, without printing it', (_case, value) => {
+      const message = configError({ ...REQUIRED, ORIGIN_SECRET: value });
+      expect(message).toContain('ORIGIN_SECRET');
+      expect(message).not.toContain('7a');
+    });
+
+    it('needs the current secret with the previous one', () => {
+      expect(configError({ ...REQUIRED, ORIGIN_SECRET_PREVIOUS: SECRET })).toContain('ORIGIN_SECRET');
+    });
+  });
+
   it('treats an empty COMMIT as unknown', () => {
     expect(loadConfig({ ...REQUIRED, COMMIT: '' }).commit).toBe('unknown');
   });
