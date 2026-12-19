@@ -18,7 +18,6 @@ describe('GET /api/auth/login', () => {
     expect(response.headers.get('location')).toMatch(/^https:\/\/auth\.example\/oauth2\/authorize\?/);
     expect([...setCookies(response).keys()]).toStrictEqual(['__Host-signin']);
     expect(testApp.sessionStore.sessions.size).toBe(0);
-    expect(testApp.secretBox.calls).toHaveLength(0);
   });
 
   it.each([
@@ -81,7 +80,7 @@ describe('GET /api/auth/callback', () => {
   it('puts no token in the redirect, the cookies or the logs', async () => {
     const { callback } = await testApp.signIn();
     const visible = [callback.headers.get('location'), ...callback.headers.getSetCookie(), ...testApp.logLines].join('\n');
-    for (const token of ['access-admin', 'id-admin', 'refresh-1', 'code-1']) expect(visible).not.toContain(token);
+    for (const token of ['access-admin', 'id-admin', 'code-1']) expect(visible).not.toContain(token);
   });
 
   it('revokes the session cookie it replaces', async () => {
@@ -102,13 +101,12 @@ describe('GET /api/auth/session', () => {
 });
 
 describe('POST /api/auth/logout', () => {
-  it('revokes the session, revokes the refresh token once, clears both cookies and answers 204', async () => {
+  it('revokes the session, clears both cookies and answers 204', async () => {
     const { sessionKey, csrfToken } = await testApp.signIn();
     const cookie = `__Host-session=${sessionKey}`;
     const response = await testApp.send('/api/auth/logout', { method: 'POST', headers: { cookie, Origin: SITE_ORIGIN, 'X-CSRF-Token': csrfToken } });
     expect(response.status).toBe(204);
     expect(setCookies(response)).toStrictEqual(new Map([['__Host-session', ''], ['__Host-csrf', '']]));
-    expect(testApp.identityProvider.revoked).toStrictEqual(['refresh-1']);
     expect((await testApp.send('/api/auth/session', { headers: { cookie } })).status).toBe(401);
   });
 
@@ -116,6 +114,6 @@ describe('POST /api/auth/logout', () => {
     const { sessionKey } = await testApp.signIn();
     const response = await testApp.send('/api/auth/logout', { method: 'POST', headers: { cookie: `__Host-session=${sessionKey}`, Origin: SITE_ORIGIN } });
     expect(response.status).toBe(403);
-    expect(testApp.identityProvider.revoked).toHaveLength(0);
+    expect(testApp.sessionStore.revokeCalls).toBe(0);
   });
 });

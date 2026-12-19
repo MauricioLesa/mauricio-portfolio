@@ -13,15 +13,21 @@ function started() {
 }
 
 describe('CompleteSignIn', () => {
-  it('creates an admin session, stores the refresh token sealed to it, audits, and returns the validated return path', async () => {
+  it('creates an admin session, audits, and returns the validated return path', async () => {
     const { callback, sessions } = started();
     const result = await callback();
     expect(result).toMatchObject({ ok: true, returnTo: '/admin/jobs' });
     if (!result.ok) return;
     const stored = sessions.sessions.get(result.sessionKey);
-    expect(stored?.session).toMatchObject({ userSub: 'user-1', role: 'admin', email: 'admin@example.com', csrfToken: result.csrfToken });
-    expect(stored?.refreshTokenCiphertext).toBe(`sealed(${stored?.session.id}):refresh-1`);
-    expect(sessions.audit).toMatchObject([{ action: 'sign_in', outcome: 'ok', actor: 'user-1', sessionId: stored?.session.id }]);
+    expect(stored).toMatchObject({ userSub: 'user-1', role: 'admin', email: 'admin@example.com', csrfToken: result.csrfToken });
+    expect(sessions.audit).toMatchObject([{ action: 'sign_in', outcome: 'ok', actor: 'user-1', sessionId: stored?.id }]);
+  });
+
+  it('keeps no Cognito token: neither the session nor the audit row holds one', async () => {
+    const { callback, sessions } = started();
+    expect(await callback()).toMatchObject({ ok: true });
+    const written = JSON.stringify({ sessions: [...sessions.sessions.values()], audit: sessions.audit });
+    for (const token of ['access-admin', 'id-admin']) expect(written).not.toContain(token);
   });
 
   it.each([
@@ -50,13 +56,6 @@ describe('CompleteSignIn', () => {
     expect(identityProvider.verifiersSeen.exchange).toStrictEqual([signIn.codeVerifier]);
   });
 
-  it('reports an encryption failure apart from a store failure', async () => {
-    const { callback, secretBox, sessions } = started();
-    secretBox.failEncrypt = true;
-    expect(await callback()).toStrictEqual({ ok: false, reason: 'encrypt_failed' });
-    expect(sessions.sessions.size).toBe(0);
-  });
-
   it('refuses a replayed code', async () => {
     const { callback, sessions } = started();
     await callback();
@@ -66,22 +65,22 @@ describe('CompleteSignIn', () => {
 
   it('refuses tokens that fail verification, including a wrong nonce', async () => {
     const { callback, identityProvider, tokenVerifier } = started();
-    identityProvider.tokensForCode = { accessToken: 'forged', idToken: 'id-admin', refreshToken: 'r' };
+    identityProvider.tokensForCode = { accessToken: 'forged', idToken: 'id-admin' };
     expect(await callback({ code: 'code-a' })).toStrictEqual({ ok: false, reason: 'invalid_token' });
-    identityProvider.tokensForCode = { accessToken: 'access-admin', idToken: 'id-admin', refreshToken: 'r' };
+    identityProvider.tokensForCode = { accessToken: 'access-admin', idToken: 'id-admin' };
     tokenVerifier.issueAdminIdToken('nonce-of-another-sign-in');
     expect(await callback({ code: 'code-b' })).toStrictEqual({ ok: false, reason: 'invalid_token' });
   });
 
   it('refuses access and ID tokens of different users', async () => {
     const { callback, identityProvider } = started();
-    identityProvider.tokensForCode = { accessToken: 'access-other-user', idToken: 'id-admin', refreshToken: 'r' };
+    identityProvider.tokensForCode = { accessToken: 'access-other-user', idToken: 'id-admin' };
     expect(await callback()).toStrictEqual({ ok: false, reason: 'subject_mismatch' });
   });
 
   it('refuses a user outside the admin group', async () => {
     const { callback, identityProvider, sessions } = started();
-    identityProvider.tokensForCode = { accessToken: 'access-reader', idToken: 'id-admin', refreshToken: 'r' };
+    identityProvider.tokensForCode = { accessToken: 'access-reader', idToken: 'id-admin' };
     expect(await callback()).toStrictEqual({ ok: false, reason: 'not_admin' });
     expect(sessions.sessions.size).toBe(0);
   });
@@ -124,6 +123,6 @@ describe('CompleteSignIn', () => {
   it('never returns a provider token', async () => {
     const { callback } = started();
     const text = JSON.stringify(await callback());
-    for (const token of ['access-admin', 'id-admin', 'refresh-1']) expect(text).not.toContain(token);
+    for (const token of ['access-admin', 'id-admin']) expect(text).not.toContain(token);
   });
 });

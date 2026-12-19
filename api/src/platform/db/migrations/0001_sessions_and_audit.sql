@@ -7,12 +7,9 @@ CREATE TABLE sessions (
   user_sub text NOT NULL,
   role text NOT NULL,
   email text NOT NULL,
-  refresh_token_enc bytea NOT NULL,
   csrf_token text NOT NULL,
   created_at timestamptz NOT NULL,
   last_seen_at timestamptz NOT NULL,
-  role_confirmed_at timestamptz NOT NULL,
-  refreshing_until timestamptz,
   expires_at timestamptz NOT NULL,
   revoked_at timestamptz
 );

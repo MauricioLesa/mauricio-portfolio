@@ -11,12 +11,9 @@ export const sessions = pgTable('sessions', {
   userSub: text('user_sub').notNull(),
   role: text('role').notNull(),
   email: text('email').notNull(),
-  refreshTokenEnc: bytea('refresh_token_enc').notNull(),
   csrfToken: text('csrf_token').notNull(),
   createdAt: time('created_at').notNull(),
   lastSeenAt: time('last_seen_at').notNull(),
-  roleConfirmedAt: time('role_confirmed_at').notNull(),
-  refreshingUntil: time('refreshing_until'),
   expiresAt: time('expires_at').notNull(),
   revokedAt: time('revoked_at'),
 });

@@ -26,11 +26,10 @@ describe('StartSignIn', () => {
     expect(startSignIn.execute({ returnTo: '//evil.example' }).signIn.returnTo).toBe('/admin');
   });
 
-  it('writes nothing to the session store and calls no encryption', () => {
-    const { startSignIn, sessions, secretBox } = authFixture();
+  it('writes nothing to the session store', () => {
+    const { startSignIn, sessions } = authFixture();
     for (let index = 0; index < 100; index += 1) startSignIn.execute({ returnTo: '/admin' });
     expect(sessions.sessions.size).toBe(0);
     expect(sessions.audit).toHaveLength(0);
-    expect(secretBox.calls).toHaveLength(0);
   });
 });

@@ -33,7 +33,7 @@ function session(number: number): Session {
 /** Saves a session under `key-<number>` with its sign-in audit row. */
 async function saved(number: number): Promise<Session> {
   const created = session(number);
-  await store.create({ session: created, sessionKey: `key-${number}`, refreshTokenCiphertext: Buffer.from(`sealed-${number}`).toString('base64'), audit: auditEntry('sign_in', created, 'ok', NOW) });
+  await store.create({ session: created, sessionKey: `key-${number}`, audit: auditEntry('sign_in', created, 'ok', NOW) });
   return created;
 }
 
@@ -48,7 +48,7 @@ describe('DrizzleSessionStore', () => {
     const [row] = await rows('sessions');
     expect(Buffer.from(row!.id_hash as Uint8Array)).toStrictEqual(createHash('sha256').update('key-1').digest());
     expect(JSON.stringify(await rows('sessions'))).not.toContain('key-1');
-    expect(await store.findByKey('key-1')).toStrictEqual({ session: created, refreshTokenCiphertext: Buffer.from('sealed-1').toString('base64') });
+    expect(await store.findByKey('key-1')).toStrictEqual(created);
     expect(await store.findByKey('key-2')).toBeUndefined();
   });
 
@@ -58,11 +58,10 @@ describe('DrizzleSessionStore', () => {
     await store.create({
       session: created,
       sessionKey: 'key-2',
-      refreshTokenCiphertext: 'c2VhbGVk',
       audit: auditEntry('sign_in', created, 'ok', NOW),
       replaced: { sessionId: old.id, audit: auditEntry('session_revoked', old, 'replaced', NOW) },
     });
-    expect((await store.findByKey('key-1'))?.session.revokedAt).toStrictEqual(NOW);
+    expect((await store.findByKey('key-1'))?.revokedAt).toStrictEqual(NOW);
     expect((await rows('audit_entries')).map((row) => [row.action, row.outcome])).toStrictEqual([['sign_in', 'ok'], ['session_revoked', 'replaced'], ['sign_in', 'ok']]);
   });
 
@@ -70,7 +69,7 @@ describe('DrizzleSessionStore', () => {
     const created = await saved(1);
     await client.exec("ALTER TABLE audit_entries ADD CONSTRAINT refuse_sign_out CHECK (action <> 'sign_out')");
     await expect(store.revoke(created.id, auditEntry('sign_out', created, 'ok', NOW))).rejects.toBeInstanceOf(SessionStoreError);
-    expect((await store.findByKey('key-1'))?.session.revokedAt).toBeNull();
+    expect((await store.findByKey('key-1'))?.revokedAt).toBeNull();
   });
 
   it('revokes once: a second revoke writes no second audit row', async () => {
@@ -80,42 +79,10 @@ describe('DrizzleSessionStore', () => {
     expect((await rows('audit_entries')).filter((row) => row.action === 'sign_out')).toHaveLength(1);
   });
 
-  it('gives the refresh claim to one caller until it expires', async () => {
-    const created = await saved(1);
-    expect(await store.claimRefresh(created.id, NOW, later(0.5))).toBe(true);
-    expect(await store.claimRefresh(created.id, later(0.25), later(0.75))).toBe(false);
-    expect(await store.claimRefresh(created.id, later(0.5), later(1))).toBe(true);
-  });
-
-  it('completes or revokes a refresh only while the claim is still the caller’s', async () => {
-    const created = await saved(1);
-    await store.claimRefresh(created.id, NOW, later(0.5));
-    await store.claimRefresh(created.id, later(1), later(1.5));
-    const lateResult = { role: 'admin' as const, roleConfirmedAt: later(1), refreshTokenCiphertext: Buffer.from('stale').toString('base64') };
-    expect(await store.completeRefresh(created.id, later(0.5), lateResult)).toBe(false);
-    expect(await store.revoke(created.id, auditEntry('refresh_failed', created, 'role_not_confirmed', later(1)), later(0.5))).toBe(false);
-    const result = { role: 'admin' as const, roleConfirmedAt: later(1), refreshTokenCiphertext: Buffer.from('rotated').toString('base64') };
-    expect(await store.completeRefresh(created.id, later(1.5), result)).toBe(true);
-    expect(await store.findByKey('key-1')).toMatchObject({
-      session: { roleConfirmedAt: later(1), refreshingUntil: null, revokedAt: null },
-      refreshTokenCiphertext: Buffer.from('rotated').toString('base64'),
-    });
-  });
-
-  it('neither claims nor completes a refresh on a revoked session', async () => {
-    const created = await saved(1);
-    await store.claimRefresh(created.id, NOW, later(0.5));
-    await store.revoke(created.id, auditEntry('sign_out', created, 'ok', NOW));
-    const result = { role: 'admin' as const, roleConfirmedAt: later(0.1), refreshTokenCiphertext: Buffer.from('rotated').toString('base64') };
-    expect(await store.completeRefresh(created.id, later(0.5), result)).toBe(false);
-    expect(await store.claimRefresh(created.id, later(1), later(1.5))).toBe(false);
-    expect((await store.findByKey('key-1'))?.refreshTokenCiphertext).toBe(Buffer.from('sealed-1').toString('base64'));
-  });
-
   it('writes last-seen', async () => {
     const created = await saved(1);
     await store.touch(created.id, later(5));
-    expect((await store.findByKey('key-1'))?.session.lastSeenAt).toStrictEqual(later(5));
+    expect((await store.findByKey('key-1'))?.lastSeenAt).toStrictEqual(later(5));
   });
 
   it('deletes revoked, expired and idle sessions and keeps the audit log', async () => {
@@ -150,7 +117,7 @@ describe('DrizzleSessionStore errors', () => {
   });
 
   it('never passes the query, its parameters or the driver message on', async () => {
-    const error = new Error('Failed query: select ... params: key-hash,refresh-ciphertext');
+    const error = new Error('Failed query: select ... params: key-hash,csrf-value');
     const thrown = await failingStore(error).findByKey('key-1').catch((caught: Error) => caught);
     expect(thrown).toBeInstanceOf(SessionStoreError);
     expect((thrown as Error).message).toBe('session_store_find_failed');

@@ -29,7 +29,7 @@ async function sessionIn(state: 'idle' | 'expired' | 'revoked'): Promise<string>
       : state === 'expired'
         ? { createdAt: longAgo, expiresAt: new Date(Date.now() - 1) }
         : { revokedAt: new Date() };
-  testApp.sessionStore.sessions.set(sessionKey, { ...stored, session: { ...stored.session, ...changes } });
+  testApp.sessionStore.sessions.set(sessionKey, { ...stored, ...changes });
   return sessionKey;
 }
 
@@ -41,7 +41,7 @@ describe('access-control matrix', () => {
   it.each(BROWSER_ROUTES)('$name: idle, expired or revoked session → 401', async ({ method, path }) => {
     for (const state of ['idle', 'expired', 'revoked'] as const) {
       const sessionKey = await sessionIn(state);
-      const csrfToken = testApp.sessionStore.sessions.get(sessionKey)!.session.csrfToken;
+      const csrfToken = testApp.sessionStore.sessions.get(sessionKey)!.csrfToken;
       const headers = { cookie: `__Host-session=${sessionKey}`, Origin: SITE_ORIGIN, 'X-CSRF-Token': csrfToken };
       const response = await testApp.send(path, { method, headers });
       expect(response.status, state).toBe(401);
@@ -104,21 +104,19 @@ describe('access-control matrix', () => {
     expect(lookups).toBe(0);
   });
 
-  it('refuses a cookie write with a wrong CSRF token before any provider call or session write', async () => {
+  it('refuses a cookie write with a wrong CSRF token before any session write', async () => {
     const { sessionKey } = await testApp.signIn();
-    const { sessionStore, identityProvider } = testApp;
-    const stored = sessionStore.sessions.get(sessionKey)!;
-    // Due for both a role refresh and a last-seen write, so a late CSRF check would show up here.
-    const dueSession = { ...stored.session, roleConfirmedAt: new Date(Date.now() - 16 * 60_000), lastSeenAt: new Date(Date.now() - 2 * 60_000) };
-    sessionStore.sessions.set(sessionKey, { ...stored, session: dueSession });
-    const refreshesBefore = identityProvider.refreshed.length;
+    const { sessionStore } = testApp;
+    // Due for a last-seen write, so a late CSRF check would show up here.
+    const dueSession = { ...sessionStore.sessions.get(sessionKey)!, lastSeenAt: new Date(Date.now() - 2 * 60_000) };
+    sessionStore.sessions.set(sessionKey, dueSession);
     const touchesBefore = sessionStore.touches;
+    const revokesBefore = sessionStore.revokeCalls;
     const headers = { cookie: `__Host-session=${sessionKey}`, Origin: SITE_ORIGIN, 'X-CSRF-Token': 'wrong' };
     expect((await testApp.send('/api/auth/logout', { method: 'POST', headers })).status).toBe(403);
-    expect(identityProvider.refreshed.length).toBe(refreshesBefore);
-    expect(identityProvider.revoked).toHaveLength(0);
     expect(sessionStore.touches).toBe(touchesBefore);
-    expect(sessionStore.sessions.get(sessionKey)).toStrictEqual({ ...stored, session: dueSession });
+    expect(sessionStore.revokeCalls).toBe(revokesBefore);
+    expect(sessionStore.sessions.get(sessionKey)).toStrictEqual(dueSession);
   });
 
   it('makes no session store call for 100 requests without a credential', async () => {
