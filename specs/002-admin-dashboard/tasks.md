@@ -20,16 +20,20 @@ last, after the whole feature is tested. The API's deploy also runs from the int
 |---|---|---|---|
 | #35 | API workspace, bare server, health and placeholder routes | T001 to T005 | open (the integration branch) |
 | #36 | Platform and bootstrap: config, logger and redaction, error filter, headers, body pipe, `shared/`, import rules | T055, T057, T069 to T072 | merged into #35 |
-| #37 | `auth/domain/` | domain parts of T044, T046, T049, T050 | open, base #35 |
-| #38 | `auth/application/`, ports, `test/fakes/` | T043 (ports and fakes), T045 to T048 | open, stacked on #37 |
-| #39 | Guard, cookies, CSRF and `Origin`, auth controller, route check, not-configured wiring | T044, T045, T047, T050 to T054 | open, stacked on #38 |
-| #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | open, stacked on #39 |
+| #37 | `auth/domain/` | domain parts of T044, T046, T049, T050 | merged into #35 |
+| #38, #44 | `auth/application/`, ports, `test/fakes/` (#44 carried #38 into the integration branch) | T043 (ports and fakes), T045 to T048 | merged into #35 |
+| #39 | Guard, cookies, CSRF and `Origin`, auth controller, route check, not-configured wiring | T044, T045, T047, T050 to T054 | merged into #35 |
+| #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | merged into #35 |
 | #41 | `api-ci.yml` | T007 | merged into #35 |
 | #23 | This specification | | merged into #35 |
-| #42 | Strict zod schemas for the auth routes' query parameters (FR-037) | T044, T045 (query part) | open, stacked on #40 |
+| #42 | Strict zod schemas for the auth routes' query parameters (FR-037) | T044, T045 (query part) | merged into #35 |
+| #45 | Sessions no longer store the Cognito refresh token | | merged into #35 (#43 closed instead) |
+| #46 | Cognito user pool and app clients | T040 to T042 | merged into #35 |
+| #47 | Baseline `/admin` page, sign-out through Cognito | T061, T062 | merged into #35 |
+| #48 | API Lambda package, `ApiStack`, origin secret, CloudFront routes, cdk-nag | T009 to T014, T019 to T021, T026, T027 | merged into #35 |
+| #49 | Bootstrap templates, API deploy role, `deploy-api.yml` | T015 to T018, T022, T023 | merged into #35 |
 
-Merge order: #37, #38, #39, #40 and #42 (each is retargeted to the integration branch when the one
-before it merges), then #35 into `main` last.
+All of them are in the integration branch; #35 merges into `main` last.
 
 Built differently from the text below, and kept:
 - T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
@@ -59,7 +63,7 @@ Built differently from the text below, and kept:
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
-Still open from the PRs above: T008 (the site's `package:lambda` guard for `api/`), T029 (secret
+Still open from the PRs above: T029 (secret
 scan), T032's fake-driver tests, T033 (migration runner, `schema_migrations`, the `sql.raw` lint rule),
 T036 and T037 (role `api` and its grants), T057's CI log search, and invoking T048's cleanup.
 
@@ -91,7 +95,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - steps: `npm ci`, lint, type check, test.
 
   (FR-013 checks, SR-11) → the workflow runs on this PR; a docs-only PR doesn't trigger it
-- [ ] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged; the site's `package:lambda` guard test fails if `api/` appears in the site zip
+- [x] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged; the site's `package:lambda` guard test fails if `api/` appears in the site zip; `npm run check:api-isolation` (in `ci.yml`) asks tsc, ESLint, Vitest and Playwright for their files and fails on any under `api/`
 - [ ] T029 `.github/workflows/secret-scan.yml`: gitleaks (SHA-pinned) on every pull request and on pushes to `main`, `contents: read` (SR-12) → the workflow runs on this PR; a test commit with a fake key pattern in a scratch branch fails it
 
 ### PR 1.3: Lambda packaging

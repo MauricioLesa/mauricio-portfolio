@@ -38,6 +38,8 @@ jobs:
       # Generates the route types (PageProps, LayoutProps) before tsc, for the app and infra/.
       - run: npm run typecheck
       - run: npm run content:check
+      # T008: tsc, ESLint, Vitest and Playwright must not pick up the API workspace (api/ has its own CI).
+      - run: npm run check:api-isolation
       # Before `npm test`: the CV PDF test (T122) prints with headless Chromium. e2e uses it too.
       - run: npx playwright install --with-deps chromium
       - run: npm test
