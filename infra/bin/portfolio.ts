@@ -1,19 +1,13 @@
 #!/usr/bin/env node
 import { App } from 'aws-cdk-lib';
 import { PortfolioStack } from '../lib/portfolio-stack';
+import { contextOrEnv, siteUrlSetting } from '../lib/app-settings';
 
 const app = new App();
 
-/** CDK context (`-c key=value`) wins over the environment variable of the same meaning. */
-function setting(contextKey: string, envKey: string): string | undefined {
-  const fromContext: unknown = app.node.tryGetContext(contextKey);
-  const value = typeof fromContext === 'string' ? fromContext : process.env[envKey];
-  return value?.trim() ? value.trim() : undefined;
-}
-
-const domainName = setting('domainName', 'DOMAIN_NAME');
-const budgetAlertEmail = setting('budgetAlertEmail', 'BUDGET_ALERT_EMAIL');
-const siteUrl = setting('siteUrl', 'NEXT_PUBLIC_SITE_URL') ?? (domainName ? `https://${domainName}` : undefined);
+const domainName = contextOrEnv(app, 'domainName', 'DOMAIN_NAME');
+const budgetAlertEmail = contextOrEnv(app, 'budgetAlertEmail', 'BUDGET_ALERT_EMAIL');
+const siteUrl = siteUrlSetting(app);
 
 // CDK context: a number from cdk.json, or a string from `-c reservedConcurrency=…`. Unset → stack default (10).
 const reservedConcurrencySetting: unknown = app.node.tryGetContext('reservedConcurrency');

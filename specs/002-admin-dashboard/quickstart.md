@@ -86,12 +86,18 @@ Locally, PostgreSQL waits on row locks instead of raising `40001`.
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.
 4. Run Deploy API again, and approve the migration job when it waits.
-5. After the Cognito PR, run Deploy API.
-   1. Create the admin user:
-      `aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <your email> --profile dev`.
-   2. Add it to the group:
+5. **Cognito** (once; research R6). From `infra/`:
+   1. Deploy the pool with your own credentials. The prefix must be unique in us-east-2 and may
+      not contain `aws`, `amazon` or `cognito`:
+      `npx cdk deploy --app "npx tsx bin/auth.ts" -c "siteUrl=https://<site>" -c "cognitoDomainPrefix=<prefix>" --profile dev`.
+      Its outputs are named after the API settings: `CognitoDomain`, `CognitoIssuer`,
+      `CognitoClientId`, `CognitoRedirectUri`, plus `UserPoolId` and `CognitoLocalClientId`.
+   2. Create the admin user. Cognito emails a temporary password, valid for 3 days:
+      `aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <your email> --user-attributes Name=email,Value=<your email> Name=email_verified,Value=true --desired-delivery-mediums EMAIL --profile dev`.
+   3. Add it to the group:
       `aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <your email> --group-name admin --profile dev`.
-   3. Sign in at `/admin`, set your password, and enrol TOTP.
+   4. Set the Cognito settings for Deploy API and run it. Then sign in at `/admin`: set your
+      password and scan the QR code with an authenticator app.
 6. Run the site's Deploy (CSP, `/admin` behavior and page).
 7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
 8. **Check.**
