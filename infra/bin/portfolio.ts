@@ -31,14 +31,15 @@ const assistant = Object.fromEntries(
   Object.entries(assistantKeys).map(([prop, key]) => [prop, process.env[key]!.trim()]),
 ) as Record<keyof typeof assistantKeys, string>;
 
-// T021: the API routes, once ApiStack is deployed. Both settings or neither; neither leaves the site as it was.
+// T021: the API routes, once ApiStack is deployed. The domain turns them on and then needs the secret's
+// version; without the domain the site is as it was (the version alone is set before the API's first deploy).
 const apiOriginDomain = contextOrEnv(app, 'apiOriginDomain', 'API_ORIGIN_DOMAIN');
 const apiOriginSecretVersion = parseSecretVersion(
   'originSecretVersion',
   contextOrEnv(app, 'originSecretVersion', 'API_ORIGIN_SECRET_VERSION'),
 );
-if ((apiOriginDomain === undefined) !== (apiOriginSecretVersion === undefined)) {
-  throw new Error('Set both apiOriginDomain and originSecretVersion, or neither.');
+if (apiOriginDomain !== undefined && apiOriginSecretVersion === undefined) {
+  throw new Error('apiOriginDomain needs originSecretVersion (the SSM version of the API origin secret).');
 }
 const api =
   apiOriginDomain && apiOriginSecretVersion ? { originDomain: apiOriginDomain, originSecretVersion: apiOriginSecretVersion } : undefined;

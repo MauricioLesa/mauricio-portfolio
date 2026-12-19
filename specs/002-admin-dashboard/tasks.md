@@ -155,7 +155,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.6: Site routes to the API
 
-- [x] T019 `bin/portfolio.ts` reads the `apiOriginDomain` and `originSecretVersion` settings (both or neither). `portfolio-stack.ts` adds the API origin, with the origin secret as a custom header, and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when they are set (FR-010, FR-014). No `DistributionId` output: under H(b) the API stack needs no distribution ID → CDK assertions with and without the value
+- [x] T019 `bin/portfolio.ts` reads the `apiOriginDomain` and `originSecretVersion` settings (the domain turns the routes on and needs the version; the version alone changes nothing, since the API needs it first). `portfolio-stack.ts` adds the API origin, with the origin secret as a custom header, and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when they are set (FR-010, FR-014). No `DistributionId` output: under H(b) the API stack needs no distribution ID → CDK assertions with and without the value
 - [x] T020 API behaviors' policies (FR-012, SR-04):
   - a custom cache policy with minimum and default TTL 0 and maximum 1 s (CloudFront allows no header in the key with all TTLs at 0), with the API's `no-store`, that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
   - an origin request policy that forwards all cookies, all query strings (the sign-in callback reads them), `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token` and `Mcp-Protocol-Version`, never `Host`;
