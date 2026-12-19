@@ -1,7 +1,7 @@
 import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
 import type { SessionStore } from '../../application/ports/session-store.js';
-import type { Session } from '../../domain/session.js';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
+import type { Session } from '../../domain/session.js';
 
 // Stand-ins used when the AWS auth settings are absent (local runs without AWS). The app boots, public
 // routes work, and anything needing a real port fails closed with a logged 500, never with access.
@@ -23,7 +23,6 @@ export class NotConfiguredIdentityProvider implements IdentityProvider {
   async exchangeCode(): Promise<SignInTokens> {
     throw new NotConfiguredError('identity_provider');
   }
-
 }
 
 /** TokenVerifier that accepts no token. */

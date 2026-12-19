@@ -25,7 +25,7 @@ export class InMemorySessionStore implements SessionStore {
       this.conflictsOnCreate -= 1;
       throw new SessionConflictError();
     }
-    if (request.replaced !== undefined && this.byId(request.replaced.sessionId).revokedAt === null) {
+    if (request.replaced !== undefined && this.find(request.replaced.sessionId)?.revokedAt === null) {
       this.update(request.replaced.sessionId, { revokedAt: request.replaced.audit.at });
       this.audit.push(request.replaced.audit);
     }
@@ -49,7 +49,7 @@ export class InMemorySessionStore implements SessionStore {
       this.conflictsOnRevoke -= 1;
       throw new SessionConflictError();
     }
-    if (this.byId(sessionId).revokedAt !== null) return false;
+    if (this.find(sessionId)?.revokedAt !== null) return false;
     this.update(sessionId, { revokedAt: audit.at });
     this.audit.push(audit);
     return true;
@@ -64,10 +64,10 @@ export class InMemorySessionStore implements SessionStore {
     return deleted;
   }
 
-  /** The stored session with this ID. */
-  byId(sessionId: Uuid): Session {
+  /** The stored session with this ID, if it still exists (cleanup may have deleted it). */
+  find(sessionId: Uuid): Session | undefined {
     for (const session of this.sessions.values()) if (session.id === sessionId) return session;
-    throw new Error(`no session ${sessionId}`);
+    return undefined;
   }
 
   private update(sessionId: Uuid, changes: Partial<Session>): void {

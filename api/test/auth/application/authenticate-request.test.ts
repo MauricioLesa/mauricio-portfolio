@@ -29,7 +29,7 @@ describe('AuthenticateRequest', () => {
   it('answers 403 for a wrong CSRF token before saving last-seen', async () => {
     const { signInAdmin, authenticateRequest, clock, sessions } = authFixture();
     const sessionKey = await signInAdmin();
-    clock.advanceMinutes(16);
+    clock.advanceMinutes(2);
     const result = await authenticateRequest.execute({ sessionKey, requires: READ, csrfTokenMatches: () => false });
     expect(result).toStrictEqual({ ok: false, status: 'forbidden', reason: 'csrf_mismatch' });
     expect(sessions.touches).toBe(0);
