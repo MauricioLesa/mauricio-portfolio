@@ -1,9 +1,11 @@
-import { Aws, CfnOutput, Duration, Stack, StackProps, Token, aws_iam as iam } from 'aws-cdk-lib';
+import { Aws, CfnOutput, CliCredentialsStackSynthesizer, Duration, Stack, StackProps, Token, aws_iam as iam } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
+import { applySiteBoundary } from './site-boundary';
 
 // T123: the role the Deploy workflow (.github/workflows/deploy.yml) assumes through GitHub OIDC.
 // The owner deploys this stack once, by hand; it is a separate CDK app (bin/github-deploy.ts) so
-// the portfolio stack never changes its own deploy permissions.
+// the portfolio stack never changes its own deploy permissions. Deployed with the owner's own
+// credentials (CliCredentialsStackSynthesizer): the site deploy role is denied this stack (research R4).
 //
 // The role can do one thing: assume the CDK bootstrap roles, which `cdk deploy` uses for
 // everything else. What a deploy may change is therefore bounded by the bootstrap's execution
@@ -25,15 +27,20 @@ export const DEPLOY_ENVIRONMENT = 'AWS deploy';
  */
 export const GITHUB_SUBJECT_PREFIX = 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721';
 
-/**
- * Jobs of this repository that run in the deploy environment get a token with this subject. GitHub
- * writes the environment name verbatim (only `:` is escaped, as %3A). The subject names no branch,
- * so the environment's deployment-branch rule (main only, docs/deploy.md) keeps other branches out.
- */
-const TRUSTED_SUBJECT = `${GITHUB_SUBJECT_PREFIX}:environment:${DEPLOY_ENVIRONMENT.replaceAll(':', '%3A')}`;
 /** The default `cdk bootstrap` qualifier; the portfolio uses the default bootstrap. */
 const BOOTSTRAP_QUALIFIER = 'hnb659fds';
 export const BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'];
+
+/**
+ * The OIDC subject of this repository's jobs in `environment`. GitHub writes the name verbatim (only
+ * `:` is escaped, as %3A). It names no branch, so each environment's deployment-branch rule keeps
+ * other branches out.
+ */
+export const trustedSubject = (environment: string) => `${GITHUB_SUBJECT_PREFIX}:environment:${environment.replaceAll(':', '%3A')}`;
+
+/** The roles of one CDK bootstrap that `kinds` names, in this account and `region`. */
+export const bootstrapRoleArns = (qualifier: string, region: string, kinds: readonly string[] = BOOTSTRAP_ROLE_KINDS) =>
+  kinds.map((kind) => `arn:${Aws.PARTITION}:iam::${Aws.ACCOUNT_ID}:role/cdk-${qualifier}-${kind}-${Aws.ACCOUNT_ID}-${region}`);
 
 export interface GithubDeployStackProps extends StackProps {
   /**
@@ -45,7 +52,9 @@ export interface GithubDeployStackProps extends StackProps {
 
 export class GithubDeployStack extends Stack {
   constructor(scope: Construct, id: string, props: GithubDeployStackProps) {
-    super(scope, id, props);
+    super(scope, id, { ...props, synthesizer: new CliCredentialsStackSynthesizer() });
+    // CloudFormation still updates this stack with the site's execution role, which refuses roles without it.
+    applySiteBoundary(this);
 
     if (Token.isUnresolved(this.region)) {
       throw new Error('GithubDeployStack needs an explicit region (env.region): the CDK bootstrap role names include it.');
@@ -63,7 +72,7 @@ export class GithubDeployStack extends Stack {
       assumedBy: new iam.WebIdentityPrincipal(providerArn, {
         StringEquals: {
           [`${GITHUB_OIDC_HOST}:aud`]: STS_AUDIENCE,
-          [`${GITHUB_OIDC_HOST}:sub`]: TRUSTED_SUBJECT,
+          [`${GITHUB_OIDC_HOST}:sub`]: trustedSubject(DEPLOY_ENVIRONMENT),
         },
       }),
       maxSessionDuration: Duration.hours(1),
@@ -72,10 +81,7 @@ export class GithubDeployStack extends Stack {
     role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['sts:AssumeRole'],
-        resources: BOOTSTRAP_ROLE_KINDS.map(
-          (kind) =>
-            `arn:${Aws.PARTITION}:iam::${Aws.ACCOUNT_ID}:role/cdk-${BOOTSTRAP_QUALIFIER}-${kind}-${Aws.ACCOUNT_ID}-${this.region}`,
-        ),
+        resources: bootstrapRoleArns(BOOTSTRAP_QUALIFIER, this.region),
       }),
     );
 

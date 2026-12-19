@@ -1175,6 +1175,9 @@
                   "Resource": [
                     {
                       "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CdkBootstrapVersion}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret"
                     }
                   ]
                 }
@@ -1290,15 +1293,20 @@
                   }
                 },
                 {
-                  "Sid": "OriginSecret",
+                  "Sid": "ResolveParameters",
                   "Effect": "Allow",
                   "Action": [
                     "ssm:GetParameter",
                     "ssm:GetParameters"
                   ],
-                  "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret"
-                  }
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CdkBootstrapVersion}"
+                    }
+                  ]
                 },
                 {
                   "Sid": "ReadAssets",

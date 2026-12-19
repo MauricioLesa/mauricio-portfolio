@@ -4,12 +4,17 @@
 //
 //   api.json   qualifier papi, toolkit stack CDKToolkitApi: its deploy role reaches ApiStack only, and
 //              its execution role may create only the API's own resources, inside a fixed boundary.
-//   site.json  the default qualifier: unchanged, except that its deploy role may not touch the API's,
-//              the Cognito or the GitHub role stacks, and its execution role may not touch API resources.
+//   site.json  the default qualifier: its deploy role may not touch the API's, the Cognito or the
+//              GitHub role stacks; its execution role, and every role it creates (through the site
+//              boundary), may not touch the API's resources or create a role that could.
+//
+// base.json itself is only checked through its GeneratedBy stamp: regenerate it, never edit it.
 
 import { API_FUNCTION_NAME, API_IAM_PATH, API_NAME_PREFIX, API_PERMISSIONS_BOUNDARY, API_QUALIFIER } from './api-stack';
 import { ORIGIN_SECRET_PARAM } from './api-origin';
 import { API_DEPLOY_ROLE_PATH } from './github-api-deploy-stack';
+import { GITHUB_OIDC_HOST } from './github-deploy-stack';
+import { SITE_PERMISSIONS_BOUNDARY } from './site-boundary';
 import { WEB_ADAPTER_LAYER_ARN } from './web-adapter';
 
 /** A CloudFormation template as JSON. */
@@ -33,6 +38,10 @@ const functionArns = sub(`${ARN}:lambda:${HERE}:function:${API_NAME_PREFIX}-*`);
 const logGroupArns = [sub(`${ARN}:logs:${HERE}:log-group:/aws/lambda/${API_NAME_PREFIX}-*`), sub(`${ARN}:logs:${HERE}:log-group:/aws/lambda/${API_NAME_PREFIX}-*:*`)];
 const apiParameterArns = sub(`${ARN}:ssm:${HERE}:parameter/${API_NAME_PREFIX}/*`);
 const originSecretArn = sub(`${ARN}:ssm:${HERE}:parameter${ORIGIN_SECRET_PARAM}`);
+const siteBoundaryArn = sub(`${ARN}:iam::\${AWS::AccountId}:policy/${SITE_PERMISSIONS_BOUNDARY}`);
+/** The bootstrap's own version parameter, `/cdk-bootstrap/<qualifier>/version`. */
+const ownVersionParameterArn = sub(`${ARN}:ssm:${HERE}:parameter\${CdkBootstrapVersion}`);
+const READ_PARAMETERS = ['ssm:GetParameter', 'ssm:GetParameters'];
 
 /** A deep copy, so a patch never changes the base it was given. */
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -69,8 +78,9 @@ function apiExecutionStatements(): Statement[] {
     { Sid: 'ApiLogGroups', Effect: 'Allow', Action: 'logs:*', Resource: logGroupArns },
     { Sid: 'ListLogGroups', Effect: 'Allow', Action: 'logs:DescribeLogGroups', Resource: sub(`${ARN}:logs:${HERE}:log-group:*`) },
     { Sid: 'ApiParameters', Effect: 'Allow', Action: 'ssm:*', Resource: apiParameterArns },
-    // Dynamic references in ApiStack: the origin secret (research R14).
-    { Sid: 'OriginSecret', Effect: 'Allow', Action: ['ssm:GetParameter', 'ssm:GetParameters'], Resource: originSecretArn },
+    // Resolved when the change set is made: the origin secret's dynamic references (research R14) and
+    // the stack's BootstrapVersion parameter.
+    { Sid: 'ResolveParameters', Effect: 'Allow', Action: READ_PARAMETERS, Resource: [originSecretArn, ownVersionParameterArn] },
     // Lambda reads the function code from the asset bucket with the caller's permissions.
     { Sid: 'ReadAssets', Effect: 'Allow', Action: ['s3:GetObject', 's3:GetObjectVersion'], Resource: sub('${StagingBucket.Arn}/*') },
     {
@@ -130,6 +140,8 @@ export function apiBootstrapTemplate(base: Template): Template {
           { Sid: 'WhoAmI', Effect: 'Allow', Action: 'sts:GetCallerIdentity', Resource: '*' },
         ];
       }
+      // Whichever role CloudFormation resolves parameters with, both can read both.
+      if (statement.Sid === 'ReadVersion') return [{ ...statement, Resource: [...(statement.Resource as unknown[]), originSecretArn] }];
       return [statement];
     });
   statements.splice(0, statements.length, ...patched);
@@ -151,8 +163,12 @@ export function apiBootstrapTemplate(base: Template): Template {
   return template;
 }
 
-/** The site execution role's guardrail: AdministratorAccess stays, minus everything of the API's. */
-function siteGuardrail(): Statement[] {
+/**
+ * What the site chain may never do: the site execution role's guardrail (AdministratorAccess stays) and,
+ * with an allow of everything else, the boundary of every role the site creates.
+ */
+function siteDenies(): Statement[] {
+  const papiVersionArn = sub(`${ARN}:ssm:${HERE}:parameter/cdk-bootstrap/${API_QUALIFIER}/version`);
   return [
     { Sid: 'NoApiFunctions', Effect: 'Deny', Action: 'lambda:*', Resource: functionArns },
     { Sid: 'NoApiLogs', Effect: 'Deny', Action: 'logs:*', Resource: logGroupArns },
@@ -183,13 +199,50 @@ function siteGuardrail(): Statement[] {
         sub(`${ARN}:ecr:${HERE}:repository/cdk-${API_QUALIFIER}-*`),
       ],
     },
-    // The site reads the origin secret (its CloudFront header) but may not change it.
-    { Sid: 'OriginSecretReadOnly', Effect: 'Deny', NotAction: ['ssm:GetParameter', 'ssm:GetParameters'], Resource: originSecretArn },
+    // The site reads the origin secret (its CloudFront header) but may not change it, nor the API bootstrap's version.
+    { Sid: 'OriginSecretReadOnly', Effect: 'Deny', NotAction: READ_PARAMETERS, Resource: [originSecretArn, papiVersionArn] },
     { Sid: 'NoApiSecrets', Effect: 'Deny', Action: 'secretsmanager:*', Resource: sub(`${ARN}:secretsmanager:${HERE}:secret:${API_NAME_PREFIX}/*`) },
+    // Every role the site creates or changes carries the site boundary, so it inherits these denies.
+    {
+      Sid: 'RolesOnlyWithTheSiteBoundary',
+      Effect: 'Deny',
+      Action: ['iam:CreateRole', 'iam:PutRolePermissionsBoundary', 'iam:PutRolePolicy', 'iam:AttachRolePolicy', 'iam:UpdateAssumeRolePolicy'],
+      Resource: '*',
+      Condition: { StringNotEquals: { 'iam:PermissionsBoundary': siteBoundaryArn } },
+    },
+    // No users, keys or groups: they could hold permissions outside any boundary.
+    {
+      Sid: 'NoUsersOrKeys',
+      Effect: 'Deny',
+      Action: [
+        'iam:CreateUser',
+        'iam:CreateAccessKey',
+        'iam:CreateLoginProfile',
+        'iam:PutUserPolicy',
+        'iam:AttachUserPolicy',
+        'iam:AddUserToGroup',
+        'iam:PutGroupPolicy',
+        'iam:AttachGroupPolicy',
+        'iam:DeleteRolePermissionsBoundary',
+        'iam:DeleteUserPermissionsBoundary',
+      ],
+      Resource: '*',
+    },
+    // The boundary itself, the site bootstrap's own roles (this guardrail) and the GitHub OIDC provider.
+    {
+      Sid: 'KeepTheSiteLimits',
+      Effect: 'Deny',
+      Action: 'iam:*',
+      Resource: [
+        siteBoundaryArn,
+        sub(`${ARN}:iam::\${AWS::AccountId}:role/cdk-\${Qualifier}-*`),
+        sub(`${ARN}:iam::\${AWS::AccountId}:oidc-provider/${GITHUB_OIDC_HOST}`),
+      ],
+    },
   ];
 }
 
-/** site.json: the base, plus the deny on the other stacks and the guardrail. */
+/** site.json: the base, plus the deny on the other stacks, the guardrail and the site boundary. */
 export function siteBootstrapTemplate(base: Template): Template {
   const template = copy(base);
   deployRoleStatements(template).push({
@@ -199,8 +252,17 @@ export function siteBootstrapTemplate(base: Template): Template {
     Resource: STACKS_DENIED_TO_SITE.map(stackArn),
   });
   template.Resources.CloudFormationExecutionRole!.Properties.Policies = [
-    { PolicyName: 'not-the-api', PolicyDocument: { Version: '2012-10-17', Statement: siteGuardrail() } },
+    { PolicyName: 'not-the-api', PolicyDocument: { Version: '2012-10-17', Statement: siteDenies() } },
   ];
+  template.Resources.BoundaryForPortfolioSite = {
+    Type: 'AWS::IAM::ManagedPolicy',
+    Properties: {
+      ManagedPolicyName: SITE_PERMISSIONS_BOUNDARY,
+      Description: 'Permissions boundary of every role the site deploys: anything but the API resources',
+      PolicyDocument: { Version: '2012-10-17', Statement: [{ Sid: 'Everything', Effect: 'Allow', Action: '*', Resource: '*' }, ...siteDenies()] },
+    },
+  };
+  (template.Resources.CloudFormationExecutionRole as Record<string, unknown>).DependsOn = 'BoundaryForPortfolioSite';
   return template;
 }
 

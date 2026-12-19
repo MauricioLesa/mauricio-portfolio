@@ -47,13 +47,13 @@ describe('GithubApiDeployStack', () => {
     template.resourceCountIs('AWS::IAM::OIDCProvider', 0);
   });
 
-  it('may only assume the four papi bootstrap roles, for at most one hour', () => {
+  it('may only assume the papi deploy and file-publishing roles, for at most one hour', () => {
     const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Resource[];
     expect(policies.flatMap((policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement)).toEqual([
       {
         Effect: 'Allow',
         Action: 'sts:AssumeRole',
-        Resource: ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'].map(papiRoleArn),
+        Resource: ['deploy-role', 'file-publishing-role'].map(papiRoleArn),
       },
     ]);
     expect(role.Properties.MaxSessionDuration).toBe(3600);

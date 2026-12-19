@@ -30,7 +30,8 @@ Expected:
    concurrency (FR-067), and AWS keeps 10 executions unreserved.
 2. **Site bootstrap limits.** From `infra/`:
    `npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2`.
-   Then run the site's Deploy workflow once; it must still succeed.
+   Then run the site's Deploy workflow once; it must still succeed, and redeploy the site's GitHub
+   role stack with your own credentials (docs/deploy-api.md, step 2).
 3. **API bootstrap.** From `infra/`:
    `npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2`.
    This creates a second toolkit stack and leaves the default one alone.

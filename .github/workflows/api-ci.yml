@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
-# A new push to the same pull request cancels the run it supersedes.
+# A new push to the same pull request cancels the run it supersedes. The workflow name keeps a
+# Deploy API run (which calls this one) apart from a manual API CI run on the same branch.
 concurrency:
-  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  group: api-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

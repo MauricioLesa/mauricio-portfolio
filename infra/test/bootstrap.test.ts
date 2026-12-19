@@ -63,6 +63,16 @@ describe('api.json', () => {
     expect(denied).toEqual(expect.arrayContaining(['iam:CreatePolicyVersion', 'iam:SetDefaultPolicyVersion', 'iam:DeletePolicy', 'iam:DeleteRolePermissionsBoundary']));
   });
 
+  it('lets the execution role resolve the origin secret and its own bootstrap version, and the deploy role too', () => {
+    const resolve = executionStatements(api).find((statement) => statement.Sid === 'ResolveParameters')!;
+    expect(resolve.Resource).toEqual([
+      { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret' },
+      { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CdkBootstrapVersion}' },
+    ]);
+    const readVersion = deployStatements(api).find((statement) => statement.Sid === 'ReadVersion')!;
+    expect(readVersion.Resource).toEqual(expect.arrayContaining(resolve.Resource as unknown[]));
+  });
+
   it('creates the boundary before the execution role', () => {
     expect(api.Resources.BoundaryForPortfolioApi!.Properties.ManagedPolicyName).toBe('boundary-for-portfolio-api');
     expect((api.Resources.CloudFormationExecutionRole as Record<string, unknown>).DependsOn).toBe('BoundaryForPortfolioApi');
@@ -95,7 +105,36 @@ describe('site.json', () => {
       Sid: 'OriginSecretReadOnly',
       Effect: 'Deny',
       NotAction: ['ssm:GetParameter', 'ssm:GetParameters'],
-      Resource: { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret' },
+      Resource: [
+        { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio/api-origin-secret' },
+        { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/papi/version' },
+      ],
     });
+  });
+
+  it('creates the site boundary: everything but the guardrail denies, before the execution role', () => {
+    const boundary = site.Resources.BoundaryForPortfolioSite!.Properties;
+    expect(boundary.ManagedPolicyName).toBe('boundary-for-portfolio-site');
+    expect((boundary.PolicyDocument as { Statement: Statement[] }).Statement).toEqual([
+      { Sid: 'Everything', Effect: 'Allow', Action: '*', Resource: '*' },
+      ...executionStatements(site),
+    ]);
+    expect((site.Resources.CloudFormationExecutionRole as Record<string, unknown>).DependsOn).toBe('BoundaryForPortfolioSite');
+  });
+
+  it('refuses any role without the site boundary, any user or key, and changes to the boundary or the bootstrap roles', () => {
+    const guardrail = executionStatements(site);
+    const roles = guardrail.find((statement) => statement.Sid === 'RolesOnlyWithTheSiteBoundary')!;
+    expect(roles.Action).toEqual(expect.arrayContaining(['iam:CreateRole', 'iam:PutRolePermissionsBoundary', 'iam:PutRolePolicy', 'iam:AttachRolePolicy']));
+    expect(roles.Condition).toEqual({
+      StringNotEquals: { 'iam:PermissionsBoundary': { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-site' } },
+    });
+    const noUsers = guardrail.find((statement) => statement.Sid === 'NoUsersOrKeys')!;
+    expect(noUsers.Action).toEqual(expect.arrayContaining(['iam:CreateUser', 'iam:CreateAccessKey', 'iam:DeleteRolePermissionsBoundary']));
+    expect(guardrail.find((statement) => statement.Sid === 'KeepTheSiteLimits')!.Resource).toEqual([
+      { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-site' },
+      { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${Qualifier}-*' },
+      { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com' },
+    ]);
   });
 });

@@ -26,16 +26,22 @@ Each deploy has its own GitHub environment, its own OIDC role and its own CDK bo
 | OIDC role (stack) | `GithubDeployStack` | `GithubApiDeployStack` |
 | Bootstrap template | `infra/bootstrap/site.json` | `infra/bootstrap/api.json` |
 | Qualifier, toolkit stack | `hnb659fds`, `CDKToolkit` | `papi`, `CDKToolkitApi` |
-| Execution role | `AdministratorAccess`, minus a guardrail on everything of the API's | only the API's own resources, every role inside a fixed boundary |
+| Execution role | `AdministratorAccess`, minus a guardrail on everything of the API's | only the API's own resources |
+| Roles it creates | must carry `boundary-for-portfolio-site` (everything but the guardrail) | must carry `boundary-for-portfolio-api` (logs, its parameters, its database) |
 
 The site's deploy role may not run CloudFormation on `ApiStack`, `CDKToolkitApi`, either GitHub role
-stack or `PortfolioAuthStack`; the API's may run it on `ApiStack` only. `GithubApiDeployStack` is
-deployed with your own credentials, never through a bootstrap role.
+stack or `PortfolioAuthStack`; the API's may run it on `ApiStack` only. Both GitHub role stacks are
+deployed with your own credentials, never through a bootstrap role. The site's guardrail also
+refuses IAM users and access keys, any change to the site boundary or the bootstrap roles, and
+assuming the API's roles, so nothing the site deploys (a custom resource, a role) can reach the API.
+The API's GitHub role may assume only its deploy and file-publishing roles, not the lookup role,
+which can read the whole account.
 
 The templates are the one `cdk bootstrap --show-template --json` prints for the pinned CLI
 (`infra/bootstrap/base.json`), patched by `infra/lib/bootstrap-templates.ts`. After an `aws-cdk`
 upgrade, run `cd infra && npx tsx scripts/write-bootstrap-templates.ts`, review the diff and
 bootstrap both again; `infra/test/bootstrap.test.ts` fails until the files match the patches.
+Never edit `base.json` by hand: the test checks it only through its `GeneratedBy` stamp.
 
 ## One-time setup (you, in order)
 
@@ -44,10 +50,16 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
 1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
    an increase, for example to 100. The API reserves its own executions (FR-067), and AWS keeps 10
    unreserved, so the first API deploy waits for this.
-2. **Site bootstrap limits.** Then run the site's Deploy once; it must still succeed.
+2. **Site bootstrap limits.** This creates the site boundary and the guardrail.
    ```sh
    npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2
    ```
+   Then run the site's Deploy once; it must still succeed. The site code puts the boundary on every
+   role only once `feat/api-placeholder-server` is in `main`: until then, a site deploy that adds or
+   changes an IAM role is refused (code and content deploys are not affected). Then redeploy the
+   site's GitHub role stack once, with your own credentials, so its role gets the boundary too:
+   `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (with the same
+   `-c existingOidcProviderArn=…` if you used it the first time).
 3. **API bootstrap.** A second toolkit stack; the default one is left alone. Leave out
    `--bootstrap-customer-key`: the execution role reads the asset bucket with the AWS-managed key.
    ```sh
@@ -67,7 +79,8 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
    ```
 6. **GitHub** (Settings → Environments, and Secrets and variables → Actions):
    - environment `AWS deploy API`: deployment branches `main` and `feat/api-placeholder-server`,
-     yourself as required reviewer, secret `AWS_API_DEPLOY_ROLE_ARN` (step 4), variable
+     yourself as required reviewer (give `feat/api-placeholder-server` the same branch protection
+     as `main`: anything merged there can be deployed), secret `AWS_API_DEPLOY_ROLE_ARN` (step 4), variable
      `AWS_REGION=us-east-2`;
    - repository variables `API_ORIGIN_SECRET_VERSION` (step 5's version) and
      `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.

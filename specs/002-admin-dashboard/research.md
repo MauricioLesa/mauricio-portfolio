@@ -107,10 +107,19 @@ limited, in both bootstraps.
      - IAM and STS on the `cdk-papi-*` roles and the API deploy role: the bootstrap roles trust the
        whole account, so an administrator role could otherwise assume them;
      - S3 and ECR on the `papi` asset bucket and repository: a file put there would run as the API;
-     - every action but reading on the origin secret parameter (R14).
+     - every action but reading on the origin secret parameter (R14) and the `papi` version parameter;
+     - any role created or changed without the site boundary `boundary-for-portfolio-site`, any IAM
+       user, access key or group policy, and any change to that boundary, the site bootstrap's own
+       roles or the GitHub OIDC provider.
+
+     The guardrail binds only the execution role itself; a role the site stack creates (a custom
+     resource's, say) would otherwise act with its own permissions. So the same denies, with an allow
+     of everything else, form the site boundary, which `PortfolioStack` and `GithubDeployStack` put
+     on every role (`infra/lib/site-boundary.ts`).
   4. **GitHub roles.** A new stack, `GithubApiDeployStack`, holds:
      - the API deploy role, under path `/github-deploy-api/`, trusted only by `<OIDC subject prefix>:environment:AWS deploy API` and
-       allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles;
+       allowed only `sts:AssumeRole` on the `cdk-papi` deploy and file-publishing roles (the lookup
+       role has `ReadOnlyAccess` to the whole account, and `ApiStack` makes no lookups);
      - in stage 2, a migration role trusted only by `environment:AWS migrate API` (R10).
 - **Rationale**: this is what FR-014's per-stack execution role and stack-name limit mean once the
   CDK role chain is accounted for.
