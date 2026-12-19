@@ -24,12 +24,12 @@ export function setCookies(response: Response): Map<string, string> {
 }
 
 /** Starts the real app on a free port with fake auth adapters, and offers a full sign-in over HTTP. */
-export async function startTestApp() {
+export async function startTestApp(config: AppConfig = TEST_CONFIG) {
   const logLines: string[] = [];
   const identityProvider = new FakeIdentityProvider();
   const tokenVerifier = new FakeTokenVerifier();
   const sessionStore = new InMemorySessionStore();
-  const app: NestExpressApplication = await createApp(TEST_CONFIG, {
+  const app: NestExpressApplication = await createApp(config, {
     logger: new JsonLogger('info', (line) => logLines.push(line)),
     authPorts: { identityProvider, tokenVerifier, sessionStore },
   });

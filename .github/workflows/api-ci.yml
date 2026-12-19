@@ -33,3 +33,25 @@ jobs:
       - run: npm run --workspace api lint
       - run: npm run --workspace api test
       - run: npm run --workspace api build
+      # T010: the zip CDK deploys, run as Lambda would (minus the Web Adapter), from its own folder only.
+      # Not a real secret: a fixed test value, with AWS_LAMBDA_FUNCTION_NAME set so the check is on.
+      - name: Package for Lambda and smoke-test the package
+        timeout-minutes: 5
+        env:
+          SMOKE_PORT: 4100
+          SMOKE_SECRET: smoke-test-origin-secret-not-used-anywhere-else
+        run: |
+          npm run package:api-lambda
+          cd infra/.build/api
+          for private_dir in src test scripts; do
+            [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
+          done
+          [[ -z $(find . -name '.env*' -print -quit) ]] || { echo "smoke: a .env file is in the package"; exit 1; }
+          [[ -x run.sh ]] || { echo "smoke: run.sh is not executable"; exit 1; }
+          PORT=$SMOKE_PORT SITE_ORIGIN=https://site.example AWS_LAMBDA_FUNCTION_NAME=smoke ORIGIN_SECRET=$SMOKE_SECRET ./run.sh &
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          status_of() { curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "$@"; }
+          [[ $(status_of "http://127.0.0.1:$SMOKE_PORT/api/health") == 403 ]] || { echo "smoke: health without the origin secret must be 403"; exit 1; }
+          [[ $(status_of -H "x-origin-secret: $SMOKE_SECRET" "http://127.0.0.1:$SMOKE_PORT/api/health") == 200 ]] || { echo "smoke: health with the origin secret must be 200"; exit 1; }
+          [[ $(status_of -H "x-origin-secret: $SMOKE_SECRET" "http://127.0.0.1:$SMOKE_PORT/api/v1/placeholder") == 401 ]] || { echo "smoke: the placeholder without a credential must be 401"; exit 1; }

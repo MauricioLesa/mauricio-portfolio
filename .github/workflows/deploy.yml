@@ -118,6 +118,9 @@ jobs:
       CHAT_EFFORT: ${{ vars.CHAT_EFFORT }}
       SPEND_CAP_DAILY_USD: ${{ vars.SPEND_CAP_DAILY_USD }}
       SPEND_CAP_MONTHLY_USD: ${{ vars.SPEND_CAP_MONTHLY_USD }}
+      # Optional, both or neither (T021): the API routes, once ApiStack is deployed (docs/deploy-api.md).
+      API_ORIGIN_DOMAIN: ${{ vars.API_ORIGIN_DOMAIN }}
+      API_ORIGIN_SECRET_VERSION: ${{ vars.API_ORIGIN_SECRET_VERSION }}
     steps:
       # Names only, never values: secrets are masked in logs, but nothing here should depend on that.
       - name: Check the deploy environment's secrets and variables

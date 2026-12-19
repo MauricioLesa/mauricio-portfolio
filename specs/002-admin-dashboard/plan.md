@@ -66,7 +66,7 @@ baseline.
 | I. Tested features | Every task names its tests (unit, integration, CDK assertion, e2e or deployed check). The `/admin` shell gets a Playwright smoke test. The API has its own CI workflow, and no test is skipped to merge. |
 | II. Validation and secrets | Every API input goes through a zod schema in a Nest pipe, and unknown fields are rejected (FR-037). Stage 2 stores no secret anywhere: the Cognito app client is a public PKCE client (research R6), the database uses IAM tokens, sessions hold no Cognito token (open question J), and the sign-in cookie holds only one-time values (R8). If open question H falls back to option (b), its origin secret goes in Secrets Manager (constitution II). New variables are listed in `api/.env.example`. |
 | III. Least privilege | **API Lambda role**: `dsql:DbConnect` on its cluster; its log group; its own SSM parameters. **Migration role**: `dsql:DbConnectAdmin` on the named cluster ARN only. **Deploy chains**: each bootstrap deploy role may run CloudFormation only on its own stack, and the API's execution role may only create resources named `portfolio-api-*`, under a permissions boundary (research R4). The `*` resources that AWS requires for some create actions are listed in R4. |
-| IV. Cost | New paid items: Secrets Manager only under H(b) (about $0.40 a month). DSQL, Lambda, Cognito (tier and free monthly active users checked in T040) and CloudWatch stay within free usage at this traffic (*verify* on the bill, SC-005). No always-on resource. |
+| IV. Cost | New paid items: none. The origin secret is an SSM String parameter (research R14). DSQL, Lambda, Cognito (tier and free monthly active users checked in T040) and CloudWatch stay within free usage at this traffic (*verify* on the bill, SC-005). No always-on resource. |
 | V. Human-approved infrastructure | Every AWS change is CDK code or a bootstrap template reviewed in a PR. The owner runs the bootstraps, the role stack and the first API deploy by hand, and starts every deploy workflow run. The manual steps are listed per stage below, in order. |
 | VI. Accessibility | The `/admin` shell has semantic landmarks, a real sign-out button, keyboard focus and AA contrast, checked by axe in its smoke test. |
 | VII. AI features | None in these stages. |
@@ -185,12 +185,12 @@ tested:
 | 1.1 | `api/` workspace, constitution amendment, Nest skeleton, health and fixed placeholder endpoints, unit tests | T001–T005 |
 | 1.2 | API CI workflow (every PR) and the secret scan on every PR | T007, T008, T029 |
 | 1.3 | Lambda packaging and local smoke test | T009–T010 |
-| 1.4 | `ApiStack` (Lambda, origin access option (a), logs) with CDK tests and cdk-nag | T011–T014 |
+| 1.4 | `ApiStack` (Lambda, origin secret per H(b), logs) with CDK tests and cdk-nag | T011–T014, T026–T027 |
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
 | 1.6 | Site stack: the four API behaviors ahead of `/api/*`, `DistributionId` output | T019–T021 |
 | 1.7 | `deploy-api.yml` and `docs/deploy-api.md` | T022–T023 |
 | 1.8 | Echo route and `bearerReceived`, deployed origin check (open question H); after that first deploy, the daily dependency vulnerability check | T068, T024–T025, T073 |
-| 1.9 | Only if the check fails for option (a): fallback H(b) | T026–T028 |
+| 1.9 | Folded into 1.4: open question H was decided for (b) before the first deploy | T026–T028 |
 
 **Owner's manual steps, in order** (commands in [quickstart.md](./quickstart.md)):
 

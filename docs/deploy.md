@@ -98,7 +98,7 @@ Secrets (2, environment `AWS deploy`):
 | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::123456789012:role/GithubDeployStack-DeployRole…` | The `DeployRoleArn` output of step 1 |
 | `BUDGET_ALERT_EMAIL` | `you@example.com` | Recipient of the AWS Budget alerts (FR-033); kept out of the public repo |
 
-Variables (7: `SITE_URL` in the repository, the other six in environment `AWS deploy`):
+Variables (7: `SITE_URL` in the repository, the other six in environment `AWS deploy`; the optional ones are repository variables):
 
 | Name | Example | What it is |
 | --- | --- | --- |
@@ -110,6 +110,8 @@ Variables (7: `SITE_URL` in the repository, the other six in environment `AWS de
 | `CHAT_EFFORT` | `low` | `low`, `medium` or `high` |
 | `SPEND_CAP_DAILY_USD` | `0.25` | Daily assistant spending cap (FR-021) |
 | `SPEND_CAP_MONTHLY_USD` | `5` | Monthly assistant spending cap (FR-021) |
+| `API_ORIGIN_DOMAIN` (repository, optional) | `abc123.lambda-url.us-east-2.on.aws` | ApiStack's `ApiOriginDomain` output; with it the site routes `/api/v1`, `/api/auth`, `/api/mcp` and `/api/health` to the API ([deploy-api.md](deploy-api.md)) |
+| `API_ORIGIN_SECRET_VERSION` (repository, optional) | `1` | The version of the SSM parameter `/portfolio/api-origin-secret` that CloudFront sends to the API; set it together with `API_ORIGIN_DOMAIN` |
 
 Do not also set `SITE_URL` as an environment variable.
 
