@@ -83,6 +83,19 @@ describe('GET /api/auth/callback', () => {
     for (const token of ['access-admin', 'id-admin', 'code-1']) expect(visible).not.toContain(token);
   });
 
+  it('stores the CloudFront location on the session and its audit row, never in the logs (FR-056)', async () => {
+    await testApp.signIn(undefined, {
+      'cloudfront-viewer-address': '203.0.113.7:5000',
+      'cloudfront-viewer-country': 'BO',
+      'cloudfront-viewer-city': 'Cochabamba',
+      'x-forwarded-for': '198.51.100.99',
+    });
+    const location = { ip: '203.0.113.7', country: 'BO', region: null, city: 'Cochabamba' };
+    expect([...testApp.sessionStore.sessions.values()][0]!.location).toStrictEqual(location);
+    expect(testApp.sessionStore.audit[0]!.location).toStrictEqual(location);
+    expect(testApp.logLines.join('\n')).not.toMatch(/203\.0\.113\.7|198\.51\.100\.99|Cochabamba/);
+  });
+
   it('revokes the session cookie it replaces', async () => {
     const first = await testApp.signIn();
     await testApp.signIn(first.sessionKey);

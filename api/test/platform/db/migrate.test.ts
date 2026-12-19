@@ -1,0 +1,72 @@
+import { PGlite } from '@electric-sql/pglite';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { applyMigrations } from '../../../src/platform/db/migrate.js';
+import { MIGRATION_STEPS } from '../../../src/platform/db/migrations/steps.js';
+
+const CONTEXT = { apiRoleArn: 'arn:aws:iam::123456789012:role/portfolio-api/portfolio-api-server' };
+const SESSION_ROW = `('00000000-0000-4000-8000-000000000001', 'hash', 'sub', 'admin', 'a@example.com', 'csrf', now(), now(), now(), NULL)`;
+const AUDIT_ROW = `('00000000-0000-4000-8000-000000000002', now() - interval '40 days', 'sub', NULL, 'sign_in', 'ok')`;
+
+let client: PGlite;
+
+beforeEach(async () => {
+  client = new PGlite();
+  await applyMigrations(client, { dialect: 'postgres', context: CONTEXT });
+});
+
+/** Runs a statement as the database role `api`, as the API connects. */
+async function asApi(statement: string) {
+  await client.exec('SET ROLE api');
+  try {
+    return await client.query(statement);
+  } finally {
+    await client.exec('RESET ROLE');
+  }
+}
+
+describe('applyMigrations', () => {
+  it('records every step, and a rerun applies nothing', async () => {
+    const recorded = (await client.query<{ id: string }>('SELECT id FROM schema_migrations ORDER BY id')).rows.map((row) => row.id);
+    expect(recorded).toStrictEqual(MIGRATION_STEPS.map((step) => step.id));
+    expect(await applyMigrations(client, { dialect: 'postgres', context: CONTEXT })).toStrictEqual([]);
+  });
+
+  it('carries on when a step ran but its record was lost', async () => {
+    await client.exec("DELETE FROM schema_migrations WHERE id IN ('0001_create_sessions', '0004_create_api_role', '0009_create_delete_expired_audit_entries')");
+    expect(await applyMigrations(client, { dialect: 'postgres', context: CONTEXT })).toStrictEqual([
+      '0001_create_sessions',
+      '0004_create_api_role',
+      '0009_create_delete_expired_audit_entries',
+    ]);
+  });
+
+  it('refuses an API role ARN that is not one, before running anything for it', async () => {
+    const mapping = MIGRATION_STEPS.find((step) => step.id === '0005_map_api_role_to_iam')!;
+    expect(() => (mapping.sql as (context: typeof CONTEXT) => string)({ apiRoleArn: "arn:aws:iam::123456789012:role/x'; DROP TABLE sessions; --" })).toThrow();
+  });
+});
+
+describe('the api role (FR-052, SR-14)', () => {
+  it('reads and writes sessions', async () => {
+    await asApi(`INSERT INTO sessions (id, id_hash, user_sub, role, email, csrf_token, created_at, last_seen_at, expires_at, revoked_at) VALUES ${SESSION_ROW}`);
+    await asApi("UPDATE sessions SET revoked_at = now()");
+    await asApi('DELETE FROM sessions');
+  });
+
+  it('may insert and read audit entries, but never update or delete them', async () => {
+    await asApi(`INSERT INTO audit_entries (id, at, actor, session_id, action, outcome) VALUES ${AUDIT_ROW}`);
+    expect((await asApi('SELECT * FROM audit_entries')).rows).toHaveLength(1);
+    await expect(asApi("UPDATE audit_entries SET outcome = 'replaced'")).rejects.toMatchObject({ code: '42501' });
+    await expect(asApi('DELETE FROM audit_entries')).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('removes audit entries only through the retention function', async () => {
+    await asApi(`INSERT INTO audit_entries (id, at, actor, session_id, action, outcome) VALUES ${AUDIT_ROW}`);
+    expect((await asApi("SELECT delete_expired_audit_entries(now(), 1000) AS deleted")).rows).toStrictEqual([{ deleted: 1 }]);
+  });
+
+  it('cannot change the schema or the migrations record', async () => {
+    await expect(asApi('DROP TABLE audit_entries')).rejects.toMatchObject({ code: '42501' });
+    await expect(asApi("INSERT INTO schema_migrations VALUES ('x', now())")).rejects.toMatchObject({ code: '42501' });
+  });
+});

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -6,19 +5,22 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Database, DrizzleSessionStore, SessionStoreError } from '../../../../src/auth/adapters/outbound/db/drizzle-session-store.js';
 import { SessionConflictError } from '../../../../src/auth/application/ports/session-store.js';
 import { auditEntry } from '../../../../src/auth/domain/audit-entry.js';
-import { newSession, type Session } from '../../../../src/auth/domain/session.js';
+import { historyCutoff, newSession, type Session } from '../../../../src/auth/domain/session.js';
+import { applyMigrations } from '../../../../src/platform/db/migrate.js';
 import type { Uuid } from '../../../../src/shared/domain/ids.js';
 
-const MIGRATION = readFileSync(new URL('../../../../src/platform/db/migrations/0001_sessions_and_audit.sql', import.meta.url), 'utf8');
-const NOW = new Date('2026-12-16T10:00:00.000Z');
+// Well in the past: the database deletes audit entries only 30 days before its own clock.
+const NOW = new Date('2025-12-16T10:00:00.000Z');
 const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+const DAY_MINUTES = 24 * 60;
+const LOCATION = { ip: '203.0.113.7', country: 'BO', region: 'C', city: 'Cochabamba' };
 
 let client: PGlite;
 let store: DrizzleSessionStore;
 
 beforeEach(async () => {
   client = new PGlite();
-  await client.exec(MIGRATION);
+  await applyMigrations(client, { dialect: 'postgres', context: { apiRoleArn: 'arn:aws:iam::123456789012:role/portfolio-api/portfolio-api-server' } });
   store = new DrizzleSessionStore(drizzle(client) as unknown as Database);
 });
 
@@ -46,7 +48,7 @@ describe('DrizzleSessionStore', () => {
   it('stores only the SHA-256 of the session key, and finds the session by the key', async () => {
     const created = await saved(1);
     const [row] = await rows('sessions');
-    expect(Buffer.from(row!.id_hash as Uint8Array)).toStrictEqual(createHash('sha256').update('key-1').digest());
+    expect(row!.id_hash).toBe(createHash('sha256').update('key-1').digest('hex'));
     expect(JSON.stringify(await rows('sessions'))).not.toContain('key-1');
     expect(await store.findByKey('key-1')).toStrictEqual(created);
     expect(await store.findByKey('key-2')).toBeUndefined();
@@ -85,16 +87,41 @@ describe('DrizzleSessionStore', () => {
     expect((await store.findByKey('key-1'))?.lastSeenAt).toStrictEqual(later(5));
   });
 
-  it('deletes revoked, expired and idle sessions and keeps the audit log', async () => {
-    const revoked = await saved(1);
-    await store.revoke(revoked.id, auditEntry('sign_out', revoked, 'ok', NOW));
-    await saved(2);
-    const active = await saved(3);
-    await store.touch(active.id, later(40));
-    const auditRows = (await rows('audit_entries')).length;
-    expect(await store.deleteEnded(later(45), later(15))).toBe(2);
-    expect((await rows('sessions')).map((row) => row.id)).toStrictEqual([active.id]);
-    expect(await rows('audit_entries')).toHaveLength(auditRows);
+  it('stores the sign-in location on the session and its audit row', async () => {
+    const created = newSession({ ...session(1), location: LOCATION }, NOW);
+    await store.create({ session: created, sessionKey: 'key-1', audit: auditEntry('sign_in', created, 'ok', NOW, LOCATION) });
+    expect((await store.findByKey('key-1'))?.location).toStrictEqual(LOCATION);
+    expect(await rows('audit_entries')).toMatchObject([LOCATION]);
+  });
+
+  it('keeps ended sessions and audit entries 29 days, deletes them from 30, and never deletes an active session', async () => {
+    const revokedLong = await saved(1);
+    await store.revoke(revokedLong.id, auditEntry('sign_out', revokedLong, 'ok', NOW));
+    const revokedRecent = await saved(2);
+    await store.revoke(revokedRecent.id, auditEntry('sign_out', revokedRecent, 'ok', later(DAY_MINUTES)));
+    // Cleanup 30 days after NOW: the first revocation is exactly 30 days old, the second 29.
+    const now = later(30 * DAY_MINUTES);
+    const active = newSession(session(3), now);
+    await store.create({ session: active, sessionKey: 'key-3', audit: auditEntry('sign_in', active, 'ok', now) });
+    const { endedBefore, idleSince } = historyCutoff(now);
+    expect(await store.deleteHistory(endedBefore, idleSince)).toStrictEqual({ sessions: 1, auditEntries: 3 });
+    expect((await rows('sessions')).map((row) => row.id).sort()).toStrictEqual([revokedRecent.id, active.id].sort());
+    expect((await rows('audit_entries')).map((row) => row.action)).toStrictEqual(['sign_out', 'sign_in']);
+  });
+
+  it('deletes expired and idle sessions once they ended 30 days ago', async () => {
+    await saved(1);
+    const idle = later(30 * DAY_MINUTES + 30);
+    // Ended by idleness at NOW + 30 minutes: kept a minute before the 30 days are up, deleted at them.
+    expect((await store.deleteHistory(...Object.values(historyCutoff(new Date(idle.getTime() - 60_000))) as [Date, Date])).sessions).toBe(0);
+    expect((await store.deleteHistory(...Object.values(historyCutoff(idle)) as [Date, Date])).sessions).toBe(1);
+  });
+
+  it('lets the database delete only audit entries past retention by its own clock, whatever cutoff it is given', async () => {
+    const recent = newSession(session(1), new Date());
+    await store.create({ session: recent, sessionKey: 'key-1', audit: auditEntry('sign_in', recent, 'ok', new Date()) });
+    expect((await store.deleteHistory(new Date('2100-01-01T00:00:00.000Z'), new Date(0))).auditEntries).toBe(0);
+    expect(await rows('audit_entries')).toHaveLength(1);
   });
 
   it('treats a role it does not know as no session', async () => {

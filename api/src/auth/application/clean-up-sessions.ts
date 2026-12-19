@@ -1,25 +1,50 @@
 import type { Clock } from '../../shared/application/ports/clock.js';
-import { IDLE_TIMEOUT_MS } from '../domain/session.js';
-import type { SessionStore } from './ports/session-store.js';
+import { historyCutoff } from '../domain/session.js';
+import { SessionConflictError, type SessionStore } from './ports/session-store.js';
 
 /** Cleanup runs at most this often per instance. */
 export const CLEAN_UP_INTERVAL_MS = 60 * 60_000;
 
-/** Deletes revoked, expired and idle sessions, at most once an hour; audit rows stay (T048). */
+/** What one run did: how many rows it deleted, or why it did nothing. */
+export type CleanUpResult =
+  | { ran: true; sessions: number; auditEntries: number }
+  | { ran: false; reason: 'not_due' | 'running' | 'conflict' };
+
+/**
+ * Deletes ended sessions and audit entries once they are older than the retention period, at most once
+ * an hour per instance (T048). Requests start it without waiting for it (CleanUpSessionsMiddleware).
+ * Safe to run on several instances at once: deleting is idempotent, and a run that collides with
+ * another (DSQL 40001) just stops.
+ */
 export class CleanUpSessions {
-  private lastRunAt: Date | undefined;
+  private lastStartedAt: Date | undefined;
+  private running = false;
 
   constructor(
     private readonly sessions: SessionStore,
     private readonly clock: Clock,
   ) {}
 
-  /** Returns how many sessions were deleted, or undefined when the last run was under an hour ago. */
-  async execute(): Promise<number | undefined> {
+  async execute(): Promise<CleanUpResult> {
     const now = this.clock.now();
-    if (this.lastRunAt !== undefined && now.getTime() - this.lastRunAt.getTime() < CLEAN_UP_INTERVAL_MS) return undefined;
-    const deleted = await this.sessions.deleteEnded(now, new Date(now.getTime() - IDLE_TIMEOUT_MS));
-    this.lastRunAt = now;
-    return deleted;
+    if (this.running) return { ran: false, reason: 'running' };
+    if (this.lastStartedAt !== undefined && now.getTime() - this.lastStartedAt.getTime() < CLEAN_UP_INTERVAL_MS) {
+      return { ran: false, reason: 'not_due' };
+    }
+    const previousStart = this.lastStartedAt;
+    // Claimed before the first await, so a concurrent request on this instance does not start a second run.
+    this.lastStartedAt = now;
+    this.running = true;
+    try {
+      const { endedBefore, idleSince } = historyCutoff(now);
+      return { ran: true, ...(await this.sessions.deleteHistory(endedBefore, idleSince)) };
+    } catch (error) {
+      if (error instanceof SessionConflictError) return { ran: false, reason: 'conflict' };
+      // A failed run is retried on the next request rather than an hour later.
+      this.lastStartedAt = previousStart;
+      throw error;
+    } finally {
+      this.running = false;
+    }
   }
 }

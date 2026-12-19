@@ -1,4 +1,5 @@
 import type { Uuid } from '../../shared/domain/ids.js';
+import { type ClientLocation, UNKNOWN_LOCATION } from './client-location.js';
 import type { Session } from './session.js';
 
 /** The actions written to the audit log (data-model.md). */
@@ -18,14 +19,17 @@ export interface AuditEntry {
   readonly sessionId: Uuid;
   readonly outcome: AuditOutcome;
   readonly at: Date;
+  /** Where the request that caused it came from. */
+  readonly location: ClientLocation;
 }
 
-/** The audit entry for an action on a session, attributed to the session's user. */
+/** The audit entry for an action on a session, attributed to the session's user, from a request at `location`. */
 export function auditEntry(
   action: AuditAction,
   session: Pick<Session, 'id' | 'userSub'>,
   outcome: AuditOutcome,
   now: Date,
+  location: ClientLocation = UNKNOWN_LOCATION,
 ): AuditEntry {
-  return { action, actor: session.userSub, sessionId: session.id, outcome, at: now };
+  return { action, actor: session.userSub, sessionId: session.id, outcome, at: now, location };
 }

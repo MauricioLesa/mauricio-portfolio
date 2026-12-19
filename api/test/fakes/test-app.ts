@@ -40,15 +40,15 @@ export async function startTestApp(config: AppConfig = TEST_CONFIG) {
   /** Sends a request to an API path without following redirects. */
   const send = (path: string, init: RequestInit = {}) => fetch(`${baseUrl}${path}`, { redirect: 'manual', ...init });
 
-  /** Runs login and callback like a browser; returns the cookies the callback set. */
-  async function signIn(previousSessionKey?: string): Promise<{ sessionKey: string; csrfToken: string; callback: Response }> {
+  /** Runs login and callback like a browser, the callback with `headers` added; returns the cookies the callback set. */
+  async function signIn(previousSessionKey?: string, headers: Record<string, string> = {}): Promise<{ sessionKey: string; csrfToken: string; callback: Response }> {
     const login = await send('/api/auth/login?returnTo=/admin/kanban');
     const authorizeUrl = new URL(login.headers.get('location')!);
     tokenVerifier.issueAdminIdToken(authorizeUrl.searchParams.get('nonce')!);
     const signInCookie = setCookies(login).get('__Host-signin')!;
     codes += 1;
     const cookie = [`__Host-signin=${signInCookie}`, ...(previousSessionKey ? [`__Host-session=${previousSessionKey}`] : [])].join('; ');
-    const callback = await send(`/api/auth/callback?code=code-${codes}&state=${authorizeUrl.searchParams.get('state')}`, { headers: { cookie } });
+    const callback = await send(`/api/auth/callback?code=code-${codes}&state=${authorizeUrl.searchParams.get('state')}`, { headers: { ...headers, cookie } });
     const cookies = setCookies(callback);
     return { sessionKey: cookies.get('__Host-session')!, csrfToken: cookies.get('__Host-csrf')!, callback };
   }

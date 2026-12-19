@@ -17,8 +17,15 @@ import {
   sessionCookies,
   signInCookie,
 } from './auth-cookies.js';
+import { clientLocationFromHeaders } from './client-location-headers.js';
 import { Public, RequireSession } from './permission.decorators.js';
 import { type GuardedRequest, header } from './session.guard.js';
+
+/** One header value; a repeated header counts as absent. */
+function singleHeader(request: GuardedRequest, name: string): string | undefined {
+  const value = request.headers[name];
+  return typeof value === 'string' ? value : undefined;
+}
 
 /** Where a failed sign-in lands, with no detail (contract: callback). */
 export const SIGN_IN_FAILED_URL = `${SIGNED_OUT_PATH}?reason=signin_failed`;
@@ -75,6 +82,8 @@ export class AuthController {
           code: parsed.data.code,
           state: parsed.data.state,
           previousSessionKey: readCookie(cookies, SESSION_COOKIE),
+          // Stored on the session and its audit rows only; never logged (FR-056).
+          location: clientLocationFromHeaders((name) => singleHeader(request, name)),
         })
       : ({ ok: false, reason: 'invalid_query' } as const);
     if (!result.ok) {
@@ -100,7 +109,10 @@ export class AuthController {
   async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: CookieResponse): Promise<{ logoutUrl: string }> {
     const cookies = header(request, 'cookie');
     // If the store is down this throws and answers 500 without clearing the cookies: the session is still live.
-    const { logoutUrl } = await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
+    const { logoutUrl } = await this.signOut.execute({
+      sessionKey: readCookie(cookies, SESSION_COOKIE)!,
+      location: clientLocationFromHeaders((name) => singleHeader(request, name)),
+    });
     response.setHeader('Set-Cookie', clearedSessionCookies());
     // The page sends the browser here, which also ends Cognito's own sign-in session (FR-025).
     return { logoutUrl };

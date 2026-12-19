@@ -1,0 +1,59 @@
+import { type MigrationContext, type MigrationStep, MIGRATION_STEPS } from './migrations/steps.js';
+
+/** What the runner needs from a connection: node-postgres' Client and PGlite both fit. */
+export interface MigrationClient {
+  query<Row>(text: string, params?: unknown[]): Promise<{ rows: Row[] }>;
+}
+
+/** `dsql` runs DSQL-only steps and waits for asynchronous index builds; `postgres` is for local tests. */
+export type MigrationDialect = 'dsql' | 'postgres';
+
+/** SQLSTATE of "role already exists": a step that created it before its record was written. */
+const DUPLICATE_OBJECT = '42710';
+
+/** The SQLSTATE of a driver error, if it has one. */
+function sqlState(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** A step's statement for this dialect: plain PostgreSQL has no INDEX ASYNC. */
+function statementFor(step: MigrationStep, context: MigrationContext, dialect: MigrationDialect): string {
+  const sql = typeof step.sql === 'function' ? step.sql(context) : step.sql;
+  return dialect === 'postgres' ? sql.replace(/\bINDEX ASYNC\b/, 'INDEX') : sql;
+}
+
+/**
+ * Applies the steps not yet in `schema_migrations`, in order (FR-015, research R10). Each statement and each
+ * record runs in its own transaction, as DSQL requires; a failed step stops the run and the next run starts
+ * from it. Returns the IDs applied.
+ */
+export async function applyMigrations(
+  client: MigrationClient,
+  options: { dialect: MigrationDialect; context: MigrationContext; steps?: readonly MigrationStep[] },
+): Promise<string[]> {
+  const steps = options.steps ?? MIGRATION_STEPS;
+  await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL)');
+  const done = new Set((await client.query<{ id: string }>('SELECT id FROM schema_migrations')).rows.map((row) => row.id));
+  const applied: string[] = [];
+  for (const step of steps) {
+    if (done.has(step.id)) continue;
+    if (!(step.dsqlOnly && options.dialect === 'postgres')) await runStep(client, statementFor(step, options.context, options.dialect), options.dialect);
+    await client.query('INSERT INTO schema_migrations (id, applied_at) VALUES ($1, now())', [step.id]);
+    applied.push(step.id);
+  }
+  return applied;
+}
+
+async function runStep(client: MigrationClient, statement: string, dialect: MigrationDialect): Promise<void> {
+  let rows: Array<Record<string, unknown>>;
+  try {
+    ({ rows } = await client.query<Record<string, unknown>>(statement));
+  } catch (error) {
+    if (sqlState(error) === DUPLICATE_OBJECT) return;
+    throw error;
+  }
+  // CREATE INDEX ASYNC answers with the build job's ID; the next steps may need the index, so wait for it.
+  const jobId = rows[0]?.job_id;
+  if (dialect === 'dsql' && typeof jobId === 'string') await client.query('SELECT sys.wait_for_job($1)', [jobId]);
+}
