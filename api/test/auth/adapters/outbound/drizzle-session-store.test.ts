@@ -18,11 +18,12 @@ const LOCATION = { ip: '203.0.113.7', country: 'BO', region: 'C', city: 'Cochaba
 let client: PGlite;
 let store: DrizzleSessionStore;
 
+// Starting PGlite can take over 10 s while the other test files run in parallel.
 beforeEach(async () => {
   client = new PGlite();
   await applyMigrations(client, { dialect: 'postgres', context: { apiRoleArn: 'arn:aws:iam::123456789012:role/portfolio-api/portfolio-api-server' } });
   store = new DrizzleSessionStore(drizzle(client) as unknown as Database);
-});
+}, 60_000);
 
 /** A new admin session with a numbered ID. */
 function session(number: number): Session {

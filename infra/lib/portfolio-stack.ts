@@ -57,10 +57,10 @@ export interface ApiOriginSettings {
   readonly originSecretVersion: number;
 }
 
-/** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
 /** CloudFront viewer headers the API reads at sign-in (api/src/auth/adapters/inbound/http/client-location-headers.ts). */
 export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-Viewer-Country', 'CloudFront-Viewer-Country-Region', 'CloudFront-Viewer-City'] as const;
 
+/** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
 export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
 
 export interface PortfolioStackProps extends StackProps {

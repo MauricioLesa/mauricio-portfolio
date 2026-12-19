@@ -44,14 +44,17 @@ describe('CleanUpSessions', () => {
     expect(await cleanUpSessions.execute()).toStrictEqual({ ran: false, reason: 'not_due' });
   });
 
-  it('tries again on the next call after a failed run', async () => {
-    const { cleanUpSessions, sessions } = authFixture();
+  it('tries again five minutes after a failed run, not on every request', async () => {
+    const { cleanUpSessions, sessions, clock } = authFixture();
     const deleteHistory = sessions.deleteHistory.bind(sessions);
     sessions.deleteHistory = async () => {
       throw new Error('database_unavailable');
     };
     await expect(cleanUpSessions.execute()).rejects.toThrow();
     sessions.deleteHistory = deleteHistory;
+    clock.advanceMinutes(4);
+    expect(await cleanUpSessions.execute()).toStrictEqual({ ran: false, reason: 'not_due' });
+    clock.advanceMinutes(1);
     expect((await cleanUpSessions.execute()).ran).toBe(true);
   });
 });

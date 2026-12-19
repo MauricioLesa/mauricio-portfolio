@@ -7,7 +7,7 @@ export interface ClientLocation {
   readonly ip: string | null;
   /** ISO 3166-1 alpha-2 country code. */
   readonly country: string | null;
-  /** The subdivision part of an ISO 3166-2 code, e.g. `CB` for Cochabamba. */
+  /** The subdivision part of an ISO 3166-2 code, e.g. `C` for Cochabamba (BO-C). */
   readonly region: string | null;
   readonly city: string | null;
 }

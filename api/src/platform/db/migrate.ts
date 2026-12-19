@@ -39,6 +39,7 @@ export async function applyMigrations(
   for (const step of steps) {
     if (done.has(step.id)) continue;
     if (!(step.dsqlOnly && options.dialect === 'postgres')) await runStep(client, statementFor(step, options.context, options.dialect), options.dialect);
+    if (step.index !== undefined) await requireValidIndex(client, step.index);
     await client.query('INSERT INTO schema_migrations (id, applied_at) VALUES ($1, now())', [step.id]);
     applied.push(step.id);
   }
@@ -56,4 +57,16 @@ async function runStep(client: MigrationClient, statement: string, dialect: Migr
   // CREATE INDEX ASYNC answers with the build job's ID; the next steps may need the index, so wait for it.
   const jobId = rows[0]?.job_id;
   if (dialect === 'dsql' && typeof jobId === 'string') await client.query('SELECT sys.wait_for_job($1)', [jobId]);
+}
+
+/**
+ * Stops the run unless the index exists and is valid: a failed unique build leaves an invalid index that
+ * `IF NOT EXISTS` would then skip for good. It has to be dropped by hand before the next run.
+ */
+async function requireValidIndex(client: MigrationClient, name: string): Promise<void> {
+  const { rows } = await client.query<{ valid: boolean }>(
+    'SELECT i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1',
+    [name],
+  );
+  if (rows[0]?.valid !== true) throw new Error(`index ${name} is missing or invalid: drop it (DROP INDEX ${name}) and run the migrations again`);
 }

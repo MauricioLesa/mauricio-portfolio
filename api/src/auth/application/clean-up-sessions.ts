@@ -4,6 +4,8 @@ import { SessionConflictError, type SessionStore } from './ports/session-store.j
 
 /** Cleanup runs at most this often per instance. */
 export const CLEAN_UP_INTERVAL_MS = 60 * 60_000;
+/** After a failed run (database down, or not migrated yet), the next try waits this long. */
+export const RETRY_AFTER_FAILURE_MS = 5 * 60_000;
 
 /** What one run did: how many rows it deleted, or why it did nothing. */
 export type CleanUpResult =
@@ -31,7 +33,6 @@ export class CleanUpSessions {
     if (this.lastStartedAt !== undefined && now.getTime() - this.lastStartedAt.getTime() < CLEAN_UP_INTERVAL_MS) {
       return { ran: false, reason: 'not_due' };
     }
-    const previousStart = this.lastStartedAt;
     // Claimed before the first await, so a concurrent request on this instance does not start a second run.
     this.lastStartedAt = now;
     this.running = true;
@@ -40,8 +41,8 @@ export class CleanUpSessions {
       return { ran: true, ...(await this.sessions.deleteHistory(endedBefore, idleSince)) };
     } catch (error) {
       if (error instanceof SessionConflictError) return { ran: false, reason: 'conflict' };
-      // A failed run is retried on the next request rather than an hour later.
-      this.lastStartedAt = previousStart;
+      // Due again in a few minutes rather than an hour, but not on every request.
+      this.lastStartedAt = new Date(now.getTime() - CLEAN_UP_INTERVAL_MS + RETRY_AFTER_FAILURE_MS);
       throw error;
     } finally {
       this.running = false;

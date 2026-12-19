@@ -6,6 +6,7 @@
 import { DsqlSigner } from '@aws-sdk/dsql-signer';
 import pg from 'pg';
 import { applyMigrations } from './migrate.js';
+import { IAM_ROLE_ARN } from './migrations/steps.js';
 
 /** A required setting; names it, never prints a value. */
 function setting(name: string, pattern: RegExp): string {
@@ -17,7 +18,7 @@ function setting(name: string, pattern: RegExp): string {
 async function main(): Promise<void> {
   const endpoint = setting('DSQL_ENDPOINT', /^[a-z0-9]+\.dsql\.[a-z0-9-]+\.on\.aws$/);
   const region = setting('AWS_REGION', /^[a-z]{2}(-[a-z]+)+-\d$/);
-  const apiRoleArn = setting('API_ROLE_ARN', /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/);
+  const apiRoleArn = setting('API_ROLE_ARN', IAM_ROLE_ARN);
   const signer = new DsqlSigner({ hostname: endpoint, region });
   const client = new pg.Client({
     host: endpoint,
@@ -39,6 +40,6 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   // Only the SQLSTATE or the message of our own errors: a driver message can quote the statement.
   const code = (error as { code?: unknown } | null)?.code;
-  console.error(typeof code === 'string' ? `migrate: failed with SQLSTATE ${code}` : `migrate: ${(error as Error).message}`);
+  console.error(typeof code === 'string' ? `migrate: failed with code ${code}` : `migrate: ${(error as Error).message}`);
   process.exit(1);
 });

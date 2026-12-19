@@ -307,14 +307,18 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
     - `USAGE` on schema `public`;
     - `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `sessions`;
     - `INSERT` and `SELECT` only on `audit_entries`;
-    - `EXECUTE` on `delete_expired_audit_entries`, a `SECURITY DEFINER` SQL function that deletes at
+    - `EXECUTE` on `delete_expired_audit_entries`, a `SECURITY DEFINER` PL/pgSQL function that deletes at
       most 1,000 audit entries older than both its cutoff and `now()` minus 30 days (FR-056's retention
       without giving the API `DELETE` on the audit log). `EXECUTE` is revoked from `PUBLIC`.
 - **Retention cleanup**: `CleanUpSessions` runs after a response (not before it), at most once an hour
   per instance, and never twice at once on one instance. It deletes ended sessions and audit entries
-  older than 30 days in batches under DSQL's 3,000-row transaction limit (1,000 per batch, 10 batches a
-  run). Two instances may run at once: the deletes are idempotent, and a run that gets `40001` stops
-  and waits an hour. No scheduler and no extra AWS resource.
+  older than 30 days, one batch of at most 1,000 rows per table and run (under DSQL's 3,000-row
+  transaction limit), so it holds the instance's one connection only briefly; the next run takes the
+  rest. Two instances may run at once: the deletes are idempotent, and a run that gets `40001` stops
+  and waits an hour. A failed run is tried again after 5 minutes. No scheduler and no extra AWS resource.
+- **Index builds**: after an index step the runner checks `pg_index.indisvalid` and stops without
+  recording the step if the index is missing or invalid (a failed unique build leaves an invalid index
+  that `IF NOT EXISTS` would skip); the index must then be dropped by hand.
 - **Lint rule**: raw SQL helpers (`sql.raw`, string-built queries) are banned outside
   `api/src/platform/db/migrations/` (SR-09).
 - *verified* 2026-12-19 in the Aurora DSQL user guide ("Using database roles with IAM roles"): the

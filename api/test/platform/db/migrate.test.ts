@@ -1,7 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyMigrations } from '../../../src/platform/db/migrate.js';
-import { MIGRATION_STEPS } from '../../../src/platform/db/migrations/steps.js';
+import { MIGRATION_STEPS, RETENTION_INTERVAL } from '../../../src/platform/db/migrations/steps.js';
+import { HISTORY_RETENTION_MS } from '../../../src/auth/domain/session.js';
 
 const CONTEXT = { apiRoleArn: 'arn:aws:iam::123456789012:role/portfolio-api/portfolio-api-server' };
 const SESSION_ROW = `('00000000-0000-4000-8000-000000000001', 'hash', 'sub', 'admin', 'a@example.com', 'csrf', now(), now(), now(), NULL)`;
@@ -9,10 +10,11 @@ const AUDIT_ROW = `('00000000-0000-4000-8000-000000000002', now() - interval '40
 
 let client: PGlite;
 
+// Starting PGlite can take over 10 s while the other test files run in parallel.
 beforeEach(async () => {
   client = new PGlite();
   await applyMigrations(client, { dialect: 'postgres', context: CONTEXT });
-});
+}, 60_000);
 
 /** Runs a statement as the database role `api`, as the API connects. */
 async function asApi(statement: string) {
@@ -38,6 +40,16 @@ describe('applyMigrations', () => {
       '0004_create_api_role',
       '0009_create_delete_expired_audit_entries',
     ]);
+  });
+
+  it('stops, without recording the step, when an index step leaves no valid index', async () => {
+    const broken = { id: '9999_broken_index', sql: 'SELECT 1', index: 'no_such_index' };
+    await expect(applyMigrations(client, { dialect: 'postgres', context: CONTEXT, steps: [broken] })).rejects.toThrow(/no_such_index/);
+    expect((await client.query("SELECT id FROM schema_migrations WHERE id = '9999_broken_index'")).rows).toHaveLength(0);
+  });
+
+  it('keeps the database’s retention period equal to the API’s', () => {
+    expect(RETENTION_INTERVAL).toBe(`${HISTORY_RETENTION_MS / 86_400_000} days`);
   });
 
   it('refuses an API role ARN that is not one, before running anything for it', async () => {

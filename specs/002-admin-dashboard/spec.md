@@ -35,8 +35,9 @@ a REST API and an MCP endpoint so coding agents can read and update them.
 ### Aurora DSQL constraints (inputs for planning)
 
 DSQL is PostgreSQL-compatible but not full PostgreSQL. As of 2026-12-15 the AWS documentation states
-(rechecked 2026-12-19: triggers, sequences and PL/pgSQL are now documented as supported; this design
-still uses none of them):
+(rechecked 2026-12-19 in the Aurora DSQL user guide, "Supported SQL features" and "Sequences and
+identity columns": triggers, sequences and PL/pgSQL are now documented as supported; this design uses
+only a PL/pgSQL function, for audit retention, and no trigger or sequence):
 
 - **No triggers.** The append-only audit rule moves to application code plus database role
   permissions: the API's database role gets `INSERT` and `SELECT` on audit tables, never `UPDATE` or

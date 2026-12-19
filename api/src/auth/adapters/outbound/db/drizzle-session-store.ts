@@ -14,9 +14,6 @@ import { auditEntries, sessions } from './schema.js';
 /** Any Drizzle PostgreSQL database: node-postgres against DSQL, PGlite in tests. */
 export type Database = PgDatabase<PgQueryResultHKT>;
 
-/** Batches one cleanup run deletes at most per table, so a run stays short; the next run takes the rest. */
-const MAX_DELETE_BATCHES = 10;
-
 /** DSQL's optimistic-concurrency conflict. */
 const SERIALIZATION_FAILURE = '40001';
 
@@ -146,32 +143,22 @@ export class DrizzleSessionStore implements SessionStore {
   }
 
   async deleteHistory(endedBefore: Date, idleSince: Date): Promise<{ sessions: number; auditEntries: number }> {
-    // Each batch is its own transaction, under DSQL's 3,000-row limit.
+    // One batch per table and run, each its own transaction under DSQL's 3,000-row limit, so a run holds the
+    // instance's one connection only briefly; the next hourly run takes any rest.
     const ended = or(lte(sessions.revokedAt, endedBefore), lte(sessions.expiresAt, endedBefore), lte(sessions.lastSeenAt, idleSince));
-    let deletedSessions = 0;
-    for (let batch = 0; batch < MAX_DELETE_BATCHES; batch += 1) {
-      const ids = await guarded('delete_history', () =>
-        this.db.select({ id: sessions.id }).from(sessions).where(ended).limit(MAX_ROWS_PER_DELETE),
-      );
-      if (ids.length === 0) break;
-      // The condition again, in case a row changed since it was selected.
-      const deleted = await guarded('delete_history', () =>
-        this.db.delete(sessions).where(and(inArray(sessions.id, ids.map((row) => row.id)), ended)).returning({ id: sessions.id }),
-      );
-      deletedSessions += deleted.length;
-      if (ids.length < MAX_ROWS_PER_DELETE) break;
-    }
-
-    let deletedAudit = 0;
-    for (let batch = 0; batch < MAX_DELETE_BATCHES; batch += 1) {
-      // The API may not delete audit rows itself (SR-14); this function deletes only rows past retention.
-      const rows = await guarded('delete_history', () =>
-        this.db.execute<{ deleted: number }>(sql`SELECT delete_expired_audit_entries(${endedBefore.toISOString()}::timestamptz, ${MAX_ROWS_PER_DELETE}) AS deleted`),
-      );
-      const deleted = Number((rows as unknown as { rows: Array<{ deleted: number }> }).rows[0]?.deleted ?? 0);
-      deletedAudit += deleted;
-      if (deleted < MAX_ROWS_PER_DELETE) break;
-    }
-    return { sessions: deletedSessions, auditEntries: deletedAudit };
+    const ids = await guarded('delete_history', () => this.db.select({ id: sessions.id }).from(sessions).where(ended).limit(MAX_ROWS_PER_DELETE));
+    // The condition again, in case a row changed since it was selected.
+    const deletedSessions =
+      ids.length === 0
+        ? []
+        : await guarded('delete_history', () =>
+            this.db.delete(sessions).where(and(inArray(sessions.id, ids.map((row) => row.id)), ended)).returning({ id: sessions.id }),
+          );
+    // The API may not delete audit rows itself (SR-14); this function deletes only rows past retention.
+    const result = await guarded('delete_history', () =>
+      this.db.execute<{ deleted: number }>(sql`SELECT delete_expired_audit_entries(${endedBefore.toISOString()}::timestamptz, ${MAX_ROWS_PER_DELETE}) AS deleted`),
+    );
+    const deletedAudit = Number((result as unknown as { rows: Array<{ deleted: number }> }).rows[0]?.deleted ?? 0);
+    return { sessions: deletedSessions.length, auditEntries: deletedAudit };
   }
 }

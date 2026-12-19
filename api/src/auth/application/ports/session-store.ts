@@ -29,7 +29,7 @@ export interface SessionStore {
   /**
    * Deletes the history older than the retention period: sessions revoked or past their absolute end at
    * or before `endedBefore`, or last seen at or before `idleSince`, and audit entries at or before
-   * `endedBefore`. Never an active session. Returns how many of each were deleted.
+   * `endedBefore`, at most one batch of each per call. Never an active session. Returns how many of each were deleted.
    */
   deleteHistory(endedBefore: Date, idleSince: Date): Promise<{ sessions: number; auditEntries: number }>;
 }

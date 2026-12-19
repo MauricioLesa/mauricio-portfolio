@@ -85,6 +85,8 @@ function apiExecutionStatements(): Statement[] {
     { Sid: 'ResolveParameters', Effect: 'Allow', Action: READ_PARAMETERS, Resource: [originSecretArn, ownVersionParameterArn] },
     // The DSQL cluster (T031): created only with the API's tag, then managed only while it has it. No
     // DeleteCluster: the cluster has deletion protection and is retained (AWS::DSQL::Cluster handlers).
+    // CreateCluster also checks TagResource. On its own, the request-tag condition would let this role tag
+    // another cluster as the API's; ApiStack is the only template this role runs, and it creates one cluster.
     { Sid: 'CreateApiDatabase', Effect: 'Allow', Action: ['dsql:CreateCluster', 'dsql:TagResource'], Resource: clusterArns, Condition: taggedAsApi('aws:RequestTag/project') },
     {
       Sid: 'ManageApiDatabase',

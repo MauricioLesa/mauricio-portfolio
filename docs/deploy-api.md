@@ -92,7 +92,8 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
      `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
 7. **Deploy.** Actions → Deploy API → Run workflow, or `gh workflow run deploy-api.yml --ref main`.
    Copy the `ApiOriginDomain` output.
-   The migrate job then stops at its check ("Not set"): that is expected on the first run.
+   The migrate job then stops at its check ("Not set"): that is expected on the first run. Until the
+   migrations have run (step 8), the API answers sign-ins with the failure page: it has no tables yet.
 8. **Migration role.** Create the GitHub environment `AWS migrate API` first (deployment branches
    `main` and `feat/api-placeholder-server`, yourself as required reviewer), then add the role with
    the `ClusterArn` output of step 7. Copy the `ApiMigrateRoleArn` output.

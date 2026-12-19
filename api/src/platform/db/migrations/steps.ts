@@ -14,11 +14,13 @@ export interface MigrationContext {
 export interface MigrationStep {
   readonly id: string;
   readonly sql: string | ((context: MigrationContext) => string);
+  /** The index a `CREATE INDEX ASYNC` step builds; the runner checks it is valid before recording the step. */
+  readonly index?: string;
   /** DSQL syntax with no PostgreSQL equivalent; skipped (and recorded) on plain PostgreSQL. */
   readonly dsqlOnly?: boolean;
 }
 
-/** The database role the API connects as (dsql-connection.ts). */
+/** The database role the API connects as (dsql-connection.ts imports it). */
 export const API_DATABASE_ROLE = 'api';
 
 /** Ended sessions and audit entries are kept this long (FR-056); the database enforces it for audit entries. */
@@ -28,7 +30,7 @@ export const RETENTION_INTERVAL = '30 days';
 export const MAX_ROWS_PER_DELETE = 1000;
 
 /** An IAM role ARN; checked before it is written into the mapping statement, so it can't carry SQL. */
-const IAM_ROLE_ARN = /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/;
+export const IAM_ROLE_ARN = /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/;
 
 const locationColumns = 'ip text, country text, region text, city text';
 
@@ -50,7 +52,11 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
 )`,
   },
   // DSQL builds every index asynchronously; the runner waits for the job before going on.
-  { id: '0002_create_sessions_id_hash_index', sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS sessions_id_hash_unique ON sessions (id_hash)' },
+  {
+    id: '0002_create_sessions_id_hash_index',
+    sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS sessions_id_hash_unique ON sessions (id_hash)',
+    index: 'sessions_id_hash_unique',
+  },
   {
     id: '0003_create_audit_entries',
     sql: `CREATE TABLE IF NOT EXISTS audit_entries (
@@ -81,16 +87,18 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
   {
     id: '0009_create_delete_expired_audit_entries',
     sql: `CREATE OR REPLACE FUNCTION delete_expired_audit_entries(cutoff timestamptz, max_rows integer)
-RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
-  WITH deleted AS (
-    DELETE FROM audit_entries WHERE id IN (
-      SELECT id FROM audit_entries
-      WHERE at <= LEAST(cutoff, now() - interval '${RETENTION_INTERVAL}')
-      LIMIT LEAST(GREATEST(max_rows, 0), ${MAX_ROWS_PER_DELETE})
-    )
-    RETURNING 1
-  )
-  SELECT count(*)::integer FROM deleted
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  deleted integer;
+BEGIN
+  DELETE FROM audit_entries WHERE id IN (
+    SELECT id FROM audit_entries
+    WHERE at <= LEAST(cutoff, now() - interval '${RETENTION_INTERVAL}')
+    LIMIT LEAST(GREATEST(max_rows, 0), ${MAX_ROWS_PER_DELETE})
+  );
+  GET DIAGNOSTICS deleted = ROW_COUNT;
+  RETURN deleted;
+END
 $$`,
   },
   { id: '0010_revoke_delete_function_from_public', sql: 'REVOKE ALL ON FUNCTION delete_expired_audit_entries(timestamptz, integer) FROM PUBLIC' },
