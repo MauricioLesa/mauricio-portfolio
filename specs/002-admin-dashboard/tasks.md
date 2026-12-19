@@ -187,7 +187,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
   A direct request to the origin must be refused. The script prints only pass or fail and status codes. → a unit test of the script against a local fake server
 - [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 8) and runs the check. Record the output and the cold-start time in the PR, and mark open question H decided in spec.md → all rows `ok`
-- [ ] T073 After the API's first deploy, add a daily dependency vulnerability check over the root `package-lock.json` (site and API) and `infra/package-lock.json`: a scheduled morning run, plus `workflow_dispatch`, that fails when a known vulnerability affects a pinned version. It adds a daily run to the Dependabot alerts in SR-11 (SR-11) → the run passes on the current lockfiles; started by hand on a scratch branch with a known-vulnerable pinned version, it fails
+- [ ] T073 After the API's first deploy, add a daily dependency vulnerability check over the root `package-lock.json` (site and API) and `infra/package-lock.json`: a scheduled morning run, plus `workflow_dispatch`, that fails when a known vulnerability affects a pinned version. It adds a daily run to the Dependabot alerts (SR-11) → the run passes on the current lockfiles; started by hand on a scratch branch with a known-vulnerable pinned version, it fails
 
 ### PR 1.9: Fallback H(b), only if T025 fails for option (a)
 
@@ -372,7 +372,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 | SR-08 | yes | `infra/` stacks and bootstrap templates | T014 (with cdk-nag), T015, T016, T031 and T038 assertions; T018 negative checks |
 | SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
 | SR-10 | partly | `infra/lib/api-stack.ts` (MFA, concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
-| SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects |
+| SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects; T073 daily vulnerability check |
 | SR-12 | yes | `.github/workflows/secret-scan.yml`; `config/config.ts` (never prints values) | T029 gitleaks on every PR; T072 test; **Owner** confirms secret scanning and push protection are on |
 | SR-13 | deferred | no stored user text and no MCP tools yet |  |
 | SR-14 | yes | `drizzle-session-store.ts` (audit row in the same transaction); grants in `platform/db/migrations/` | T037 and T056 tests |
