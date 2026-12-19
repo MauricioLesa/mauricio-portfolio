@@ -6,6 +6,7 @@ import { type AuthPorts, notConfiguredAuthPorts } from './auth/auth.module.js';
 import type { AppConfig } from './config/config.js';
 import { applyApiResponseHeaders } from './platform/http/api-response-headers.middleware.js';
 import { ErrorFilter } from './platform/http/error.filter.js';
+import { createOriginSecretCheck } from './platform/http/origin-secret.middleware.js';
 import { JsonLogger } from './platform/logging/logger.js';
 import { createRequestLogger } from './platform/logging/request-logger.middleware.js';
 
@@ -32,6 +33,8 @@ export async function createApp(config: AppConfig, overrides: AppOverrides = {})
   // Before the routes and the body parser, so 404, 413 and parse errors get the headers and a log line.
   app.use(applyApiResponseHeaders);
   app.use(createRequestLogger(logger));
+  // Ahead of the body parser and every route: a request that did not come through CloudFront stops here.
+  app.use(createOriginSecretCheck(config.originSecrets));
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useGlobalFilters(new ErrorFilter(logger));
   app.setGlobalPrefix('api');

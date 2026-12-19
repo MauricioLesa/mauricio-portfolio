@@ -96,19 +96,21 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.3: Lambda packaging
 
-- [ ] T009 `api/scripts/package-lambda.ts` (FR-001):
+- [x] T009 `scripts/package-api-lambda.ts`, `npm run package:api-lambda` (FR-001):
   - runs the workspace build (`tsc -p tsconfig.build.json`);
-  - stages `dist/` with production dependencies only;
-  - adds a start script for the Lambda Web Adapter (`AWS_LWA_PORT`);
+  - stages `dist/` with production dependencies only, resolved from the root `package-lock.json`;
+  - adds `run.sh` for the Lambda Web Adapter (`AWS_LWA_PORT`), executable inside the zip;
   - writes `infra/.build/api.zip`;
-  - refuses to package `test/`, `src/` or `.env*`.
+  - allows only `dist/`, `node_modules/`, `run.sh` and `package.json`, and no `.env*`.
 
-  → a unit test of the guard; the zip lists no forbidden paths
-- [ ] T010 Smoke-test the package in `api-ci.yml`: run the staged server, then `curl` health and the placeholder routes → CI step passes
+  The site's `package:lambda` refuses `api/` and the workspace link `node_modules/mauricio-portfolio-api`.
+
+  → unit tests of both guards and of the dependency walk; the zip lists no forbidden paths
+- [x] T010 Smoke-test the package in `api-ci.yml`: run the staged server, then `curl` health and the placeholder routes → CI step passes
 
 ### PR 1.4: API stack
 
-- [ ] T011 `infra/bin/api.ts` with `DefaultStackSynthesizer({ qualifier: 'papi' })`, and `infra/lib/api-stack.ts` (FR-010, FR-056 retention):
+- [x] T011 `infra/bin/api.ts` with `DefaultStackSynthesizer({ qualifier: 'papi' })`, and `infra/lib/api-stack.ts` (FR-010, FR-056 retention):
   - stack name `ApiStack`;
   - function `portfolio-api-server`: Node 22, arm64, 512 MB, Web Adapter layer, `COMMIT` env;
   - role under IAM path `/portfolio-api/` with the permissions boundary `boundary-for-portfolio-api`;
@@ -116,14 +118,13 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - tag `project=portfolio-api` on every resource.
 
   → CDK assertions, including the synthesiser's qualifier in the template's bootstrap version check
-- [ ] T012 Origin access per open question H option (a) (FR-011, SR-16):
-  - Read the current CloudFront documentation for the Lambda origin with OAC signing mode `always-amz-auth`.
-  - Record in research.md which resource the origin needs (function URL or function) and which permission.
-  - Grant invoke only to the distribution ID from context `distributionId`.
+- [x] T012 Origin access per open question H, decided for (b) (research R14; FR-011, SR-16):
+  - function URL with auth `NONE`;
+  - `ORIGIN_SECRET` (and `ORIGIN_SECRET_PREVIOUS` during a rotation) from the SSM parameter `/portfolio/api-origin-secret`, by version, from context `originSecretVersion` (and `originSecretPreviousVersion`).
 
-  → CDK assertions on the auth type and the permission's source ARN
-- [ ] T013 [P] `reservedConcurrency` context: leave the property unset when the context is absent (0 would throttle every request); output `ApiOriginDomain` (FR-067) → CDK assertions: no reserved concurrency when absent; the set value when given
-- [ ] T014 [P] CDK assertions: no `*` action, named resources, role path and boundary, retention, tags, outputs. Add `cdk-nag` (AwsSolutions pack) to the API stack's tests, with each suppression justified inline (SR-08) → `npm test --prefix infra`
+  → CDK assertions on the auth type and the dynamic references
+- [x] T013 [P] `apiReservedConcurrency` context or `API_RESERVED_CONCURRENCY` (its own key; `reservedConcurrency` is the site's), required and from 1: the function URL is public, so the API must not share the site's executions; output `ApiOriginDomain` (FR-067) → CDK assertions: the set value; 0, fractions and none refused
+- [x] T014 [P] CDK assertions: no `*` action, named resources, role path and boundary, retention, tags, outputs. Add `cdk-nag` (AwsSolutions pack) to the API and Cognito stacks' tests, with each acknowledgement justified inline (SR-08) → `infra/test/cdk-nag.test.ts`
 
 ### PR 1.5: Deploy separation
 
@@ -154,14 +155,15 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.6: Site routes to the API
 
-- [ ] T019 `bin/portfolio.ts` reads the `apiOriginDomain` context. `portfolio-stack.ts` adds the API origin and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when the value is set, and outputs `DistributionId` (FR-010, FR-014) → CDK assertions with and without the value
-- [ ] T020 API behaviors' policies (FR-012, SR-04):
-  - a custom cache policy with minimal TTLs (confirm whether CloudFront accepts all TTLs at 0 with a header in the key; otherwise maximum 1 s, with the API's `no-store`; minimum and default TTL always 0) that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
-  - an origin request policy that forwards all cookies, `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token` and `Mcp-Protocol-Version`, never `Host`;
+- [x] T019 `bin/portfolio.ts` reads the `apiOriginDomain` and `originSecretVersion` settings (the domain turns the routes on and needs the version; the version alone changes nothing, since the API needs it first). `portfolio-stack.ts` adds the API origin, with the origin secret as a custom header, and the four behaviors `/api/v1/*`, `/api/auth/*`, `/api/mcp/*`, `/api/health` ahead of `/api/*`, only when they are set (FR-010, FR-014). No `DistributionId` output: under H(b) the API stack needs no distribution ID → CDK assertions with and without the value
+- [x] T020 API behaviors' policies (FR-012, SR-04):
+  - a custom cache policy with minimum and default TTL 0 and maximum 1 s (CloudFront allows no header in the key with all TTLs at 0), with the API's `no-store`, that includes `Authorization` in the key, so the viewer's header passes on every method (research R2);
+  - an origin request policy that forwards all cookies, all query strings (the sign-in callback reads them), `Origin`, `Content-Type`, `Accept`, `X-CSRF-Token` and `Mcp-Protocol-Version`, never `Host`;
+  - HTTPS only for the viewer (a redirected POST would lose its body);
   - `/api/*` and its policies unchanged.
 
   → CDK assertions on order, origins, header lists, and TTLs (minimum and default 0, maximum at most 1 s); the existing `/api/chat` assertions still pass
-- [ ] T021 `deploy.yml` passes `-c "apiOriginDomain=$API_ORIGIN_DOMAIN"` from a repository variable; `docs/deploy.md` lists it as optional → workflow lint; a site deploy without the variable is unchanged
+- [x] T021 `deploy.yml` passes the repository variables `API_ORIGIN_DOMAIN` and `API_ORIGIN_SECRET_VERSION` to `bin/portfolio.ts`; `docs/deploy.md` lists them as optional → workflow lint; a site deploy without the variable is unchanged
 
 ### PR 1.7: API deploy workflow
 
@@ -169,7 +171,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - manual start only, `main` only;
   - calls `api-ci.yml`;
   - a build job with no `id-token` that uploads `api.zip`;
-  - a deploy job in environment `AWS deploy API` with `id-token: write`, running `npm ci --prefix infra --ignore-scripts` and `cdk deploy ApiStack --app "npx tsx bin/api.ts" -c "distributionId=$SITE_DISTRIBUTION_ID"`;
+  - a deploy job in environment `AWS deploy API` with `id-token: write`, running `npm ci --prefix infra --ignore-scripts` and `cdk deploy ApiStack --app "npx tsx bin/api.ts"`, with `SITE_URL`, `API_ORIGIN_SECRET_VERSION`, `API_ORIGIN_SECRET_PREVIOUS_VERSION` and `API_RESERVED_CONCURRENCY` from repository variables;
   - concurrency group `deploy-api`; SHA pins.
 
   → workflow lint; the SHA-pin check covers it
@@ -187,21 +189,23 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - no API response has an `X-Cache` value of `Hit`.
 
   A direct request to the origin must be refused. The script prints only pass or fail and status codes. → a unit test of the script against a local fake server
-- [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 8) and runs the check. Record the output and the cold-start time in the PR, and mark open question H decided in spec.md → all rows `ok`
+- [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 9) and runs the check. Record the output and the cold-start time in the PR → all rows `ok`
 - [ ] T073 After the API's first deploy, add a daily dependency vulnerability check over the root `package-lock.json` (site and API) and `infra/package-lock.json`: a scheduled morning run, plus `workflow_dispatch`, that fails when a known vulnerability affects a pinned version. It adds a daily run to the Dependabot alerts (SR-11) → the run passes on the current lockfiles; started by hand on a scratch branch with a known-vulnerable pinned version, it fails
 
-### PR 1.9: Fallback H(b), only if T025 fails for option (a)
+### PR 1.9: H(b), folded into PR 1.4
 
-- [ ] T026 Secrets Manager secret `portfolio-api/origin-secret` (generated) in `ApiStack`; the site stack adds it as a CloudFront custom origin header on the API origin; function URL auth `NONE` (FR-011) → CDK assertions; the value never appears in a template output
-- [ ] T027 A Nest middleware that checks the origin header first, in constant time, before any other work; the API reads the secret at cold start with `@aws-sdk/client-secrets-manager`; the header is redacted from logs (FR-011, SR-16, SR-23) → unit tests: a missing or wrong header → 403, with no other code run
-- [ ] T028 Re-run T024; document rotation in `docs/deploy-api.md` → all rows `ok`; a direct request without the header → 403
+Open question H was decided for (b) before the first deploy (research R14), so these moved into PR 1.4.
+
+- [x] T026 The origin secret: the SSM String parameter `/portfolio/api-origin-secret`, made by the owner (quickstart), read by both stacks as a versioned dynamic reference; the site stack adds it as a CloudFront custom origin header on the API origin; function URL auth `NONE` (FR-011) → CDK assertions; the template holds only the reference
+- [x] T027 A middleware that checks the origin header first, in constant time, before the body parser or any route; the API reads the secret from its environment and refuses to start on Lambda without it; the header is redacted from logs (FR-011, SR-16, SR-23) → unit tests: a missing or wrong header → 403, with no other code run
+- [ ] T028 T024 covers the direct request without the header (403); rotation is documented in research R14 and, with the deploy steps, in `docs/deploy-api.md` (T023)
 
 ### Stage 1 exit
 
 - [ ] API CI is green and runs only for `api/` changes; the secret scan runs on every PR; site CI is unchanged
 - [ ] Both CDK apps synthesise; all CDK assertions, cdk-nag and the bootstrap tests pass
 - [ ] Both negative checks recorded (T018)
-- [ ] T025 (or T028) check output all `ok`, recorded in its PR; open question H decided in spec.md
+- [ ] T025 check output all `ok`, recorded in its PR (open question H was decided for (b) in spec.md)
 - [ ] Cold-start baseline recorded
 
 ---
@@ -379,14 +383,14 @@ code was removed. The tasks keep their IDs.
 | SR-13 | deferred | no stored user text and no MCP tools yet |  |
 | SR-14 | yes | `drizzle-session-store.ts` (audit row in the same transaction); grants in `platform/db/migrations/` | T037 and T056 tests |
 | SR-15 | yes | `platform/http/error.filter.ts` | T055 tests |
-| SR-16 | yes | CloudFront origin access (`infra/`); H(b): an origin-secret middleware in `platform/http/` | T024 or T028 deployed direct-origin check |
+| SR-16 | yes | The origin secret (H(b)): CloudFront's custom header (`infra/`) and the middleware in `platform/http/` | T024 deployed direct-origin check |
 | SR-17 | yes | `auth/domain/session.ts`, `authenticate-request.ts`, `sign-out.ts` | T046 and T047 fake-clock tests; T065 deployed: the old cookie after sign-out → 401 |
 | SR-18 | yes | `next.config.ts`, sitemap and `robots.txt` | T062 e2e |
 | SR-19 | yes | `auth/domain/return-to.ts`, `start-sign-in.ts`, `complete-sign-in.ts`, `auth-cookies.ts` | T044 and T045 tests |
 | SR-20 | deferred | no MCP tools yet |  |
 | SR-21 | partly | `auth/domain/credential-kind.ts`, applied by `session.guard.ts` | T049 tests (a cookie on MCP, a bearer on v1, both); the token-only path comes with tokens |
 | SR-22 | deferred | no salary data yet |  |
-| SR-23 | yes | `session.guard.ts` (no credential → reject before any port); `start-sign-in.ts` (no store) | T044 and T054 no-database tests; T027 if H(b) |
+| SR-23 | yes | `session.guard.ts` (no credential → reject before any port); `start-sign-in.ts` (no store) | T044 and T054 no-database tests; T027 |
 
 #### Checklist
 
@@ -426,7 +430,6 @@ Every PR merges into the integration branch (see "Branches and progress"), never
 
 - **Stage 1**:
   - PRs merge in order 1.1 → 1.8; 1.2 and 1.3 can swap.
-  - 1.6 merges before the owner's bootstrap step 2, so the site deploy outputs `DistributionId`.
   - 1.9 only if 1.8 fails.
 - **Stage 2**: its API code is already in five stacked PRs (#36 to #40); its infrastructure PRs and
   deployed checks need stage 1's exit.

@@ -64,7 +64,7 @@ jobs:
           [[ -n $case_study_title ]]
           cd infra/.build/lambda
           # Checks the built output itself, independent of scripts/package-guards.ts.
-          for private_dir in drafts-later tests src .claude; do
+          for private_dir in drafts-later tests src api node_modules/mauricio-portfolio-api .claude; do
             [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
           done
           [[ -f content/cv.mdx && -n $(ls content/projects/*.mdx) ]] || { echo "smoke: content/ is missing from the package"; exit 1; }

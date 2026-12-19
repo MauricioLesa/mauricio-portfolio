@@ -2,6 +2,7 @@
 import { App } from 'aws-cdk-lib';
 import { PortfolioStack } from '../lib/portfolio-stack';
 import { contextOrEnv, siteUrlSetting } from '../lib/app-settings';
+import { parseSecretVersion } from '../lib/api-origin';
 
 const app = new App();
 
@@ -30,6 +31,19 @@ const assistant = Object.fromEntries(
   Object.entries(assistantKeys).map(([prop, key]) => [prop, process.env[key]!.trim()]),
 ) as Record<keyof typeof assistantKeys, string>;
 
+// T021: the API routes, once ApiStack is deployed. The domain turns them on and then needs the secret's
+// version; without the domain the site is as it was (the version alone is set before the API's first deploy).
+const apiOriginDomain = contextOrEnv(app, 'apiOriginDomain', 'API_ORIGIN_DOMAIN');
+const apiOriginSecretVersion = parseSecretVersion(
+  'originSecretVersion',
+  contextOrEnv(app, 'originSecretVersion', 'API_ORIGIN_SECRET_VERSION'),
+);
+if (apiOriginDomain !== undefined && apiOriginSecretVersion === undefined) {
+  throw new Error('apiOriginDomain needs originSecretVersion (the SSM version of the API origin secret).');
+}
+const api =
+  apiOriginDomain && apiOriginSecretVersion ? { originDomain: apiOriginDomain, originSecretVersion: apiOriginSecretVersion } : undefined;
+
 if (!budgetAlertEmail) {
   throw new Error(
     'BUDGET_ALERT_EMAIL is required (FR-033). Pass `-c budgetAlertEmail=you@example.com` or set the BUDGET_ALERT_EMAIL env var.',
@@ -48,5 +62,6 @@ new PortfolioStack(app, 'PortfolioStack', {
   assistant,
   siteUrl,
   reservedConcurrency,
+  api,
   description: 'Mauricio portfolio: Next.js on Lambda (Web Adapter) behind CloudFront, S3, DynamoDB, budget',
 });

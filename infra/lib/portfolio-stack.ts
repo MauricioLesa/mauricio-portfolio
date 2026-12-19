@@ -18,16 +18,11 @@ import {
   custom_resources as cr,
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
+import { ORIGIN_SECRET_HEADER, originSecretValue } from './api-origin';
 import { MonthlyBudget } from './budget';
+import { WEB_ADAPTER_LAYER_ARN } from './web-adapter';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-
-/**
- * AWS Lambda Web Adapter layer, arm64, published by AWS in account 753240598075.
- * Pinned to layer version 30, the version listed in the aws-lambda-web-adapter README (release 1.1.0)
- * on 2026-11-14. Bump it on purpose, never with `latest`.
- */
-const WEB_ADAPTER_LAYER_ARN = 'arn:aws:lambda:us-east-2:753240598075:layer:LambdaAdapterLayerArm64:30';
 
 /** Option A (2026-11-23): the Anthropic API key, a SecureString created by hand with the AWS CLI. */
 const ANTHROPIC_KEY_PARAM = '/portfolio/anthropic-api-key';
@@ -53,6 +48,17 @@ export interface AssistantSettings {
   readonly spendCapMonthlyUsd: string;
 }
 
+/** Where the API (ApiStack, deployed on its own) is reached; set both after its first deploy. */
+export interface ApiOriginSettings {
+  /** The API function URL host, ApiStack's `ApiOriginDomain` output. */
+  readonly originDomain: string;
+  /** The SSM parameter version of the origin secret CloudFront sends (api-origin.ts). */
+  readonly originSecretVersion: number;
+}
+
+/** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
+export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
+
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
   /** Recipient of the monthly budget alerts (FR-033). */
@@ -69,6 +75,8 @@ export interface PortfolioStackProps extends StackProps {
    * at least 10 unreserved; at that quota the whole account is capped at 10 anyway.
    */
   readonly reservedConcurrency?: number;
+  /** Absent until the API is deployed: the distribution then has no API routes. */
+  readonly api?: ApiOriginSettings;
   /** Lambda code: a zip written by `npm run package:lambda`. Overridable for tests. */
   readonly lambdaCodePath?: string;
   /** Next.js build output `.next/static`. Overridable for tests. */
@@ -243,6 +251,8 @@ export class PortfolioStack extends Stack {
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
     });
 
+    const apiBehaviors = props.api ? this.apiBehaviors(props.api) : {};
+
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: 'Mauricio portfolio',
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
@@ -263,6 +273,8 @@ export class PortfolioStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           compress: true,
         },
+        // Ahead of /api/*: CloudFront matches behaviors in this order.
+        ...apiBehaviors,
         '/api/*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -320,5 +332,54 @@ export class PortfolioStack extends Stack {
 
     // --- T032: budget alerts -------------------------------------------------------------------
     new MonthlyBudget(this, 'MonthlyBudget', { alertEmail: props.budgetAlertEmail });
+  }
+
+  /** T019, T020: the API behaviors, never cached, all methods, forwarding only what the API reads (FR-012, SR-04). */
+  private apiBehaviors(api: ApiOriginSettings): Record<string, cloudfront.BehaviorOptions> {
+    if (!/^[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws$/.test(api.originDomain)) {
+      throw new Error(`apiOriginDomain must be a Lambda function URL host (got ${api.originDomain})`);
+    }
+    // No origin access control: CloudFront's secret header is the API's proof of origin (open question H(b)).
+    const origin = new origins.HttpOrigin(api.originDomain, {
+      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+      customHeaders: { [ORIGIN_SECRET_HEADER]: originSecretValue(api.originSecretVersion) },
+    });
+
+    // CloudFront refuses a header in the key of a policy whose TTLs are all 0, so the maximum is 1 s;
+    // the API answers `no-store`, which CloudFront honours with a minimum TTL of 0 (research R2).
+    // Authorization is in the key because that is the only way CloudFront passes it on GET and HEAD.
+    const cachePolicy = new cloudfront.CachePolicy(this, 'ApiServerCachePolicy', {
+      comment: 'API: never cached; Authorization in the key so it reaches the API on every method',
+      minTtl: Duration.seconds(0),
+      defaultTtl: Duration.seconds(0),
+      maxTtl: Duration.seconds(1),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList('Authorization'),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+    });
+    // Never Host: the function URL answers only to its own host name.
+    const originRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'ApiServerOriginRequestPolicy', {
+      comment: 'API: session cookies, query strings and the headers the API reads',
+      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
+        'Origin',
+        'Content-Type',
+        'Accept',
+        'X-CSRF-Token',
+        'Mcp-Protocol-Version',
+      ),
+      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
+      cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
+    });
+
+    const behavior: cloudfront.BehaviorOptions = {
+      origin,
+      // No redirect: a redirected POST loses its body, so plain http is refused instead.
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+      cachePolicy,
+      originRequestPolicy,
+      compress: true,
+    };
+    return Object.fromEntries(API_PATH_PATTERNS.map((pattern) => [pattern, behavior]));
   }
 }

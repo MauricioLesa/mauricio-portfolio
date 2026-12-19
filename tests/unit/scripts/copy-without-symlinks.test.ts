@@ -72,6 +72,12 @@ describe('copyWithoutSymlinks', () => {
     );
   });
 
+  it('leaves out the paths skip returns true for', () => {
+    const { root, src, dest } = createProjectFixture();
+    copyWithoutSymlinks(src, dest, root, (source) => source === path.join(src, 'node_modules'));
+    expect(listEntriesExpectingNoLinks(dest).sort()).toEqual(['.next/', '.next/node_modules/']);
+  });
+
   it('replaces a relative directory link so .next/server loads the package by its hashed name', () => {
     const { root, src, dest } = createProjectFixture();
     symlinkSync('../../node_modules/pkg', path.join(src, '.next', 'node_modules', HASHED_PACKAGE_NAME), 'junction');

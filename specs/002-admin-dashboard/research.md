@@ -23,8 +23,8 @@ code that depends on them merges.
   - Add `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health` ahead of it, pointing to the API
     origin. CloudFront evaluates behaviors in order, so these four match first, and everything else
     under `/api/` (today only `/api/chat`) behaves exactly as now.
-  - The four API behaviors use a custom cache policy with minimal TTLs (0, or a 1-second maximum if
-    CloudFront refuses a header in the key with all TTLs at 0; *verify* in T020), whose key includes
+  - The four API behaviors use a custom cache policy with minimum and default TTL 0 and a 1-second
+    maximum (CloudFront allows no header in the key of a policy whose TTLs are all 0), whose key includes
     `Authorization`, and the API sends `no-store`. That is the only way CloudFront passes the viewer's `Authorization` header on
     every method; the managed CachingDisabled policy drops it on GET and HEAD.
   - Stage 2 adds `/admin*` to the Next.js origin with caching disabled.
@@ -35,9 +35,9 @@ code that depends on them merges.
 ## R3. Values the two stacks exchange
 
 - **Decision**: deploy-time values, never cross-stack references.
-  - The site stack outputs `DistributionId`; the owner stores it as the repository variable
-    `SITE_DISTRIBUTION_ID`, and `deploy-api.yml` passes it as context `distributionId` (the API
-    origin's invoke permission names the distribution).
+  - The API needs nothing from the site stack: its function URL is public and checks the origin
+    secret (R14). Both stacks read the secret's version from the repository variables
+    `API_ORIGIN_SECRET_VERSION` and `API_ORIGIN_SECRET_PREVIOUS_VERSION`.
   - The API stack outputs `ApiOriginDomain`; the owner stores it as `API_ORIGIN_DOMAIN`, and the
     site's `deploy.yml` passes it as context `apiOriginDomain`. When it is unset, the site stack adds
     no API behaviors, so site deploys keep working before the API exists.
@@ -76,7 +76,7 @@ limited, in both bootstraps.
      - log groups;
      - SSM parameters;
      - IAM roles and policies (see below);
-     - DSQL, and Secrets Manager (only under H(b)); no Cognito, whose pool is in its own stack (R6);
+     - DSQL; no Cognito, whose pool is in its own stack (R6);
      - the bootstrap's own asset bucket.
 
      Rules for IAM:
@@ -87,7 +87,7 @@ limited, in both bootstraps.
        `iam:CreatePolicyVersion`, `iam:SetDefaultPolicyVersion`, `iam:DeletePolicyVersion` and
        `iam:DeletePolicy` on it, and `iam:DeleteRolePermissionsBoundary` on every role, so the
        boundary can be neither widened nor removed.
-     - That boundary allows only the API runtime's actions (`dsql:DbConnect`, logs, SSM reads under `/portfolio-api/`, and, only under H(b), `secretsmanager:GetSecretValue` on `portfolio-api/origin-secret`).
+     - That boundary allows only the API runtime's actions (`dsql:DbConnect`, logs, SSM reads under `/portfolio-api/`). The origin secret needs no runtime permission: CloudFormation resolves it at deploy time (R14).
      - `iam:PassRole` is limited to roles under `/portfolio-api/` and `iam:PassedToService` to
        `lambda.amazonaws.com`.
 
@@ -247,7 +247,6 @@ limited, in both bootstraps.
 | `@electric-sql/pglite` (dev) | 2 | PostgreSQL in the test process for the session store's tests |
 | `zod` | 1 | Already used by the site; constitution II requires it |
 | `cdk-nag` (dev, `infra/`) | 1 | SR-08 asks for it or an equivalent rule pack; writing the same checks by hand is larger |
-| `@aws-sdk/client-secrets-manager` | 1, only under H(b) | The API reads the origin secret at cold start |
 | `jose` | 2 | Maintained JWKS fetching and JWT verification with algorithm pinning |
 | `drizzle-orm`, `pg` | 2 | The spec's ORM (FR-050) and its PostgreSQL driver |
 | `@aws-sdk/dsql-signer` | 2 | Generates DSQL IAM auth tokens |
@@ -364,3 +363,55 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   `SessionStore.revoke` take the audit entry, and the DSQL adapter writes both rows in one
   transaction (FR-053). At the callback, `create` also takes the old session to revoke, so revoking
   it and creating the new one are one transaction too. This needs no separate unit-of-work port.
+
+## R14. API origin protection (open question H, decided 2026-12-19)
+
+- **Decision**: option (b). The API runs on an ordinary Lambda function, like the site, behind a
+  function URL with auth `NONE`. CloudFront adds the header `x-origin-secret` to every request to
+  that origin, and the API answers 403 to any request without a matching value
+  (`api/src/platform/http/origin-secret.middleware.ts`):
+  - The check runs before the body is parsed or any route runs. The comparison is in constant time
+    (SHA-256 of both values).
+  - On Lambda (`AWS_LAMBDA_FUNCTION_NAME` set), the API refuses to start without `ORIGIN_SECRET`.
+    Off Lambda, with no secret set, there is no check, so local runs and tests need none.
+  - The header name contains `secret`, so the log redaction already drops it (FR-056).
+  - CloudFront passes the caller's body and `Authorization` header through unchanged.
+- **Why not (a)**:
+  - Origin access control on an ordinary function URL signs requests itself. It needs the caller's
+    `x-amz-content-sha256` on every POST and replaces the caller's `Authorization` header.
+  - The origin that avoids both is a Lambda Web Function (OAC signing `always-amz-auth`,
+    `lambda:InvokeWebFunctionEndpoint`). It has fixed 2 GB instances, Node.js 24 or later, and no
+    reserved concurrency. Its memory is billed while an instance stays up between requests, and AWS
+    lists no free tier for it.
+  - It stays possible later: only the infrastructure would change, not the API code.
+- **Storage**: the SSM **String** parameter `/portfolio/api-origin-secret`, created by hand by the
+  owner (quickstart). No standing cost.
+  - Both stacks read it as a CloudFormation dynamic reference pinned to a version:
+    `{{resolve:ssm:/portfolio/api-origin-secret:<n>}}`. The templates hold only the reference.
+  - It is not a SecureString because CloudFormation can't put a SecureString into a Lambda
+    environment variable or a CloudFront origin header.
+  - No package and no runtime permission: the function reads it from its environment.
+  - It is under `/portfolio/`, not `/portfolio-api/`, because both stacks' deploys read it.
+- **Who can read it**: principals allowed `ssm:GetParameter` on the parameter,
+  `lambda:GetFunctionConfiguration` on the API function, or `cloudfront:GetDistributionConfig` on
+  the distribution. That is the owner's admin credentials and the CloudFormation execution roles
+  during a deploy. It is never in a template, a GitHub variable, a log or a workflow output.
+- **Generation**: 48 random bytes in base64 (64 characters), made and stored in one command so the
+  value is never shown. The API accepts 32 to 256 characters of base64 or base64url.
+- **Rotation**, with no failed request:
+  1. Store a new value: `put-parameter --overwrite` prints the new version, n+1.
+  2. Set the repository variables `API_ORIGIN_SECRET_VERSION=n+1` and
+     `API_ORIGIN_SECRET_PREVIOUS_VERSION=n`, then deploy the API. It accepts both values.
+  3. Once the API deploy has succeeded, deploy the site. CloudFront now sends version n+1. Both
+     deploys read the same variable, so a site deploy between steps 2 and 3 while the API deploy
+     failed would send a value the API refuses: until step 3, deploy the site only after the API.
+  4. Clear `API_ORIGIN_SECRET_PREVIOUS_VERSION` and deploy the API again. Only n+1 is accepted.
+
+  A pinned version makes each step a template change, so CloudFormation resolves it again; an
+  unpinned reference would keep the old value until something else changed.
+- **Deployed check** (T024): through CloudFront, health answers 200, and a POST body and a bearer
+  `Authorization` header reach the API. A request straight to the function URL, with no header or a
+  wrong one, gets 403.
+- **Verified by**: unit tests of the middleware (missing, wrong, prefix and repeated values; no
+  route or body parser runs); config tests (required on Lambda); CDK assertions on the dynamic
+  references, the URL's auth type and the origin's header; the package smoke test in `api-ci.yml`.
