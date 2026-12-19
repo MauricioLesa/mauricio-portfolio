@@ -76,7 +76,7 @@ limited, in both bootstraps.
      - log groups;
      - SSM parameters;
      - IAM roles and policies (see below);
-     - DSQL, KMS, Cognito, and Secrets Manager (only under H(b));
+     - DSQL, Cognito, and Secrets Manager (only under H(b));
      - the bootstrap's own asset bucket.
 
      Rules for IAM:
@@ -87,12 +87,11 @@ limited, in both bootstraps.
        `iam:CreatePolicyVersion`, `iam:SetDefaultPolicyVersion`, `iam:DeletePolicyVersion` and
        `iam:DeletePolicy` on it, and `iam:DeleteRolePermissionsBoundary` on every role, so the
        boundary can be neither widened nor removed.
-     - That boundary allows only the API runtime's actions (`dsql:DbConnect`, KMS encrypt and
-       decrypt, logs, SSM reads under `/portfolio-api/`, and, only under H(b), `secretsmanager:GetSecretValue` on `portfolio-api/origin-secret`).
+     - That boundary allows only the API runtime's actions (`dsql:DbConnect`, logs, SSM reads under `/portfolio-api/`, and, only under H(b), `secretsmanager:GetSecretValue` on `portfolio-api/origin-secret`).
      - `iam:PassRole` is limited to roles under `/portfolio-api/` and `iam:PassedToService` to
        `lambda.amazonaws.com`.
 
-     AWS allows some create actions only on `*`: `dsql:CreateCluster`, `kms:CreateKey`,
+     AWS allows some create actions only on `*`: `dsql:CreateCluster` and
      `cognito-idp:CreateUserPool`. They are listed by name, with a request-tag condition
      `project=portfolio-api` where the service supports one (*verify* in T015).
   3. **The site guardrail** denies, on the site's execution role:
@@ -100,7 +99,6 @@ limited, in both bootstraps.
      - logs actions on `/aws/lambda/portfolio-api-*`;
      - SSM actions under `/portfolio-api/`;
      - all DSQL actions;
-     - KMS key administration and use on keys tagged `project=portfolio-api`;
      - Cognito actions on pools tagged `project=portfolio-api`;
      - IAM changes and `iam:PassRole` under `/portfolio-api/`;
      - Secrets Manager actions on `portfolio-api/*`.
@@ -136,8 +134,7 @@ limited, in both bootstraps.
   - one DDL per migration step;
   - a custom migration tracking table;
   - retries on SQLSTATE `40001` (FR-054);
-  - last-seen written at most once a minute (FR-026);
-  - one-refresher election by a conditional update (FR-025, R7).
+  - last-seen written at most once a minute (FR-026); a conflicting last-seen write is ignored.
 
 ## R6. Cognito configuration
 
@@ -152,43 +149,36 @@ limited, in both bootstraps.
     - local: `http://localhost:<port>` only.
   - **Client type**: both are public clients with no client secret, using the code flow with PKCE
     (S256) and scopes `openid email`.
-  - **Token lifetimes**: access 15 minutes, ID 15 minutes, refresh 8 hours, matching the absolute
-    session limit.
-  - **Refresh token rotation**: on if available. The API then stores each new refresh token (R7).
-- **Rationale**: PKCE protects the code exchange without a stored client secret, and the 8-hour
-  refresh token can't outlive the session.
+  - **Token lifetimes**: access 15 minutes, ID 15 minutes, refresh at Cognito's minimum. The API
+    never keeps the refresh token (R7), so a longer lifetime would only widen what a leak exposes.
+- **Rationale**: PKCE protects the code exchange without a stored client secret.
 - **Alternatives**: a confidential client with a secret in Secrets Manager. That is one more secret
   for little gain.
 - *verify* in T040: the tier needed for managed login and passkeys, its free monthly active users,
-  the minimum refresh token lifetime, and rotation.
+  and the minimum refresh token lifetime.
 
 ## R7. Token handling (FR-024, FR-031, open question J)
 
 - **At the callback**:
   - The API exchanges the code with the PKCE verifier and receives ID, access and refresh tokens.
+    It never reads the refresh token.
   - It verifies the **access token** with `jose`: RS256, JWKS cached by `kid`, issuer, `client_id`,
     `token_use=access`, `exp` with 60 s skew.
   - It verifies the **ID token**: same signature and issuer checks, `aud` equal to the client ID,
     `token_use=id`, and `nonce` equal to the one in the sign-in cookie.
-  - It requires `cognito:groups` to contain `admin`.
-  - It stores the role, the email (from the ID token) and the KMS-encrypted refresh token. Both JWTs
-    are then discarded.
-- **Refresh**: when `role_confirmed_at` is older than 15 minutes, one request per session refreshes.
-  1. A conditional update sets `refreshing_until = now + 30 s` where it is null or past, and commits
-     before anything else.
-  2. The request that wins decrypts the refresh token, calls Cognito, verifies the new access token,
-     and in one transaction stores:
-     - the role and `role_confirmed_at`;
-     - the new encrypted refresh token, if rotation returned one;
-     - a cleared `refreshing_until`.
-  3. A request that loses the election, or gets `40001`, carries on with the session's current role.
-  4. A failed refresh revokes the session.
-  5. Known limit: if KMS fails while encrypting a rotated refresh token, the new token is lost and
-     Cognito may already have retired the old one, so the next refresh can fail and revoke the session; the
-     admin signs in again.
-- **Rationale**: the API calls nothing with the access token; it only needs a proof every 15 minutes
-  that the user is still enabled and still `admin`. Storing less is safer.
-- **Alternative**: store both tokens encrypted. Open question J decides.
+  - It requires the same `sub` in both tokens, and `cognito:groups` to contain `admin`.
+  - It stores the role and the email (from the ID token), then discards every Cognito token.
+- **After the callback**: the session's role is fixed at sign-in. There is no refresh and no role
+  re-check; the idle (30 minutes) and absolute (8 hours) limits end the session.
+- **Sign-out**: the API revokes its own session and calls nothing at Cognito. The UI then sends the
+  browser to Cognito's logout endpoint, which ends Cognito's managed-login session.
+- **Rationale**: there is a single admin user, so the role can't change during a session and a
+  re-check has nothing to confirm. Storing no Cognito token means fewer secrets at rest, no KMS key
+  and less code in the auth path.
+- **Alternatives** (for when more users or roles exist, since a role re-check is then needed again):
+  - store the refresh token encrypted with a KMS key, and refresh every 15 minutes;
+  - have the API call Cognito's `AdminGetUser` with its own IAM role every 15 minutes (no stored
+    token, no KMS).
 
 ## R8. Cookies, CSRF, sign-in state and the credential kind per route group
 
@@ -203,7 +193,7 @@ limited, in both bootstraps.
       issue time.
     - It is cleared by the callback, whatever the outcome, so it is single use. Cognito also
       accepts an authorization code only once.
-    - Login therefore writes nothing to the database and calls no KMS.
+    - Login therefore writes nothing to the database.
     - The cookie can only be set by our own origin over HTTPS (`__Host-`), and JavaScript can't read
       or write it (HttpOnly). The verifier in it is useless without the code, which only Cognito
       issues to our callback URL.
@@ -214,9 +204,9 @@ limited, in both bootstraps.
   - the wrong kind, or both, answers 400.
 - **Order of checks on a cookie request**: access declaration, credential kind, then on writes the
   `Origin` and a present `X-CSRF-Token` (all before any database call). Then the session is read and
-  its state checked, and on writes the token is compared with the session's. Only then the 15-minute
-  role refresh, the last-seen write and the route's permission. A write refused for its Origin or
-  CSRF token therefore never calls Cognito or writes to the database.
+  its state checked, and on writes the token is compared with the session's. Only then the last-seen
+  write and the route's permission. A write refused for its Origin or CSRF token therefore never
+  writes to the database.
 - **Verified by**: the tests listed under SR-02, SR-19, SR-21 and SR-23 in [tasks.md](./tasks.md).
 
 ## R9. New dependencies (constitution VIII)
@@ -231,9 +221,8 @@ limited, in both bootstraps.
 | `jose` | 2 | Maintained JWKS fetching and JWT verification with algorithm pinning |
 | `drizzle-orm`, `pg` | 2 | The spec's ORM (FR-050) and its PostgreSQL driver |
 | `@aws-sdk/dsql-signer` | 2 | Generates DSQL IAM auth tokens |
-| `@aws-sdk/client-kms` | 2 | Encrypts and decrypts the refresh token |
 
-No HTTP client library: Cognito's token and revoke endpoints are called with `fetch`. No cookie
+No HTTP client library: Cognito's token endpoint is called with `fetch`. No cookie
 library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles the three cookies.
 
 ## R10. Database access and migrations (FR-015, FR-051, FR-052)
@@ -305,7 +294,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   - `domain/`: pure TypeScript rules, no I/O;
   - `application/`: use cases, and in `application/ports/` the interfaces they need;
   - `adapters/inbound/`: what calls the use cases (HTTP now, MCP later);
-  - `adapters/outbound/`: what the ports are bound to (DSQL, Cognito, KMS);
+  - `adapters/outbound/`: what the ports are bound to (DSQL, Cognito);
   - `<module>.module.ts`: the Nest module that binds each port to its adapter.
 
   Technical pieces with no domain (database connection, logging, error filter, response headers,
@@ -313,7 +302,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   placeholder routes stay plain controllers.
 - **Rationale**:
   - REST and MCP will call the same use cases, so validation and permissions are written once.
-  - The security rules (session expiry, role refresh, permissions, `returnTo`) are tested as plain
+  - The security rules (session expiry, permissions, `returnTo`) are tested as plain
     functions with fakes, without AWS.
   - Each outbound adapter has one narrow integration test.
 - **Alternatives considered**:
@@ -341,7 +330,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   9. Ports take the session ID from the cookie; `drizzle-session-store.ts` hashes it with SHA-256
      before any query or write, so the ID itself is never stored (FR-027).
 - **Audit and transactions**: every audited action changes a session (sign-in creates one;
-  sign-out, revocation and a failed refresh revoke one). So `SessionStore.create` and
+  sign-out and a new sign-in in the same browser revoke one). So `SessionStore.create` and
   `SessionStore.revoke` take the audit entry, and the DSQL adapter writes both rows in one
   transaction (FR-053). At the callback, `create` also takes the old session to revoke, so revoking
   it and creating the new one are one transaction too. This needs no separate unit-of-work port.

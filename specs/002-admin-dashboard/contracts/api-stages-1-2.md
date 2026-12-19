@@ -23,13 +23,13 @@ CloudFront doesn't count. The field goes away with the placeholder routes.
 
 | Method and path | Auth | Behaviour |
 |---|---|---|
-| `GET /api/auth/login?returnTo=/admin/...` | public | Validates `returnTo`: it must be relative, start with `/admin` and not start with `//`; otherwise it becomes `/admin`. Generates `state`, a PKCE verifier and a `nonce`, and puts them with `returnTo` and the issue time in `__Host-signin`. Redirects 302 to Cognito's authorize endpoint with `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email`, `state`, `nonce`, `code_challenge` and `code_challenge_method=S256`. Writes nothing to the database and calls no KMS. |
-| `GET /api/auth/callback?code=…&state=…` | public | Always clears `__Host-signin` first. Then checks that the cookie exists, is under 10 minutes old and its `state` matches. Exchanges the code with the verifier at Cognito's token endpoint, verifies the access and ID tokens (FR-031, `nonce`), and requires `admin`. Creates a new session; an old session cookie presented is revoked. Audits, sets `__Host-session` and `__Host-csrf`, and redirects 302 to `returnTo` (validated again), which removes the code from the address bar. On any failure: one log line and a 302 to `/admin/signed-out?reason=signin_failed`, with no detail and no database write. |
+| `GET /api/auth/login?returnTo=/admin/...` | public | Validates `returnTo`: it must be relative, start with `/admin` and not start with `//`; otherwise it becomes `/admin`. Generates `state`, a PKCE verifier and a `nonce`, and puts them with `returnTo` and the issue time in `__Host-signin`. Redirects 302 to Cognito's authorize endpoint with `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email`, `state`, `nonce`, `code_challenge` and `code_challenge_method=S256`. Writes nothing to the database. |
+| `GET /api/auth/callback?code=…&state=…` | public | Always clears `__Host-signin` first. Then checks that the cookie exists, is under 10 minutes old and its `state` matches. Exchanges the code with the verifier at Cognito's token endpoint, verifies the access and ID tokens (FR-031, `nonce`), and requires `admin`. Creates a new session, then discards every Cognito token; an old session cookie presented is revoked. Audits, sets `__Host-session` and `__Host-csrf`, and redirects 302 to `returnTo` (validated again), which removes the code from the address bar. On any failure: one log line and a 302 to `/admin/signed-out?reason=signin_failed`, with no detail and no database write. |
 | `GET /api/auth/session` | session cookie | `200 { "user": { "email": string }, "role": "admin", "expiresAt": iso }`, or 401. |
-| `POST /api/auth/logout` | session cookie, CSRF header | Revokes the session, calls Cognito's revoke endpoint for the refresh token, audits, clears both cookies, `204`. The UI then sends the browser to Cognito's logout endpoint, which returns to `/admin/signed-out`. |
+| `POST /api/auth/logout` | session cookie, CSRF header | Revokes the session, audits, clears both cookies, `204`. It calls nothing at Cognito. The UI then sends the browser to Cognito's logout endpoint, which returns to `/admin/signed-out`. |
 
-There is no separate refresh endpoint: refresh happens inside the guard when the role confirmation
-is older than 15 minutes (research R7).
+There is no refresh endpoint: the API keeps no Cognito token, and the session's role is fixed at
+sign-in (research R7).
 
 ## Cookies
 
@@ -52,8 +52,8 @@ All three are `Secure` and `Path=/`, with no `Domain`.
 - **Writes with the cookie**: they need `X-CSRF-Token` equal to the session's value and `Origin`
   equal to the site's origin (the `SITE_ORIGIN` setting), otherwise 403. The `Origin` check and the
   check that `X-CSRF-Token` is present run before any session lookup. The token is compared with the
-  session's right after the session is read, before the role refresh or the last-seen write, so a
-  bad token causes no Cognito call and no database write.
+  session's right after the session is read, before the last-seen write, so a bad token causes no
+  database write.
 - **Callers without access**: they get the same 401 or 404 body whether or not the resource exists
   (FR-039).
-- **Requests with no credential**: they are rejected before any database or KMS call (SR-23).
+- **Requests with no credential**: they are rejected before any database call (SR-23).

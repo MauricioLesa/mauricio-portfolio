@@ -68,18 +68,18 @@ npm run test:e2e                       # site e2e, including the /admin shell an
 ```
 
 The session store's tests run on PGlite (PostgreSQL in the test process; no database to start), with
-fakes for Cognito (a local JWKS and token endpoint) and KMS. Without the AWS settings in
+fakes for Cognito (a local JWKS and token endpoint). Without the AWS settings in
 `api/.env.example` the server starts with fail-closed stand-ins: health answers, sign-in and sessions
 answer 500. Two behaviours are specific to DSQL and are proven
 only by the deployed check:
 - the IAM role mapping of the database role;
-- `40001` conflicts between concurrent refreshes.
+- `40001` conflicts between concurrent last-seen writes.
 
 Locally, PostgreSQL waits on row locks instead of raising `40001`.
 
 ### Deploy (owner, in order)
 
-1. Confirm open question J.
+1. Nothing to confirm for open question J: it is decided, and sessions store no Cognito token.
 2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, then redeploy the roles:
    `npx cdk deploy --app "npx tsx bin/github-deploy.ts" -c "apiClusterArn=<ClusterArn>" --profile dev`.
    Note `ApiMigrateRoleArn`.
