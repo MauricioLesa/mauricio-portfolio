@@ -187,6 +187,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
   A direct request to the origin must be refused. The script prints only pass or fail and status codes. → a unit test of the script against a local fake server
 - [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 8) and runs the check. Record the output and the cold-start time in the PR, and mark open question H decided in spec.md → all rows `ok`
+- [ ] T073 After the API's first deploy, add a daily dependency vulnerability check for every package in the site and the API (scheduled morning run; fails or reports when a known vulnerability affects a pinned version) → the scheduled run passes on the current lockfiles, and a known-vulnerable pinned version in a scratch branch fails it
 
 ### PR 1.9: Fallback H(b), only if T025 fails for option (a)
 
