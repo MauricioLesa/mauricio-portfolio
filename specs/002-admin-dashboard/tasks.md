@@ -306,7 +306,7 @@ code was removed. The tasks keep their IDs.
   - the store writes the session change and its audit row in one transaction.
 
   → fake-clock tests (SR-17): 31 minutes idle → 401; 8 hours → 401; requests within a minute of the last save → no write, one after it; a conflict on that write → request still accepted
-- [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; sign-out takes no identity provider; the cookies are cleared
+- [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; sign-out calls nothing at Cognito, it only asks the identity provider for the logout URL it answers with; the cookies are cleared
 - [x] T048 `auth/application/clean-up-sessions.ts`: cleanup of expired and revoked sessions, at most once an hour → unit test
 
 ### PR 2.6: Guard, permissions and CSRF
@@ -338,13 +338,13 @@ code was removed. The tasks keep their IDs.
 
 - [ ] T059 CSP measurement (research R11): read the Next.js CSP guide in `node_modules/next/dist/docs/`, build, and list the inline scripts per page. **Stop and report** if no single cacheable strict policy fits; otherwise record the policy (FR-006) → the measurement in the PR
 - [ ] T060 Site-wide security headers: the CSP from T059, `frame-ancestors 'none'`, `base-uri 'none'`, and `form-action 'self'` plus the Cognito domain, through a CloudFront response headers policy or `next.config.ts` (FR-006) → e2e (SR-01): the headers are present on a public page, `/admin` and an API path
-- [ ] T061 `src/app/admin/page.tsx` and `src/app/admin/signed-out/page.tsx` (FR-002):
+- [x] T061 `src/app/admin/page.tsx` and `src/app/admin/signed-out/page.tsx` (FR-002):
   - a static shell that calls `GET /api/auth/session`;
   - on 401 it redirects to `/api/auth/login`;
   - otherwise it shows the email and a sign-out button, which calls logout with the CSRF header and then opens Cognito's logout URL.
 
   → a Playwright smoke test with the API mocked, plus an axe check; e2e (SR-01): `document.cookie` holds no session ID
-- [ ] T062 `next.config.ts`: `/admin/:path*` headers placed after the catch-all (`private, no-store`, `noindex, nofollow`, `no-referrer`); `/admin` absent from the sitemap, navigation and `robots.txt` (FR-003, FR-004) → e2e (SR-04, SR-18)
+- [x] T062 `next.config.ts`: `/admin/:path*` headers placed after the catch-all (`private, no-store`, `noindex, nofollow`, `no-referrer`); `/admin` absent from the sitemap, navigation and `robots.txt` (FR-003, FR-004) → e2e (SR-04, SR-18)
 - [ ] T063 Site stack: an `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
 - [ ] T064 CDK assertions: public behaviors and `/api/chat` forward no cookies, and the response headers policy is attached to every behavior (FR-012, FR-006) → test
 
