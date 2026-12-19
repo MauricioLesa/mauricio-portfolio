@@ -4,6 +4,8 @@ name: API CI
 on:
   pull_request:
   workflow_dispatch:
+  # Deploy API (deploy-api.yml) runs these checks before it builds.
+  workflow_call:
 
 permissions:
   contents: read

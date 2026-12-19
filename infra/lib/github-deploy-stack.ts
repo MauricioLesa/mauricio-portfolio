@@ -9,8 +9,8 @@ import { Construct } from 'constructs';
 // everything else. What a deploy may change is therefore bounded by the bootstrap's execution
 // policy, exactly as for the owner's manual deploys.
 
-const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
-const STS_AUDIENCE = 'sts.amazonaws.com';
+export const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
+export const STS_AUDIENCE = 'sts.amazonaws.com';
 /**
  * The GitHub environment the deploy job runs in, created by the owner in the repository settings.
  * .github/workflows/deploy.yml must name the same one (checked in infra/test/github-deploy-stack.test.ts).
@@ -23,7 +23,7 @@ export const DEPLOY_ENVIRONMENT = 'AWS deploy';
  * (created 2026-11-09) does. Read from GET /repos/MauricioLesa/mauricio-portfolio/actions/oidc/customization/sub
  * (`sub_claim_prefix`). Both IDs are public.
  */
-const GITHUB_SUBJECT_PREFIX = 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721';
+export const GITHUB_SUBJECT_PREFIX = 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721';
 
 /**
  * Jobs of this repository that run in the deploy environment get a token with this subject. GitHub
@@ -33,7 +33,7 @@ const GITHUB_SUBJECT_PREFIX = 'repo:MauricioLesa@176785820/mauricio-portfolio@14
 const TRUSTED_SUBJECT = `${GITHUB_SUBJECT_PREFIX}:environment:${DEPLOY_ENVIRONMENT.replaceAll(':', '%3A')}`;
 /** The default `cdk bootstrap` qualifier; the portfolio uses the default bootstrap. */
 const BOOTSTRAP_QUALIFIER = 'hnb659fds';
-const BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'];
+export const BOOTSTRAP_ROLE_KINDS = ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'];
 
 export interface GithubDeployStackProps extends StackProps {
   /**
