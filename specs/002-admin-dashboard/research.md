@@ -183,6 +183,9 @@ limited, in both bootstraps.
      - a cleared `refreshing_until`.
   3. A request that loses the election, or gets `40001`, carries on with the session's current role.
   4. A failed refresh revokes the session.
+  5. Known limit: if KMS fails while encrypting a rotated refresh token, the new token is lost and
+     Cognito may already have retired the old one, so the next refresh can fail and revoke the session; the
+     admin signs in again.
 - **Rationale**: the API calls nothing with the access token; it only needs a proof every 15 minutes
   that the user is still enabled and still `admin`. Storing less is safer.
 - **Alternative**: store both tokens encrypted. Open question J decides.
@@ -209,6 +212,11 @@ limited, in both bootstraps.
   - `/api/v1/*`, `/api/auth/session` and `/api/auth/logout` accept only the cookie;
   - `/api/mcp/*` accepts only a bearer;
   - the wrong kind, or both, answers 400.
+- **Order of checks on a cookie request**: access declaration, credential kind, then on writes the
+  `Origin` and a present `X-CSRF-Token` (all before any database call). Then the session is read and
+  its state checked, and on writes the token is compared with the session's. Only then the 15-minute
+  role refresh, the last-seen write and the route's permission. A write refused for its Origin or
+  CSRF token therefore never calls Cognito or writes to the database.
 - **Verified by**: the tests listed under SR-02, SR-19, SR-21 and SR-23 in [tasks.md](./tasks.md).
 
 ## R9. New dependencies (constitution VIII)

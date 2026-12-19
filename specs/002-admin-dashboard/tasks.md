@@ -24,12 +24,12 @@ nothing here is deployed before then; see "Open decisions" below.
 | #38 | `auth/application/`, ports, `test/fakes/` | T043 (ports and fakes), T045 to T048 | open, stacked on #37 |
 | #39 | Guard, cookies, CSRF and `Origin`, auth controller, route check, not-configured wiring | T044, T045, T047, T050 to T054 | open, stacked on #38 |
 | #40 | Cognito, `jose`, Drizzle session store, schema, KMS, DSQL connection, AWS settings | T032 (partly), T035, T039, T043, T046, T056 | open, stacked on #39 |
-| #41 | `api-ci.yml` | T007 | open, base #35 |
-| #23 | This specification | | open, base #35 |
+| #41 | `api-ci.yml` | T007 | merged into #35 |
+| #23 | This specification | | merged into #35 |
+| #42 | Strict zod schemas for the auth routes' query parameters (FR-037) | T044, T045 (query part) | open, stacked on #40 |
 
-Merge order: #41 first (so every later PR runs the API checks), #23 at any time, then #37, #38, #39
-and #40 (each is retargeted to the integration branch when the one before it merges), and #35 into
-`main` last.
+Merge order: #37, #38, #39, #40 and #42 (each is retargeted to the integration branch when the one
+before it merges), then #35 into `main` last.
 
 Built differently from the text below, and kept:
 - T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
@@ -50,6 +50,11 @@ Built differently from the text below, and kept:
 - T054: the matrix covers anonymous, idle, expired and revoked sessions and the wrong credential kind
   on every route; the permission no role holds is tested on a fixture route in `session.guard.test.ts`.
   The 100-request test counts session store calls; with no credential no port is called, KMS included.
+- FR-054: sign-in's session write and sign-out's revoke retry a conflict like the role refresh does
+  (`auth/application/conflict-retry.ts`, 3 attempts, conflicts only), added to #38.
+- FR-037: `GET /api/auth/login` validates its query with `ZodQueryPipe` (400 `invalid_query`); the
+  callback parses `code` and `state` with a strict schema and sends any mismatch, Cognito's `?error=`
+  answer included, to the failure redirect (#42).
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
@@ -182,6 +187,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
   A direct request to the origin must be refused. The script prints only pass or fail and status codes. → a unit test of the script against a local fake server
 - [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 8) and runs the check. Record the output and the cold-start time in the PR, and mark open question H decided in spec.md → all rows `ok`
+- [ ] T073 After the API's first deploy, add a daily dependency vulnerability check over the root `package-lock.json` (site and API) and `infra/package-lock.json`: a scheduled morning run, plus `workflow_dispatch`, that fails when a known vulnerability affects a pinned version. It adds a daily run to the Dependabot alerts (SR-11) → the run passes on the current lockfiles; started by hand on a scratch branch with a known-vulnerable pinned version, it fails
 
 ### PR 1.9: Fallback H(b), only if T025 fails for option (a)
 
@@ -306,7 +312,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 - [x] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
 - [x] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered as the app guard in `auth/auth.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
 - [x] T051 The route check (built as a test, see Progress), also run alone as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
-- [x] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403; a wrong value → 403; a wrong `Origin` → 403; valid → 200
+- [x] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403 with no session lookup; a wrong value → 403 with no Cognito call and no session write; a wrong `Origin` → 403; valid → 200
 - [x] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
 - [x] T054 The access-control matrix over every route (FR-030, SR-05, SR-23) → test:
   - each route is called anonymous, with an expired, idle and revoked session, with the wrong credential kind, and with a test-only permission that no role holds;
@@ -366,7 +372,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 | SR-08 | yes | `infra/` stacks and bootstrap templates | T014 (with cdk-nag), T015, T016, T031 and T038 assertions; T018 negative checks |
 | SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
 | SR-10 | partly | `infra/lib/api-stack.ts` (MFA, concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
-| SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects |
+| SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects; T073 daily vulnerability check |
 | SR-12 | yes | `.github/workflows/secret-scan.yml`; `config/config.ts` (never prints values) | T029 gitleaks on every PR; T072 test; **Owner** confirms secret scanning and push protection are on |
 | SR-13 | deferred | no stored user text and no MCP tools yet |  |
 | SR-14 | yes | `drizzle-session-store.ts` (audit row in the same transaction); grants in `platform/db/migrations/` | T037 and T056 tests |

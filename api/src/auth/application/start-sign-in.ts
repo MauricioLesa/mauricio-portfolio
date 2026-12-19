@@ -1,4 +1,4 @@
-import { toBase64Url } from '../../shared/domain/encoding.js';
+import { base64UrlLength, toBase64Url } from '../../shared/domain/encoding.js';
 import type { Clock } from '../../shared/application/ports/clock.js';
 import type { RandomSource } from '../../shared/application/ports/random-source.js';
 import { safeReturnTo } from '../domain/return-to.js';
@@ -14,7 +14,10 @@ export interface SignInRequest {
 }
 
 /** Bytes of randomness in `state`, `nonce` and the PKCE verifier, written as unpadded base64url. */
-export const RANDOM_VALUE_BYTES = 32;
+const RANDOM_VALUE_BYTES = 32;
+
+/** Length of `state`, `nonce` and the PKCE verifier as written. */
+export const RANDOM_VALUE_LENGTH = base64UrlLength(RANDOM_VALUE_BYTES);
 
 /** Starts a sign-in: fresh state, nonce and PKCE verifier, and the provider URL. Writes nothing (FR-023). */
 export class StartSignIn {

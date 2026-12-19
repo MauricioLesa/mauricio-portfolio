@@ -1,7 +1,8 @@
 /** Where a signed-in user lands when no valid return path was given. */
 export const DEFAULT_RETURN_TO = '/admin';
 
-const MAX_RETURN_TO_LENGTH = 512;
+/** The longest return path accepted. */
+export const MAX_RETURN_TO_LENGTH = 512;
 const ADMIN_PATH = /^\/admin(?:[/?#]|$)/;
 const UNSAFE_CHARACTERS = /[\\\s\u0000-\u001f\u007f]/;
 /** A `.` or `..` segment, plain or percent-encoded, which the browser would resolve out of `/admin`. */
