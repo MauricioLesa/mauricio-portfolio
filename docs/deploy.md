@@ -98,7 +98,7 @@ Secrets (2, environment `AWS deploy`):
 | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::123456789012:role/GithubDeployStack-DeployRole…` | The `DeployRoleArn` output of step 1 |
 | `BUDGET_ALERT_EMAIL` | `you@example.com` | Recipient of the AWS Budget alerts (FR-033); kept out of the public repo |
 
-Variables (7: `SITE_URL` in the repository, the other six in environment `AWS deploy`; the optional ones are repository variables):
+Variables (`SITE_URL` and the two optional API ones in the repository, the other six in environment `AWS deploy`):
 
 | Name | Example | What it is |
 | --- | --- | --- |

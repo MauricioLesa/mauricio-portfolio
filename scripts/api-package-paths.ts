@@ -1,6 +1,8 @@
 // Pure helpers for scripts/package-api-lambda.ts: which installed packages the API needs at run
 // time, and which paths may be in its package.
 
+import { ENV_FILE_PATTERN } from './package-guards';
+
 /** The parts of a package-lock.json (v3) entry this file reads. */
 export interface LockEntry {
   readonly dependencies?: Record<string, string>;
@@ -65,13 +67,24 @@ export function packagePathOf(lockPath: string, workspace: string): string {
   return lockPath.startsWith(`${workspace}/`) ? lockPath.slice(workspace.length + 1) : lockPath;
 }
 
-const ENV_FILE = /(^|\/)\.env(\.|$)/;
+/** Lists the package paths two lock paths would both be copied to, e.g. `api/node_modules/zod` and `node_modules/zod`. */
+export function findPackagePathClashes(lockPaths: readonly string[], workspace: string): string[] {
+  const seen = new Set<string>();
+  const clashes = new Set<string>();
+  for (const lockPath of lockPaths) {
+    const packagePath = packagePathOf(lockPath, workspace);
+    if (seen.has(packagePath)) clashes.add(packagePath);
+    seen.add(packagePath);
+  }
+  return [...clashes];
+}
+
 const ALLOWED_TOP_LEVEL = ['dist/', 'node_modules/'];
 const ALLOWED_FILES = ['run.sh', 'package.json'];
 
 /** Lists the package paths that may not ship: anything outside dist/, node_modules/, run.sh and package.json, and any `.env` file. */
 export function findDisallowedApiPackagePaths(packagePaths: readonly string[]): string[] {
   return packagePaths.filter(
-    (path) => ENV_FILE.test(path) || !(ALLOWED_FILES.includes(path) || ALLOWED_TOP_LEVEL.some((dir) => path.startsWith(dir))),
+    (path) => ENV_FILE_PATTERN.test(path) || !(ALLOWED_FILES.includes(path) || ALLOWED_TOP_LEVEL.some((dir) => path.startsWith(dir))),
   );
 }

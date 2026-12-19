@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   findDisallowedApiPackagePaths,
+  findPackagePathClashes,
   packagePathOf,
   productionDependencyPaths,
   type LockEntry,
@@ -47,6 +48,13 @@ describe('packagePathOf', () => {
   it('puts the workspace’s own and the hoisted node_modules at the package root', () => {
     expect(packagePathOf('api/node_modules/zod', 'api')).toBe('node_modules/zod');
     expect(packagePathOf('node_modules/a/node_modules/c', 'api')).toBe('node_modules/a/node_modules/c');
+  });
+});
+
+describe('findPackagePathClashes', () => {
+  it('finds the API’s own copy and the hoisted copy of the same package', () => {
+    expect(findPackagePathClashes(['api/node_modules/zod', 'node_modules/zod', 'node_modules/jose'], 'api')).toEqual(['node_modules/zod']);
+    expect(findPackagePathClashes(['api/node_modules/zod', 'node_modules/jose'], 'api')).toEqual([]);
   });
 });
 

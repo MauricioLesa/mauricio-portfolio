@@ -26,7 +26,8 @@ Expected:
 ### First deploy (owner, in order)
 
 1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase, for example to 100.
+   an increase, for example to 100. The API's first deploy waits for it: the API reserves its own
+   concurrency (FR-067), and AWS keeps 10 executions unreserved.
 2. **Site bootstrap limits.** From `infra/`:
    `npx cdk bootstrap --template bootstrap/site.yaml --profile dev aws://<account>/us-east-2`.
    Then run the site's Deploy workflow once; it must still succeed.
@@ -44,6 +45,7 @@ Expected:
    - Environment `AWS deploy API`: deployment branches `main` only, required reviewer yourself,
      secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`.
    - Repository variable `API_ORIGIN_SECRET_VERSION`: the version step 5 printed.
+   - Repository variable `API_RESERVED_CONCURRENCY`: the API's reserved executions, for example 5 (needs step 1).
 7. **Deploy the API.** Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
 8. **Route the site to it.** Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's
    Deploy.
@@ -103,7 +105,7 @@ Locally, PostgreSQL waits on row locks instead of raising `40001`.
    4. Set the Cognito settings for Deploy API and run it. Then sign in at `/admin`: set your
       password and scan the QR code with an authenticator app.
 6. Run the site's Deploy (CSP, `/admin` behavior and page).
-7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
+7. To change the API's reserved concurrency, set `API_RESERVED_CONCURRENCY` and run Deploy API.
 8. **Check.**
    `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>`.
    - For the signed-in rows, the script asks for your session cookie at a hidden prompt; copy it

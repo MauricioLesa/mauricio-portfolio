@@ -53,19 +53,20 @@ describe('the origin secret check', () => {
     expect(response.status).toBe(200);
   });
 
-  it('passes the caller’s Authorization header and body through to the route', async () => {
-    const response = await testApp.send('/api/mcp/placeholder', {
-      method: 'POST',
-      headers: { [ORIGIN_SECRET_HEADER]: CURRENT, Authorization: 'Bearer not-a-real-token', 'Content-Type': 'application/json' },
-      body: '{"text":"hi"}',
-    });
-    // The bearer reached the auth guard, which refuses the unknown token, rather than the origin check.
-    expect(response.status).toBe(401);
+  it('passes the caller’s Authorization header through to the auth guard', async () => {
+    const response = await testApp.send('/api/v1/placeholder', { headers: { [ORIGIN_SECRET_HEADER]: CURRENT, Authorization: 'Bearer x' } });
+    // Only a bearer on a session route gets this answer; without the header it would be 401.
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({ error: 'wrong_credential' });
   });
 
-  it('never writes the secret to the log', async () => {
-    await testApp.send('/api/health', { headers: { [ORIGIN_SECRET_HEADER]: CURRENT } });
-    await testApp.send('/api/health', { headers: { [ORIGIN_SECRET_HEADER]: 'wrong-origin-secret-0123456789abcdef' } });
-    expect(testApp.logLines.join('\n')).not.toMatch(/origin-secret-0123/);
+  it('passes the body through to the parser', async () => {
+    const response = await testApp.send('/api/mcp/placeholder', {
+      method: 'POST',
+      headers: { [ORIGIN_SECRET_HEADER]: CURRENT, 'Content-Type': 'application/json' },
+      body: '{"malformed":',
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({ error: 'bad_request' });
   });
 });

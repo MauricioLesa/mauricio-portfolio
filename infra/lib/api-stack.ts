@@ -58,8 +58,11 @@ export interface ApiStackProps extends StackProps {
   readonly auth?: ApiAuthSettings;
   /** The git commit the health route reports. */
   readonly commit?: string;
-  /** Reserved concurrency (FR-067); unset when absent, since 0 would throttle every request. */
-  readonly reservedConcurrency?: number;
+  /**
+   * Reserved concurrency (FR-067), from 1: the function URL is public, so a flood of refused requests
+   * must not take the site's executions. Needs the account's concurrency quota raised first (AWS keeps 10 unreserved).
+   */
+  readonly reservedConcurrency: number;
   /** Lambda code: a zip written by `npm run package:api-lambda`. Overridable for tests. */
   readonly lambdaCodePath?: string;
 }
@@ -75,8 +78,8 @@ export class ApiStack extends Stack {
 
     if (!/^https:\/\/[^/]+$/.test(props.siteOrigin)) throw new Error(`siteOrigin must be https://<host> (got ${props.siteOrigin})`);
     const { reservedConcurrency } = props;
-    if (reservedConcurrency !== undefined && (!Number.isInteger(reservedConcurrency) || reservedConcurrency < 1)) {
-      throw new Error(`reservedConcurrency must be a whole number from 1, or unset (got ${reservedConcurrency})`);
+    if (!Number.isInteger(reservedConcurrency) || reservedConcurrency < 1) {
+      throw new Error(`reservedConcurrency must be a whole number from 1 (got ${reservedConcurrency})`);
     }
 
     // FR-056: 30-day retention, like the site's logs.

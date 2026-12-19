@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ORIGIN_SECRET_HEADER } from '../lib/api-origin';
 import { API_FUNCTION_NAME, ApiStack, type ApiStackProps } from '../lib/api-stack';
 
 type Resource = { Type: string; Properties: Record<string, unknown> };
@@ -16,6 +17,7 @@ function synth(overrides: Partial<ApiStackProps> = {}): Template {
     env: { region: 'us-east-2' },
     siteOrigin: 'https://site.example',
     originSecretVersions: { current: 2 },
+    reservedConcurrency: 5,
     lambdaCodePath: codeDir,
     ...overrides,
   });
@@ -105,17 +107,22 @@ describe('ApiStack', () => {
     expect(Object.keys(template.toJSON().Outputs as object)).toContain('ApiOriginDomain');
   });
 
-  it('reserves no concurrency unless asked, and the given value when it is (FR-067)', () => {
-    expect(resourcesOf(template, 'AWS::Lambda::Function')[0]!.Properties.ReservedConcurrentExecutions).toBeUndefined();
-    const reserved = synth({ reservedConcurrency: 5 });
-    expect(resourcesOf(reserved, 'AWS::Lambda::Function')[0]!.Properties.ReservedConcurrentExecutions).toBe(5);
+  it('reserves the given concurrency (FR-067)', () => {
+    expect(resourcesOf(template, 'AWS::Lambda::Function')[0]!.Properties.ReservedConcurrentExecutions).toBe(5);
   });
 
-  it.each([0, -1, 2.5])('refuses reservedConcurrency %s, since 0 would throttle every request', (value) => {
+  it.each([0, -1, 2.5, Number.NaN])('refuses reservedConcurrency %s: 0 would throttle every request, and none is not allowed', (value) => {
     expect(() => synth({ reservedConcurrency: value })).toThrow(/reservedConcurrency/);
   });
 
   it.each(['http://site.example', 'https://site.example/', 'https://site.example/admin'])('refuses siteOrigin %s', (siteOrigin) => {
     expect(() => synth({ siteOrigin })).toThrow(/siteOrigin/);
+  });
+});
+
+describe('the origin secret header', () => {
+  it('has the name the API checks', () => {
+    const middleware = readFileSync(join(__dirname, '..', '..', 'api', 'src', 'platform', 'http', 'origin-secret.middleware.ts'), 'utf8');
+    expect(middleware).toContain(`export const ORIGIN_SECRET_HEADER = '${ORIGIN_SECRET_HEADER}';`);
   });
 });

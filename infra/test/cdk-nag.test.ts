@@ -27,6 +27,7 @@ describe('cdk-nag AwsSolutions', () => {
       env: { region: 'us-east-2' },
       siteOrigin: 'https://site.example',
       originSecretVersions: { current: 1 },
+      reservedConcurrency: 5,
       lambdaCodePath: codeDir,
     });
     expect(findings(stack)).toEqual([]);

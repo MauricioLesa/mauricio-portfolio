@@ -1,6 +1,7 @@
 // package-lambda refuses a package that holds any of these: secrets, local drafts, tests, sources, the API or agent files.
 
-const ENV_FILE_PATTERN = /(^|\/)\.env(\.|$)/;
+/** A `.env` or `.env.*` file anywhere in a package path. */
+export const ENV_FILE_PATTERN = /(^|\/)\.env(\.|$)/;
 // The API workspace, as a folder or as the workspace link npm puts in node_modules.
 const FORBIDDEN_TOP_LEVEL_DIRS = ['drafts-later/', 'tests/', 'src/', 'api/', 'node_modules/mauricio-portfolio-api/', '.claude/'];
 

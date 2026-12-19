@@ -123,7 +123,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - `ORIGIN_SECRET` (and `ORIGIN_SECRET_PREVIOUS` during a rotation) from the SSM parameter `/portfolio/api-origin-secret`, by version, from context `originSecretVersion` (and `originSecretPreviousVersion`).
 
   → CDK assertions on the auth type and the dynamic references
-- [x] T013 [P] `apiReservedConcurrency` context (its own key; `reservedConcurrency` is the site's): leave the property unset when the context is absent (0 would throttle every request); output `ApiOriginDomain` (FR-067) → CDK assertions: no reserved concurrency when absent; the set value when given
+- [x] T013 [P] `apiReservedConcurrency` context or `API_RESERVED_CONCURRENCY` (its own key; `reservedConcurrency` is the site's), required and from 1: the function URL is public, so the API must not share the site's executions; output `ApiOriginDomain` (FR-067) → CDK assertions: the set value; 0, fractions and none refused
 - [x] T014 [P] CDK assertions: no `*` action, named resources, role path and boundary, retention, tags, outputs. Add `cdk-nag` (AwsSolutions pack) to the API and Cognito stacks' tests, with each acknowledgement justified inline (SR-08) → `infra/test/cdk-nag.test.ts`
 
 ### PR 1.5: Deploy separation
@@ -171,7 +171,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - manual start only, `main` only;
   - calls `api-ci.yml`;
   - a build job with no `id-token` that uploads `api.zip`;
-  - a deploy job in environment `AWS deploy API` with `id-token: write`, running `npm ci --prefix infra --ignore-scripts` and `cdk deploy ApiStack --app "npx tsx bin/api.ts" -c "distributionId=$SITE_DISTRIBUTION_ID"`;
+  - a deploy job in environment `AWS deploy API` with `id-token: write`, running `npm ci --prefix infra --ignore-scripts` and `cdk deploy ApiStack --app "npx tsx bin/api.ts"`, with `SITE_URL`, `API_ORIGIN_SECRET_VERSION`, `API_ORIGIN_SECRET_PREVIOUS_VERSION` and `API_RESERVED_CONCURRENCY` from repository variables;
   - concurrency group `deploy-api`; SHA pins.
 
   → workflow lint; the SHA-pin check covers it
@@ -430,7 +430,6 @@ Every PR merges into the integration branch (see "Branches and progress"), never
 
 - **Stage 1**:
   - PRs merge in order 1.1 → 1.8; 1.2 and 1.3 can swap.
-  - 1.6 merges before the owner's bootstrap step 2, so the site deploy outputs `DistributionId`.
   - 1.9 only if 1.8 fails.
 - **Stage 2**: its API code is already in five stacked PRs (#36 to #40); its infrastructure PRs and
   deployed checks need stage 1's exit.

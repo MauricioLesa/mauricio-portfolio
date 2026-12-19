@@ -35,9 +35,9 @@ code that depends on them merges.
 ## R3. Values the two stacks exchange
 
 - **Decision**: deploy-time values, never cross-stack references.
-  - The site stack outputs `DistributionId`; the owner stores it as the repository variable
-    `SITE_DISTRIBUTION_ID`, and `deploy-api.yml` passes it as context `distributionId` (the API
-    origin's invoke permission names the distribution).
+  - The API needs nothing from the site stack: its function URL is public and checks the origin
+    secret (R14). Both stacks read the secret's version from the repository variables
+    `API_ORIGIN_SECRET_VERSION` and `API_ORIGIN_SECRET_PREVIOUS_VERSION`.
   - The API stack outputs `ApiOriginDomain`; the owner stores it as `API_ORIGIN_DOMAIN`, and the
     site's `deploy.yml` passes it as context `apiOriginDomain`. When it is unset, the site stack adds
     no API behaviors, so site deploys keep working before the API exists.
@@ -402,7 +402,9 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   1. Store a new value: `put-parameter --overwrite` prints the new version, n+1.
   2. Set the repository variables `API_ORIGIN_SECRET_VERSION=n+1` and
      `API_ORIGIN_SECRET_PREVIOUS_VERSION=n`, then deploy the API. It accepts both values.
-  3. Deploy the site. CloudFront now sends version n+1.
+  3. Once the API deploy has succeeded, deploy the site. CloudFront now sends version n+1. Both
+     deploys read the same variable, so a site deploy between steps 2 and 3 while the API deploy
+     failed would send a value the API refuses: until step 3, deploy the site only after the API.
   4. Clear `API_ORIGIN_SECRET_PREVIOUS_VERSION` and deploy the API again. Only n+1 is accepted.
 
   A pinned version makes each step a template change, so CloudFormation resolves it again; an

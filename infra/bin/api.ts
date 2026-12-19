@@ -5,7 +5,7 @@ import { ApiStack, type ApiAuthSettings } from '../lib/api-stack';
 import { contextOrEnv, siteUrlSetting } from '../lib/app-settings';
 
 // A CDK app of its own, synthesised with the `papi` bootstrap, so the API deploy can't touch the site's stacks.
-//   npx cdk deploy ApiStack --app "npx tsx bin/api.ts" -c siteUrl=https://<site> -c originSecretVersion=<n>
+//   npx cdk deploy ApiStack --app "npx tsx bin/api.ts" -c siteUrl=https://<site> -c originSecretVersion=<n> -c apiReservedConcurrency=<n>
 const app = new App();
 
 const siteUrl = siteUrlSetting(app);
@@ -33,8 +33,11 @@ if (missingAuth.length > 0 && missingAuth.length < authValues.length) {
 }
 const auth = missingAuth.length === 0 ? (Object.fromEntries(authValues) as unknown as ApiAuthSettings) : undefined;
 
-// Its own key: cdk.json's reservedConcurrency is the site's. A number from cdk.json, or a string from -c; unset → none reserved.
-const reservedConcurrencySetting: unknown = app.node.tryGetContext('apiReservedConcurrency');
+// Required (FR-067). Its own key: cdk.json's reservedConcurrency is the site's.
+const reservedConcurrency = contextOrEnv(app, 'apiReservedConcurrency', 'API_RESERVED_CONCURRENCY');
+if (reservedConcurrency === undefined) {
+  throw new Error('Set apiReservedConcurrency (after the Lambda concurrency quota increase, quickstart step 1).');
+}
 
 new ApiStack(app, 'ApiStack', {
   env: { region: 'us-east-2' },
@@ -42,6 +45,6 @@ new ApiStack(app, 'ApiStack', {
   originSecretVersions: { current, previous },
   auth,
   commit: contextOrEnv(app, 'commit', 'GITHUB_SHA'),
-  reservedConcurrency: reservedConcurrencySetting === undefined ? undefined : Number(reservedConcurrencySetting),
+  reservedConcurrency: Number(reservedConcurrency),
   description: 'Mauricio portfolio: the API (NestJS on Lambda with the Web Adapter), reached through the site CloudFront',
 });

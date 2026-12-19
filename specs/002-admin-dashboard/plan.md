@@ -141,7 +141,7 @@ infra/
 ├── bin/api.ts             # new CDK app for ApiStack, synthesiser qualifier `papi`
 ├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL
 ├── bin/auth.ts, lib/auth-stack.ts  # new: Cognito pool and clients, a CDK app of its own (R6)
-├── lib/portfolio-stack.ts # changed: API behaviors, /admin behavior, CSP headers, DistributionId output
+├── lib/portfolio-stack.ts # changed: API behaviors with the origin secret, /admin behavior, CSP headers
 ├── lib/github-deploy-stack.ts  # changed: API deploy role, then migration role
 └── test/
 .github/workflows/
@@ -166,8 +166,8 @@ features.
 
 **In scope**:
 - FR-001, FR-004 (API response headers), FR-005, FR-010 to FR-014;
-- FR-036 (no CORS headers only), FR-037 (placeholder input), FR-067 (setting left unset until the
-  quota is raised).
+- FR-036 (no CORS headers only), FR-037 (placeholder input), FR-067 (required: the first API deploy
+  waits for the quota increase).
 
 Security requirements touched: SR-04, SR-08 (deploy chains), SR-11, SR-12 (secret scan), SR-16.
 
@@ -187,14 +187,15 @@ tested:
 | 1.3 | Lambda packaging and local smoke test | T009–T010 |
 | 1.4 | `ApiStack` (Lambda, origin secret per H(b), logs) with CDK tests and cdk-nag | T011–T014, T026–T027 |
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
-| 1.6 | Site stack: the four API behaviors ahead of `/api/*`, `DistributionId` output | T019–T021 |
+| 1.6 | Site stack: the four API behaviors ahead of `/api/*`, with the origin secret header | T019–T021 |
 | 1.7 | `deploy-api.yml` and `docs/deploy-api.md` | T022–T023 |
 | 1.8 | Echo route and `bearerReceived`, deployed origin check (open question H); after that first deploy, the daily dependency vulnerability check | T068, T024–T025, T073 |
 | 1.9 | Folded into 1.4: open question H was decided for (b) before the first deploy | T026–T028 |
 
 **Owner's manual steps, in order** (commands in [quickstart.md](./quickstart.md)):
 
-1. Request a Lambda concurrency quota increase for us-east-2. It takes days, and stage 2 needs it
+1. Request a Lambda concurrency quota increase for us-east-2. It takes days, and the API's first
+   deploy needs it: the API must reserve its own concurrency, since its function URL is public
    (FR-067).
 2. Re-bootstrap the default qualifier with `infra/bootstrap/site.yaml`. The site deploy role can
    then no longer act on the API's stacks. Run the site's Deploy once to confirm it still works.
@@ -205,8 +206,8 @@ tested:
 5. In GitHub:
    - create the `AWS deploy API` environment: deployment branches `main` only, yourself as required
      reviewer, secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`;
-   - set the repository variable `SITE_DISTRIBUTION_ID` (the site stack's `DistributionId` output
-     after step 2's deploy).
+   - store the origin secret in SSM and set the repository variables `API_ORIGIN_SECRET_VERSION`
+     and `API_RESERVED_CONCURRENCY` (quickstart.md).
 6. Run the Deploy API workflow, and note the `ApiOriginDomain` output.
 7. Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's Deploy, which adds the API
    behaviors.
@@ -295,7 +296,7 @@ hold their infrastructure, migration and deploy tasks. See "Branches and progres
 5. Deploy `PortfolioAuthStack`, create your admin user and add it to `admin` (CLI commands in
    quickstart.md), run Deploy API with the Cognito settings, then sign in at `/admin` and enrol TOTP.
 6. Run the site's Deploy (CSP, `/admin` behavior and page).
-7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
+7. To change the API's reserved concurrency, set `API_RESERVED_CONCURRENCY` and run Deploy API.
 8. Run `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>` and
    review the result with T067's PR.
 

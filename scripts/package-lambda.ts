@@ -17,9 +17,10 @@
  * script fails if one shows up. It also fails without public/cv.pdf, so a deploy never ships without
  * the CV: run `npm run cv:pdf` before `next build`.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { copyWithoutSymlinks } from './copy-without-symlinks';
+import { listRegularFiles } from './list-files';
 import { findForbiddenPackagePaths } from './package-guards';
 import { findWrongCanonicals, hasAnyCanonical } from './site-url-check';
 import { writeZipWithModes } from './zip-with-modes';
@@ -34,18 +35,6 @@ const zipPath = join(buildDir, 'lambda.zip');
 function fail(message: string): never {
   console.error(`package-lambda: ${message}`);
   process.exit(1);
-}
-
-/** Lists every file under `dir`; exits if it finds a link or other non-regular entry. */
-function listFiles(dir: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) files.push(...listFiles(full));
-    else if (entry.isFile()) files.push(full);
-    else fail(`unexpected non-regular file ${full}`);
-  }
-  return files;
 }
 
 /** Copies a build folder into the package with symlinks replaced by real files; exits on error. */
@@ -75,7 +64,12 @@ if (existsSync(join(root, 'public'))) copyIntoPackage(join(root, 'public'), join
 writeFileSync(join(outDir, 'run.sh'), '#!/bin/bash\nexec node server.js\n', { mode: 0o755 });
 
 // --- 2. Guard against leaking private files ------------------------------------------------------
-const files = listFiles(outDir).sort();
+let files: string[] = [];
+try {
+  files = listRegularFiles(outDir).sort();
+} catch (error) {
+  fail((error as Error).message);
+}
 const rel = (file: string) => relative(outDir, file).split(sep).join('/');
 const leaked = findForbiddenPackagePaths(files.map(rel));
 if (leaked.length > 0) fail(`refusing to package private files:\n  ${leaked.join('\n  ')}`);
