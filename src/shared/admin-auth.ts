@@ -3,9 +3,14 @@ import { z } from 'zod';
 // The API's sign-in routes and cookies as the admin pages use them (contract: api-stages-1-2.md, Stage 2).
 
 export const ADMIN_PATH = '/admin';
+export const SIGNED_OUT_PATH = '/admin/signed-out';
+/** The `reason` the API's callback adds to SIGNED_OUT_PATH when a sign-in fails. */
+export const SIGN_IN_FAILED_REASON = 'signin_failed';
 export const LOGIN_URL = '/api/auth/login';
+export const CALLBACK_URL = '/api/auth/callback';
 export const SESSION_URL = '/api/auth/session';
 export const LOGOUT_URL = '/api/auth/logout';
+export const SESSION_COOKIE = '__Host-session';
 export const CSRF_COOKIE = '__Host-csrf';
 export const CSRF_HEADER = 'X-CSRF-Token';
 
