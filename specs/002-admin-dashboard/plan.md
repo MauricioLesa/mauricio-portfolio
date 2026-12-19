@@ -139,7 +139,8 @@ infra/
 ├── bootstrap/site.yaml    # new: the default bootstrap template with the site deploy limits
 ├── bootstrap/api.yaml     # new: the `papi` bootstrap template (toolkit stack CDKToolkitApi)
 ├── bin/api.ts             # new CDK app for ApiStack, synthesiser qualifier `papi`
-├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL, Cognito
+├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL
+├── bin/auth.ts, lib/auth-stack.ts  # new: Cognito pool and clients, a CDK app of its own (R6)
 ├── lib/portfolio-stack.ts # changed: API behaviors, /admin behavior, CSP headers, DistributionId output
 ├── lib/github-deploy-stack.ts  # changed: API deploy role, then migration role
 └── test/
@@ -291,8 +292,8 @@ hold their infrastructure, migration and deploy tasks. See "Branches and progres
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.
 4. Run Deploy API again and approve the migration job when it waits.
-5. After the Cognito PR, run Deploy API. Create your admin user (console or the CLI command in
-   quickstart.md), add it to the `admin` group, then sign in at `/admin` and enrol TOTP.
+5. Deploy `PortfolioAuthStack`, create your admin user and add it to `admin` (CLI commands in
+   quickstart.md), run Deploy API with the Cognito settings, then sign in at `/admin` and enrol TOTP.
 6. Run the site's Deploy (CSP, `/admin` behavior and page).
 7. When the quota increase is granted, set the API's `reservedConcurrency` context and deploy.
 8. Run `npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>` and

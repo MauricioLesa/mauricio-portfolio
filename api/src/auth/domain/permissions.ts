@@ -6,7 +6,7 @@ export type Role = (typeof ROLES)[number];
 export const PERMISSIONS = ['placeholder:read', 'placeholder:write'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-/** The Cognito group that grants the admin role. */
+/** The Cognito group that grants the admin role; infra/lib/auth-stack.ts creates it. */
 export const ADMIN_GROUP = 'admin';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {

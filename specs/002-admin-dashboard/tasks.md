@@ -132,7 +132,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - the API execution policy is an allow list scoped to `portfolio-api-*` and `/portfolio-api/`;
   - creating or changing roles requires the permissions boundary;
   - `iam:PassRole` is limited to Lambda;
-  - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi` and `GithubDeployStack`;
+  - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi`, `GithubDeployStack` and `PortfolioAuthStack`;
   - the boundary policy is named outside `portfolio-api-*`, and changing or removing it is explicitly denied;
   - the site guardrail denies Lambda, logs, SSM, DSQL, Cognito, IAM, PassRole and Secrets Manager on API resources.
 
@@ -146,7 +146,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   → CDK assertions on the trust condition and the policy
 - [ ] T017 Extend the existing environment-name test so each workflow's `environment:` matches its role's trust subject (SR-11) → infra test
 - [ ] T018 `docs/deploy-api.md`: the two bootstrap commands, and the one-time negative checks:
-  - with the site deploy role's credentials, `cdk deploy ApiStack` and `cdk deploy GithubDeployStack` are denied;
+  - with the site deploy role's credentials, `cdk deploy ApiStack`, `cdk deploy GithubDeployStack` and `cdk deploy PortfolioAuthStack` are denied;
   - with the API deploy role's credentials, `cdk deploy PortfolioStack` is denied.
   - the owner's own redeploy of `GithubDeployStack` still succeeds with the guardrail in place (CloudFormation may keep using the execution role the stack was last deployed with; the roles in that stack stay outside `/portfolio-api/` so the guardrail doesn't block them).
 
@@ -272,9 +272,9 @@ code was removed. The tasks keep their IDs.
 
 ### PR 2.4: Cognito
 
-- [ ] T040 In current AWS documentation and pricing, confirm the pool tier needed for managed login and passkeys, its free monthly active users, and the minimum refresh token lifetime; record them in research R6 (SC-005) → review
-- [ ] T041 `ApiStack`: a user pool (self-signup off, email sign-in, MFA required with TOTP, prevent user existence errors, deletion protection), the group `admin`, and a managed login domain (FR-020, FR-021, SR-10) → CDK assertions on MFA, self-signup and the group
-- [ ] T042 Two app clients, production and local: public with PKCE, no secret, exact callback and sign-out URLs from context, scopes `openid email`, lifetimes per research R6 with the refresh token at Cognito's minimum (FR-022) → CDK assertions: no localhost URL on the production client; no client secret
+- [x] T040 In current AWS documentation and pricing, confirm the pool tier needed for managed login and passkeys, its free monthly active users, and the minimum refresh token lifetime; record them in research R6 (SC-005) → review
+- [x] T041 `PortfolioAuthStack`, a CDK app of its own (`infra/bin/auth.ts`): a user pool on Essentials (self-signup off, email sign-in, MFA required with TOTP only, deletion protection and retain), the group `admin`, and a managed login version 2 prefix domain (FR-020, FR-021, SR-10) → CDK assertions on MFA, self-signup and the group
+- [x] T042 Two app clients, production and local: public with PKCE, no secret, exact callback and sign-out URLs from context, scopes `openid email`, prevent user existence errors, lifetimes per research R6 (5-minute access and ID tokens, refresh at Cognito's minimum of 60 minutes) (FR-022) → CDK assertions: each client has only its own exact URLs; no client secret; code grant and scopes exact
 
 ### PR 2.5: Sign-in flow and sessions
 
@@ -373,7 +373,7 @@ code was removed. The tasks keep their IDs.
 | SR-07 | deferred | personal access tokens are not planned yet |  |
 | SR-08 | yes | `infra/` stacks and bootstrap templates | T014 (with cdk-nag), T015, T016 and T031 assertions; T018 negative checks |
 | SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
-| SR-10 | partly | `infra/lib/api-stack.ts` (MFA, concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
+| SR-10 | partly | `infra/lib/auth-stack.ts` (MFA), `infra/lib/api-stack.ts` (concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
 | SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects; T073 daily vulnerability check |
 | SR-12 | yes | `.github/workflows/secret-scan.yml`; `config/config.ts` (never prints values) | T029 gitleaks on every PR; T072 test; **Owner** confirms secret scanning and push protection are on |
 | SR-13 | deferred | no stored user text and no MCP tools yet |  |
@@ -404,6 +404,10 @@ Found while comparing these documents with PRs #35 to #41; none is decided yet.
   from `main`, but the integration branch reaches `main` last, while T025, T065 and T067 need
   deployed checks before then.
 - **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
+- **Local sign-in.** The local Cognito client calls back to `http://localhost:3000/api/auth/callback`,
+  but the API accepts only an https `COGNITO_REDIRECT_URI`, and `next dev` has no route from
+  `/api/*` to the API on port 4000. Allowing `http:` for loopback hosts and adding that route would
+  make local sign-in work.
 - **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements in one file
   (two `CREATE TABLE` and a plain `CREATE UNIQUE INDEX`), none with `IF NOT EXISTS`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
   needs `CREATE UNIQUE INDEX ASYNC`.

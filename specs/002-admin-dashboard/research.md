@@ -67,7 +67,7 @@ limited, in both bootstraps.
        - its execution role gets the policy in point 2.
      - `infra/bootstrap/site.yaml`: the default qualifier and toolkit stack, with one change. The
        deploy role gets an explicit deny of CloudFormation actions on `ApiStack`,
-       `CDKToolkitApi` and `GithubDeployStack`, and the execution role gets the guardrail in point 3.
+       `CDKToolkitApi`, `GithubDeployStack` and `PortfolioAuthStack`, and the execution role gets the guardrail in point 3.
        - A deny is used rather than an allow list, so the owner's manual deploys of the other stacks
          (the us-east-1 certificate stack) keep working.
   2. **The API execution policy** allows only what `ApiStack` creates, each scoped to names
@@ -76,7 +76,7 @@ limited, in both bootstraps.
      - log groups;
      - SSM parameters;
      - IAM roles and policies (see below);
-     - DSQL, Cognito, and Secrets Manager (only under H(b));
+     - DSQL, and Secrets Manager (only under H(b)); no Cognito, whose pool is in its own stack (R6);
      - the bootstrap's own asset bucket.
 
      Rules for IAM:
@@ -91,9 +91,9 @@ limited, in both bootstraps.
      - `iam:PassRole` is limited to roles under `/portfolio-api/` and `iam:PassedToService` to
        `lambda.amazonaws.com`.
 
-     AWS allows some create actions only on `*`: `dsql:CreateCluster` and
-     `cognito-idp:CreateUserPool`. They are listed by name, with a request-tag condition
-     `project=portfolio-api` where the service supports one (*verify* in T015).
+     AWS allows some create actions only on `*`, such as `dsql:CreateCluster`. It is listed by
+     name, with a request-tag condition `project=portfolio-api` if the service supports one
+     (*verify* in T015).
   3. **The site guardrail** denies, on the site's execution role:
      - Lambda actions on `portfolio-api-*` functions;
      - logs actions on `/aws/lambda/portfolio-api-*`;
@@ -111,8 +111,8 @@ limited, in both bootstraps.
 - **Verified by**:
   - YAML tests on both templates' patches (T015);
   - CDK assertions on the GitHub roles (T016);
-  - deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack` and
-    `cdk deploy GithubDeployStack`
+  - deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack`,
+    `cdk deploy GithubDeployStack` and `cdk deploy PortfolioAuthStack`
     are denied, and the API chain's `cdk deploy PortfolioStack` is denied.
 - **`GithubDeployStack`**: it holds both deploy roles and, from stage 2, the migration role, so
   neither deploy chain may change it. It switches to `CliCredentialsStackSynthesizer`: the owner
@@ -138,24 +138,53 @@ limited, in both bootstraps.
 
 ## R6. Cognito configuration
 
-- **Decision**:
-  - **Pool**: one user pool in us-east-2, self-signup off, sign-in by email, prevent user existence
-    errors on.
-  - **MFA**: required, TOTP; passkeys too if the pool's tier offers them at no extra cost (*verify*).
-  - **Groups and login**: group `admin`; managed login on a Cognito domain prefix.
+- **Decision** (confirmed in T040, December 2026):
+  - **Stack**: `PortfolioAuthStack` (`infra/bin/auth.ts`, `infra/lib/auth-stack.ts`), a CDK app of
+    its own with `CliCredentialsStackSynthesizer`: it deploys only with the owner's credentials,
+    never through bootstrap roles, and the API execution policy has no Cognito action (R4). The
+    site's deploy chain is shut out by T015: its deploy role is denied this stack, and its
+    guardrail denies Cognito on pools tagged `project=portfolio-api`, which this stack tags. The
+    pool keeps deletion protection and a retain policy.
+  - **Pool**: one user pool in us-east-2 on the **Essentials** plan. Self-signup off, sign-in by
+    email, account recovery by email only, Cognito's built-in email sender.
+  - **MFA**: required, authenticator app (TOTP) only; no SMS or email codes. A strong password
+    policy, with temporary passwords valid for 3 days.
+  - **Groups and login**: group `admin`. Managed login version 2 on a Cognito prefix domain
+    (`<prefix>.auth.us-east-2.amazoncognito.com`); the prefix comes from CDK context
+    `cognitoDomainPrefix`. Each client uses Cognito's default style.
   - **Two app clients**:
     - production: callback `https://<site>/api/auth/callback`, sign-out URL
-      `https://<site>/admin/signed-out`;
-    - local: `http://localhost:<port>` only.
-  - **Client type**: both are public clients with no client secret, using the code flow with PKCE
-    (S256) and scopes `openid email`.
-  - **Token lifetimes**: access 15 minutes, ID 15 minutes, refresh at Cognito's minimum. The API
-    never keeps the refresh token (R7), so a longer lifetime would only widen what a leak exposes.
+      `https://<site>/admin/signed-out`, both built from the site's existing `siteUrl` setting;
+    - local: the same paths on `http://localhost:3000` (context `localOrigin` changes it; only a
+      loopback host is accepted, and `siteUrl` may not be one). Not usable yet: the API accepts
+      only an https `COGNITO_REDIRECT_URI`, and nothing routes the local site's `/api/*` to the
+      API (open decision in tasks.md).
+  - **Client type**: public, no client secret, authorization code grant with PKCE (S256) only,
+    scopes `openid email`, no other sign-in flow (only `ALLOW_REFRESH_TOKEN_AUTH`, which CDK always
+    adds), prevent user existence errors on, token revocation on.
+  - **Token lifetimes**: access 5 minutes, ID 5 minutes, refresh 60 minutes (Cognito's minimum).
+    The API verifies the tokens once at the callback and never keeps the refresh token (R7), so a
+    longer lifetime would only widen what a leak exposes. The managed login session for one sign-in
+    (password, first-time TOTP enrolment) may take 10 minutes.
+  - **Users**: none in code. The admin is created once with the AWS CLI (quickstart), so no email
+    address is in the repository.
+- **Findings** (T040):
+  - **Tiers**: Lite and Essentials each have 10,000 free monthly active users, and that free tier
+    does not end after the first 12 months. Plus has no free tier. One admin therefore costs $0.
+    Sign-ins, token refreshes and the prefix domain are not billed separately.
+  - **Features**: authenticator-app MFA and groups are in every tier. Managed login version 2,
+    passkeys and email codes need Essentials or Plus. Threat protection needs Plus; it guards
+    against credential stuffing at scale, which a pool with one user, no self-signup and required
+    MFA hardly faces.
+  - **Lifetimes**: access and ID tokens 5 minutes to 1 day; refresh tokens 60 minutes to 10 years.
+  - **Email**: the built-in sender allows 50 emails a day per account, enough for one admin.
+  - **Passkeys**: they work on the prefix domain as a first factor with user verification; they
+    can't be a second factor after a password. Left for later.
 - **Rationale**: PKCE protects the code exchange without a stored client secret.
 - **Alternatives**: a confidential client with a secret in Secrets Manager. That is one more secret
-  for little gain.
-- *verify* in T040: the tier needed for managed login and passkeys, its free monthly active users,
-  and the minimum refresh token lifetime.
+  for little gain. Lite: the same price, without managed login version 2 or passkeys.
+- **Sources**: Cognito pricing; "User pool feature plans", "Quotas in Amazon Cognito" and
+  "Authentication flows" in the Cognito developer guide; the `CreateUserPoolClient` reference.
 
 ## R7. Token handling (FR-024, FR-031, open question J)
 
