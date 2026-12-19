@@ -3,6 +3,7 @@ import { z } from 'zod';
 // The API's sign-in routes and cookies as the admin pages use them (contract: api-stages-1-2.md, Stage 2).
 
 export const ADMIN_PATH = '/admin';
+export const LOGIN_URL = '/api/auth/login';
 export const SESSION_URL = '/api/auth/session';
 export const LOGOUT_URL = '/api/auth/logout';
 export const CSRF_COOKIE = '__Host-csrf';
@@ -10,7 +11,7 @@ export const CSRF_HEADER = 'X-CSRF-Token';
 
 /** The sign-in URL that comes back to the given admin path. */
 export function loginUrl(returnTo: string = ADMIN_PATH): string {
-  return `/api/auth/login?${new URLSearchParams({ returnTo })}`;
+  return `${LOGIN_URL}?${new URLSearchParams({ returnTo })}`;
 }
 
 /** `GET /api/auth/session` when signed in. */
