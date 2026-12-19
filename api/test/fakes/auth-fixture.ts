@@ -6,7 +6,6 @@ import { StartSignIn } from '../../src/auth/application/start-sign-in.js';
 import { FakeClock } from './fake-clock.js';
 import { FakeIdentityProvider } from './fake-identity-provider.js';
 import { FakeRandomSource } from './fake-random-source.js';
-import { FakeSecretBox } from './fake-secret-box.js';
 import { FakeTokenVerifier } from './fake-token-verifier.js';
 import { InMemorySessionStore } from './in-memory-session-store.js';
 
@@ -16,12 +15,11 @@ export function authFixture() {
   const random = new FakeRandomSource();
   const identityProvider = new FakeIdentityProvider();
   const tokenVerifier = new FakeTokenVerifier();
-  const secretBox = new FakeSecretBox();
   const sessions = new InMemorySessionStore();
   const startSignIn = new StartSignIn(identityProvider, random, clock);
-  const completeSignIn = new CompleteSignIn(identityProvider, tokenVerifier, sessions, secretBox, random, clock);
-  const authenticateRequest = new AuthenticateRequest(sessions, identityProvider, tokenVerifier, secretBox, clock);
-  const signOut = new SignOut(sessions, identityProvider, secretBox, clock);
+  const completeSignIn = new CompleteSignIn(identityProvider, tokenVerifier, sessions, random, clock);
+  const authenticateRequest = new AuthenticateRequest(sessions, clock);
+  const signOut = new SignOut(sessions, clock);
   const cleanUpSessions = new CleanUpSessions(sessions, clock);
   let codes = 0;
 
@@ -35,5 +33,5 @@ export function authFixture() {
     return result.sessionKey;
   }
 
-  return { clock, random, identityProvider, tokenVerifier, secretBox, sessions, startSignIn, completeSignIn, authenticateRequest, signOut, cleanUpSessions, signInAdmin };
+  return { clock, random, identityProvider, tokenVerifier, sessions, startSignIn, completeSignIn, authenticateRequest, signOut, cleanUpSessions, signInAdmin };
 }

@@ -17,7 +17,7 @@ through CloudFront, and a direct request to the origin is refused.
 
 Stage 2 adds:
 - the Cognito user pool and the sign-in flow under `/api/auth/*`;
-- server-side sessions in Aurora DSQL with KMS-encrypted refresh tokens;
+- server-side sessions in Aurora DSQL that store no Cognito token;
 - the deny-by-default guard with per-route permissions, and CSRF;
 - security headers and CSP, and log redaction;
 - sign-out, and a hidden `/admin` shell that shows only the signed-in state.
@@ -32,7 +32,7 @@ the deployed stack.
 - NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `reflect-metadata`,
   `rxjs`);
 - zod for validation (constitution II);
-- stage 2 adds `jose`, `drizzle-orm`, `pg`, `@aws-sdk/dsql-signer` and `@aws-sdk/client-kms`;
+- stage 2 adds `jose`, `drizzle-orm`, `pg`, and `@aws-sdk/dsql-signer`;
 - `infra/` adds `cdk-nag` (dev).
 
 Each is justified in [research.md](./research.md) R9.
@@ -64,9 +64,9 @@ baseline.
 | Principle | Stages 1 and 2 |
 |---|---|
 | I. Tested features | Every task names its tests (unit, integration, CDK assertion, e2e or deployed check). The `/admin` shell gets a Playwright smoke test. The API has its own CI workflow, and no test is skipped to merge. |
-| II. Validation and secrets | Every API input goes through a zod schema in a Nest pipe, and unknown fields are rejected (FR-037). Stage 2 stores no secret anywhere: the Cognito app client is a public PKCE client (research R6), the database uses IAM tokens, refresh tokens are KMS-encrypted in the database, and the sign-in cookie holds only one-time values (R8). If open question H falls back to option (b), its origin secret goes in Secrets Manager (constitution II). New variables are listed in `api/.env.example`. |
-| III. Least privilege | **API Lambda role**: `dsql:DbConnect` on its cluster; `kms:Encrypt`/`kms:Decrypt` on its key with an encryption context; its log group; its own SSM parameters. **Migration role**: `dsql:DbConnectAdmin` on the named cluster ARN only. **Deploy chains**: each bootstrap deploy role may run CloudFormation only on its own stack, and the API's execution role may only create resources named `portfolio-api-*`, under a permissions boundary (research R4). The `*` resources that AWS requires for some create actions are listed in R4. |
-| IV. Cost | New paid items: a customer-managed KMS key (about $1 a month), and Secrets Manager only under H(b) (about $0.40 a month). DSQL, Lambda, Cognito (tier and free monthly active users checked in T040) and CloudWatch stay within free usage at this traffic (*verify* on the bill, SC-005). No always-on resource. |
+| II. Validation and secrets | Every API input goes through a zod schema in a Nest pipe, and unknown fields are rejected (FR-037). Stage 2 stores no secret anywhere: the Cognito app client is a public PKCE client (research R6), the database uses IAM tokens, sessions hold no Cognito token (open question J), and the sign-in cookie holds only one-time values (R8). If open question H falls back to option (b), its origin secret goes in Secrets Manager (constitution II). New variables are listed in `api/.env.example`. |
+| III. Least privilege | **API Lambda role**: `dsql:DbConnect` on its cluster; its log group; its own SSM parameters. **Migration role**: `dsql:DbConnectAdmin` on the named cluster ARN only. **Deploy chains**: each bootstrap deploy role may run CloudFormation only on its own stack, and the API's execution role may only create resources named `portfolio-api-*`, under a permissions boundary (research R4). The `*` resources that AWS requires for some create actions are listed in R4. |
+| IV. Cost | New paid items: Secrets Manager only under H(b) (about $0.40 a month). DSQL, Lambda, Cognito (tier and free monthly active users checked in T040) and CloudWatch stay within free usage at this traffic (*verify* on the bill, SC-005). No always-on resource. |
 | V. Human-approved infrastructure | Every AWS change is CDK code or a bootstrap template reviewed in a PR. The owner runs the bootstraps, the role stack and the first API deploy by hand, and starts every deploy workflow run. The manual steps are listed per stage below, in order. |
 | VI. Accessibility | The `/admin` shell has semantic landmarks, a real sign-out button, keyboard focus and AA contrast, checked by axe in its smoke test. |
 | VII. AI features | None in these stages. |
@@ -113,22 +113,21 @@ api/                       # new npm workspace: the NestJS API (layout: research
 │   │   ├── logging/logger.ts, redact.ts, request-logger.middleware.ts   [B] structured JSON logs; removes credentials, codes, bodies, IPs
 │   │   └── db/dsql-connection.ts, migrate.ts, migrations/   [O] DsqlSigner, TLS, one connection; migration runner (the 40001 retry is in authenticate-request.ts)
 │   └── auth/
-│       ├── domain/session.ts          [D] idle 30 min, absolute 8 h, role due after 15 min, last-seen throttle
+│       ├── domain/session.ts          [D] idle 30 min, absolute 8 h, last-seen throttle
 │       ├── domain/permissions.ts      [D] role → permissions table; can(role, permission)
 │       ├── domain/credential-kind.ts  [D] which credential each route group accepts
 │       ├── domain/return-to.ts        [D] returnTo must start with /admin, never //
 │       ├── domain/audit-entry.ts      [D] the audited actions
 │       ├── application/start-sign-in.ts, complete-sign-in.ts   [A] PKCE, state, nonce; code exchange, session creation
-│       ├── application/authenticate-request.ts   [A] session rules, role refresh with election, permission
+│       ├── application/authenticate-request.ts   [A] session rules, CSRF match, last-seen, permission
 │       ├── application/sign-out.ts, clean-up-sessions.ts   [A]
-│       ├── application/ports/identity-provider.ts, token-verifier.ts, session-store.ts, secret-box.ts   [P]
+│       ├── application/ports/identity-provider.ts, token-verifier.ts, session-store.ts   [P]
 │       ├── adapters/inbound/http/auth.controller.ts   [I] /api/auth/login, callback, session, logout
 │       ├── adapters/inbound/http/session.guard.ts     [I] global guard: deny by default, credential kind, CSRF and Origin on writes
 │       ├── adapters/inbound/http/csrf.ts, auth-cookies.ts, permission.decorators.ts   [I]
 │       ├── adapters/inbound/http/undeclared-routes.ts   [I] lists routes with no access marker (the route check, T051)
 │       ├── adapters/outbound/cognito/cognito-identity-provider.ts, jose-token-verifier.ts   [O]
 │       ├── adapters/outbound/db/drizzle-session-store.ts, schema.ts   [O] hashes the session ID; session and audit rows in one transaction
-│       ├── adapters/outbound/kms/kms-secret-box.ts   [O] refresh token encryption with context
 │       ├── adapters/outbound/aws-auth-ports.ts, not-configured.ts   [O] the AWS adapters when every AWS setting is set; otherwise fail-closed stand-ins
 │       └── auth.module.ts             [B] binds each port to its adapter
 ├── test/                  # mirrors src/; fakes for every port in test/fakes/
@@ -140,7 +139,7 @@ infra/
 ├── bootstrap/site.yaml    # new: the default bootstrap template with the site deploy limits
 ├── bootstrap/api.yaml     # new: the `papi` bootstrap template (toolkit stack CDKToolkitApi)
 ├── bin/api.ts             # new CDK app for ApiStack, synthesiser qualifier `papi`
-├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL, KMS, Cognito
+├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL, Cognito
 ├── lib/portfolio-stack.ts # changed: API behaviors, /admin behavior, CSP headers, DistributionId output
 ├── lib/github-deploy-stack.ts  # changed: API deploy role, then migration role
 └── test/
@@ -244,17 +243,16 @@ FR-033, FR-034, FR-036 to FR-039, FR-050 to FR-056 (for sessions and audit only)
 Only what sessions need enters in this stage: the cluster, the API role's `DbConnect`, the migration
 role, and two tables, sessions and audit entries ([data-model.md](./data-model.md)). Sign-in
 itself writes nothing until the callback succeeds. Its one-time values travel in a short-lived
-HttpOnly cookie, so anonymous traffic can't cause database writes or KMS calls (research R8, SR-23).
+HttpOnly cookie, so anonymous traffic can't cause database writes (research R8, SR-23).
 
-**What is stored for a session** (this assumes open question J's recommended answer, refresh token
-only):
+**What is stored for a session** (open question J, decided: no Cognito token):
 - the hash of the session ID, the user ID, the role and the display email;
-- the KMS-encrypted refresh token and the CSRF value;
-- created time, last-seen time, absolute expiry, the revoked flag, and when the role was last
-  confirmed with Cognito.
+- the CSRF value;
+- created time, last-seen time, absolute expiry and the revoked flag.
 
 The ID token is verified at the callback (with a `nonce`), its email is kept, and the token is
-discarded. The access token is verified at the callback and at each refresh, then discarded.
+discarded. The access token is verified at the callback for the role, then discarded. The refresh
+token in Cognito's response is never read. The role is fixed at sign-in.
 
 **Personal access tokens and MCP**: not in these stages. These security requirements are deferred,
 because nothing they protect exists yet:
@@ -274,9 +272,9 @@ Two are covered in part now:
 |---|---|---|
 | 2.1 | Open question J recorded, DSQL cluster, migration role, connection module, migration runner and deploy step | T030–T034, T071–T072 |
 | 2.2 | Schema: sessions and audit entries; database role and grants | T035–T037 |
-| 2.3 | KMS key and the encryption module | T038–T039 |
+| 2.3 | Dropped: sessions store no Cognito token, so no KMS key or encryption module (open question J) | T038–T039 (dropped) |
 | 2.4 | Cognito pool, group, managed login, production and local app clients | T040–T042 |
-| 2.5 | Sign-in flow: login, callback, session, refresh, logout | T043–T048 |
+| 2.5 | Sign-in flow: login, callback, session, logout | T043–T048 |
 | 2.6 | Guard, permissions table, route-declaration test, credential kind per route group, CSRF | T049–T054 |
 | 2.7 | Body validation and limit, API response headers, errors, audit of sign-in and sign-out, rejected-request logging, log redaction | T069–T070, T055–T058 |
 | 2.8 | Site: security headers and CSP, `/admin` shell, cache override, `/admin*` behavior | T059–T064 |

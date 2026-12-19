@@ -53,7 +53,6 @@ describe('loadConfig', () => {
       COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_abc',
       COGNITO_CLIENT_ID: 'client123',
       COGNITO_REDIRECT_URI: 'https://site.example/api/auth/callback',
-      KMS_KEY_ID: 'alias/portfolio-api',
       DSQL_ENDPOINT: 'abc.dsql.us-east-2.on.aws',
       AWS_REGION: 'us-east-2',
     };
@@ -64,7 +63,6 @@ describe('loadConfig', () => {
         cognitoIssuer: AWS.COGNITO_ISSUER,
         cognitoClientId: 'client123',
         cognitoRedirectUri: AWS.COGNITO_REDIRECT_URI,
-        kmsKeyId: 'alias/portfolio-api',
         dsqlEndpoint: AWS.DSQL_ENDPOINT,
         region: 'us-east-2',
       });

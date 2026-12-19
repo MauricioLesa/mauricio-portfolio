@@ -15,7 +15,6 @@
     "test:routes": "vitest run test/auth/adapters/inbound/undeclared-routes.test.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-kms": "3.1166.0",
     "@aws-sdk/dsql-signer": "3.1166.0",
     "@nestjs/common": "12.7.2",
     "@nestjs/core": "12.7.2",

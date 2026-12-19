@@ -32,7 +32,7 @@ describe('CognitoIdentityProvider', () => {
 
   it('exchanges the code with the verifier and no client secret, refusing redirects', async () => {
     const { provider, requests } = providerAnswering(200, { access_token: 'a', id_token: 'i', refresh_token: 'r', token_type: 'Bearer' });
-    expect(await provider.exchangeCode({ code: 'c1', codeVerifier: 'v1' })).toStrictEqual({ accessToken: 'a', idToken: 'i', refreshToken: 'r' });
+    expect(await provider.exchangeCode({ code: 'c1', codeVerifier: 'v1' })).toStrictEqual({ accessToken: 'a', idToken: 'i' });
     const [request] = requests;
     expect(request!.url).toBe(`${SETTINGS.domain}/oauth2/token`);
     expect(request!.init.redirect).toBe('error');
@@ -55,23 +55,8 @@ describe('CognitoIdentityProvider', () => {
     await expect(provider.exchangeCode({ code: 'c', codeVerifier: 'v' })).rejects.toThrow(/^cognito_token_invalid_body$/);
   });
 
-  it('rejects a token response missing a token', async () => {
-    const { provider } = providerAnswering(200, { access_token: 'a', id_token: 'i' });
+  it('rejects a token response without an ID token', async () => {
+    const { provider } = providerAnswering(200, { access_token: 'a', refresh_token: 'r' });
     await expect(provider.exchangeCode({ code: 'c', codeVerifier: 'v' })).rejects.toThrow();
-  });
-
-  it('refreshes, with and without a rotated refresh token', async () => {
-    const rotated = providerAnswering(200, { access_token: 'a2', refresh_token: 'r2' });
-    expect(await rotated.provider.refresh('r1')).toStrictEqual({ accessToken: 'a2', refreshToken: 'r2' });
-    expect(Object.fromEntries(rotated.requests[0]!.form)).toStrictEqual({ grant_type: 'refresh_token', client_id: 'client123', refresh_token: 'r1' });
-    const kept = providerAnswering(200, { access_token: 'a2' });
-    expect(await kept.provider.refresh('r1')).toStrictEqual({ accessToken: 'a2' });
-  });
-
-  it('revokes the refresh token at the revoke endpoint', async () => {
-    const { provider, requests } = providerAnswering(200, '');
-    await provider.revoke('r1');
-    expect(requests[0]!.url).toBe(`${SETTINGS.domain}/oauth2/revoke`);
-    expect(Object.fromEntries(requests[0]!.form)).toStrictEqual({ token: 'r1', client_id: 'client123' });
   });
 });

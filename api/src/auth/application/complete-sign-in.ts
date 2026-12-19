@@ -7,7 +7,6 @@ import { safeReturnTo } from '../domain/return-to.js';
 import { newSession } from '../domain/session.js';
 import { withConflictRetry } from './conflict-retry.js';
 import type { IdentityProvider, SignInTokens } from './ports/identity-provider.js';
-import type { SecretBox } from './ports/secret-box.js';
 import type { SessionStore } from './ports/session-store.js';
 import type { TokenVerifier } from './ports/token-verifier.js';
 import type { SignInRequest } from './start-sign-in.js';
@@ -28,7 +27,6 @@ export type SignInFailure =
   | 'invalid_token'
   | 'subject_mismatch'
   | 'not_admin'
-  | 'encrypt_failed'
   | 'store_failed';
 
 /** The outcome of a callback: the new session's secrets and where to go, or why it failed. */
@@ -36,13 +34,15 @@ export type SignInResult =
   | { ok: true; sessionKey: string; csrfToken: string; expiresAt: Date; returnTo: string }
   | { ok: false; reason: SignInFailure };
 
-/** Finishes a sign-in at the callback: checks the sign-in cookie, exchanges the code, verifies the tokens and creates a session (FR-023 to FR-027). */
+/**
+ * Finishes a sign-in at the callback: checks the sign-in cookie, exchanges the code, verifies the tokens and creates a session.
+ * The tokens are discarded afterwards; the session keeps the role read at sign-in (FR-023 to FR-027).
+ */
 export class CompleteSignIn {
   constructor(
     private readonly identityProvider: IdentityProvider,
     private readonly tokenVerifier: TokenVerifier,
     private readonly sessions: SessionStore,
-    private readonly secretBox: SecretBox,
     private readonly random: RandomSource,
     private readonly clock: Clock,
   ) {}
@@ -85,22 +85,15 @@ export class CompleteSignIn {
       now,
     );
     const sessionKey = this.secret();
-    let refreshTokenCiphertext: string;
-    try {
-      refreshTokenCiphertext = await this.secretBox.encrypt(tokens.refreshToken, session.id);
-    } catch {
-      return failure('encrypt_failed');
-    }
     try {
       const replaced = request.previousSessionKey === undefined ? undefined : await this.sessions.findByKey(request.previousSessionKey);
       await withConflictRetry(() => this.sessions.create({
         session,
         sessionKey,
-        refreshTokenCiphertext,
         audit: auditEntry('sign_in', session, 'ok', now),
-        ...(replaced === undefined || replaced.session.revokedAt !== null
+        ...(replaced === undefined || replaced.revokedAt !== null
           ? {}
-          : { replaced: { sessionId: replaced.session.id, audit: auditEntry('session_revoked', replaced.session, 'replaced', now) } }),
+          : { replaced: { sessionId: replaced.id, audit: auditEntry('session_revoked', replaced, 'replaced', now) } }),
       }));
     } catch {
       return failure('store_failed');

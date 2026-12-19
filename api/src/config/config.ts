@@ -25,15 +25,13 @@ function isHttpsUrl(value: string): boolean {
 }
 
 const httpsUrl = z.string().refine(isHttpsUrl);
-const name = z.string().regex(/^[A-Za-z0-9._:/-]{1,256}$/);
 
-/** The Cognito, KMS and DSQL settings: all set to use AWS, or none to run with fail-closed stand-ins. */
+/** The Cognito and DSQL settings: all set to use AWS, or none to run with fail-closed stand-ins. */
 const AWS_AUTH_SETTINGS = {
   COGNITO_DOMAIN: httpsUrl,
   COGNITO_ISSUER: httpsUrl,
   COGNITO_CLIENT_ID: z.string().regex(/^[a-z0-9]{1,128}$/),
   COGNITO_REDIRECT_URI: httpsUrl,
-  KMS_KEY_ID: name,
   DSQL_ENDPOINT: z.string().regex(/^[a-z0-9.-]{1,253}$/),
   AWS_REGION: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/),
 };
@@ -65,7 +63,6 @@ export interface AwsAuthSettings {
   readonly cognitoIssuer: string;
   readonly cognitoClientId: string;
   readonly cognitoRedirectUri: string;
-  readonly kmsKeyId: string;
   readonly dsqlEndpoint: string;
   readonly region: string;
 }
@@ -102,7 +99,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       cognitoIssuer: data.COGNITO_ISSUER!,
       cognitoClientId: data.COGNITO_CLIENT_ID!,
       cognitoRedirectUri: data.COGNITO_REDIRECT_URI!,
-      kmsKeyId: data.KMS_KEY_ID!,
       dsqlEndpoint: data.DSQL_ENDPOINT!,
       region: data.AWS_REGION!,
     },

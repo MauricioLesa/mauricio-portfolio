@@ -4,7 +4,6 @@ import type { AppConfig } from '../../src/config/config.js';
 import { createApp } from '../../src/create-app.js';
 import { JsonLogger } from '../../src/platform/logging/logger.js';
 import { FakeIdentityProvider } from './fake-identity-provider.js';
-import { FakeSecretBox } from './fake-secret-box.js';
 import { FakeTokenVerifier } from './fake-token-verifier.js';
 import { InMemorySessionStore } from './in-memory-session-store.js';
 
@@ -30,10 +29,9 @@ export async function startTestApp() {
   const identityProvider = new FakeIdentityProvider();
   const tokenVerifier = new FakeTokenVerifier();
   const sessionStore = new InMemorySessionStore();
-  const secretBox = new FakeSecretBox();
   const app: NestExpressApplication = await createApp(TEST_CONFIG, {
     logger: new JsonLogger('info', (line) => logLines.push(line)),
-    authPorts: { identityProvider, tokenVerifier, sessionStore, secretBox },
+    authPorts: { identityProvider, tokenVerifier, sessionStore },
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();
@@ -55,5 +53,5 @@ export async function startTestApp() {
     return { sessionKey: cookies.get('__Host-session')!, csrfToken: cookies.get('__Host-csrf')!, callback };
   }
 
-  return { app, baseUrl, send, signIn, logLines, identityProvider, tokenVerifier, sessionStore, secretBox };
+  return { app, baseUrl, send, signIn, logLines, identityProvider, tokenVerifier, sessionStore };
 }

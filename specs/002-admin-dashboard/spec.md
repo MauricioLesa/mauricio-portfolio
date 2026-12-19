@@ -25,7 +25,7 @@ a REST API and an MCP endpoint so coding agents can read and update them.
 | Deploys | Two separate workflows: one deploys the site, one deploys the API. Each has its own trigger paths, approval and AWS role. |
 | Identity | One Amazon Cognito user pool, managed login, self-signup off, an admin account with MFA required. |
 | Sign-in flow | Authorization code flow with PKCE, handled by the API under `/api/auth/*` on the site's domain. Cognito tokens stay server-side; the browser holds only an opaque session ID in an `HttpOnly`, `Secure`, `SameSite` cookie, never readable by browser JavaScript. |
-| Authorization | A global, deny-by-default Nest guard checks every request: a valid, unexpired, unrevoked server-side session (browser) or personal access token (MCP), then the route's permission. Cognito tokens are fully verified (signature, issuer, client ID, token use, expiry) when they are received and on every refresh. State-changing browser requests also need CSRF protection. |
+| Authorization | A global, deny-by-default Nest guard checks every request: a valid, unexpired, unrevoked server-side session (browser) or personal access token (MCP), then the route's permission. Cognito tokens are fully verified (signature, issuer, client ID, token use, expiry) when they are received at the callback. State-changing browser requests also need CSRF protection. |
 | Database | Amazon Aurora DSQL in us-east-2, accessed with Drizzle ORM, authenticated by the Lambda's IAM role with short-lived tokens. No database password is stored anywhere. |
 | Feature order | (1) sign-in and an empty `/admin`; (2) Kanban with REST API and admin UI; (3) Kanban MCP endpoint; (4) job-search applications tracker with admin UI and MCP endpoint. |
 | MCP | MCP endpoints live in the API under `/api/mcp/...`, use Streamable HTTP in stateless mode, and call the same services and permission checks as the REST API. Fallback if Lambda proves unsuitable for MCP: host only the MCP endpoints on a small always-on VM. |
@@ -83,8 +83,8 @@ expired, revoked and wrong-credential callers.
    a CSRF cookie (the short-lived sign-in `state` cookie is cleared), a new session ID is issued, and
    the admin shell shows the signed-in user.
 5. **Given** a signed-in admin, **When** they sign out, **Then** the server-side session is revoked,
-   the refresh token is revoked at Cognito, the cookies are cleared, and the next API call with the
-   old session cookie gets 401.
+   the cookies are cleared, the browser is sent to Cognito's logout endpoint, and the next API call
+   with the old session cookie gets 401.
 6. **Given** a signed-in admin, **When** a public page is requested, **Then** CloudFront forwards no
    cookie to the public origin, and the response is identical to an anonymous visitor's and is
    cacheable as today.
@@ -154,9 +154,9 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 
 ### Edge Cases
 
-- A Cognito access token that expires mid-session: the API refreshes it server-side with the refresh
-  token, once per session at a time (concurrent requests wait for the same refresh); if the refresh
-  fails, the session ends and the user is sent to sign-in with no partial data shown.
+- A Cognito access token that expires mid-session: nothing happens, because the API keeps no Cognito
+  token after the callback. The session's role is fixed at sign-in, and the session ends at its idle or
+  absolute limit; the user is then sent to sign-in with no partial data shown.
 - A DSQL connection older than one hour or an expired authentication token: the API reconnects
   transparently once; a second failure returns 503 without details.
 - Repeated optimistic-concurrency conflicts (`40001`): retried up to a fixed number of times, then
@@ -234,24 +234,22 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - **FR-022**: Sign-in MUST use the authorization code flow with PKCE (S256) through Cognito managed
   login, with exact-match callback and sign-out URLs registered for the site's domain only. Local
   development MUST use a separate app client; the production client never lists a localhost URL.
-- **FR-023**: The API MUST handle sign-in, the callback, refresh and sign-out under `/api/auth/*`.
+- **FR-023**: The API MUST handle sign-in, the callback and sign-out under `/api/auth/*`.
   The callback MUST check that `state` is single-use, at most 10 minutes old and bound to the
   browser by a short-lived cookie, and MUST send the PKCE verifier when exchanging the code. After
   sign-in it MUST redirect only to a relative path under `/admin`, never to a URL taken from input.
 - **FR-024**: The browser MUST hold only an opaque session ID (at least 256 random bits) and a CSRF
   value, in cookies with `HttpOnly` (session), `Secure`, `SameSite=Lax`, the `__Host-` prefix and
   `Path=/`; the CSRF cookie is not `HttpOnly` (double-submit: the admin UI copies it into the CSRF
-  header). Cognito tokens MUST stay server-side. The ID token MUST be discarded after the callback
-  (its email may be kept for display). The refresh token MUST be stored only encrypted with a dedicated
-  KMS key that only the API role can use for encrypt and decrypt (on top of DSQL's own encryption at
-  rest); whether the access token is also stored, encrypted the same way, is open question J. No
+  header). Cognito tokens MUST stay server-side. Every Cognito token (ID, access and refresh) MUST be
+  discarded after the callback; only the ID token's email may be kept for display (open question J). No
   Cognito token MUST ever be written to
   browser storage, rendered into HTML, or put in a URL. The authorization `code` MUST be removed from
   the address bar by an immediate redirect after the callback.
 - **FR-025**: A new session ID MUST be issued at every sign-in. Access tokens MUST live at most 15
-  minutes and are refreshed server-side, one refresh per session at a time (a conditional update on
-  the session row elects the refresher across Lambda instances). Sign-out MUST revoke the
-  server-side session and call Cognito token revocation for the refresh token.
+  minutes; the API verifies the access token once, at the callback, and the session's role is fixed
+  at sign-in. Sign-out MUST revoke the server-side session; the UI then sends the browser to
+  Cognito's logout endpoint, which ends Cognito's own managed-login session.
 - **FR-026**: Sessions are rows in the database with last-seen time, absolute expiry and a revoked
   flag. A session MUST end after 30 minutes idle and 8 hours absolute; the guard checks the row on
   every request, so revocation takes effect on the next request. Last-seen is written at most once a
@@ -264,7 +262,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 - **FR-030**: A global Nest guard MUST run on every route and deny by default. A route is reachable
   without credentials only if it is explicitly marked public; the only public routes in this spec are
   the health check and the sign-in entry points (`/api/auth/login`, `/api/auth/callback`).
-- **FR-031**: When the API receives Cognito tokens (callback and refresh), it MUST accept only an
+- **FR-031**: When the API receives Cognito tokens (at the callback), it MUST accept only an
   access token with `token_use=access` and verify its signature (RS256) against the pool's JWKS, the
   issuer (this pool only), `client_id` (this app client only) and `exp`, with at most 60 seconds of
   clock skew. The JWKS is cached by key ID and refetched at most once a minute for an unknown key.
@@ -355,8 +353,8 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 ### Key entities
 
 - **User**: a Cognito identity with a role (`admin` now; `guest` possible later).
-- **Session**: opaque ID (stored hashed), user, role, encrypted refresh token, CSRF value, created,
-  last seen, absolute expiry, revoked.
+- **Session**: opaque ID (stored hashed), user, role, CSRF value, created, last seen, absolute
+  expiry, revoked. It holds no Cognito token.
 - **Personal access token**: name, hash, prefix, scopes, created, expires, revoked, last used.
 - **Board, Column, Card, Label**: the Kanban; a card belongs to one column of one board.
 - **Application**: one job application, with its status history and notes.
@@ -412,7 +410,7 @@ turns each into a task.
 | SR-05 | Broken access control on a route | global deny-by-default guard (FR-030), declared permission per route (FR-033) | a test enumerates every API route and calls it anonymous, with an expired session, a revoked session, a revoked token and a token with the wrong scope; each must fail |
 | SR-06 | Forged or confused Cognito token (wrong pool, wrong client, ID token instead of access token, `alg` tricks) | full claim checks with a maintained JWT library pinned to RS256 (FR-031) | tests with tokens from another issuer, another client, `token_use=id`, `alg: none`, expired beyond the skew → rejected, no session created |
 | SR-07 | Leaked MCP token | hashed storage, prefix for secret scanning, scopes, 90-day maximum expiry, instant revocation, audit (FR-040 to FR-042, FR-053) | tests: revoked → 401; out-of-scope call → 403; database row holds no plaintext token; GitHub secret scanning enabled with a custom pattern for the prefix |
-| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster (never `DbConnectAdmin`), read its own parameters, and encrypt/decrypt with the FR-024 key; migrations use their own role (FR-015, FR-051); each deploy role and execution role is limited to its stack (FR-014) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs, no `DbConnectAdmin` on the API role; `cdk-nag` or an equivalent check in CI; a test that the site deploy role is denied changes to the API stack |
+| SR-08 | IAM policy too wide | the API role may only `dsql:DbConnect` on its cluster (never `DbConnectAdmin`), and read its own parameters; migrations use their own role (FR-015, FR-051); each deploy role and execution role is limited to its stack (FR-014) | CDK assertions on every policy statement: no `*` actions, resources limited to named ARNs, no `DbConnectAdmin` on the API role; `cdk-nag` or an equivalent check in CI; a test that the site deploy role is denied changes to the API stack |
 | SR-09 | SQL or other injection | ORM with parameterised queries (FR-055), schema validation with unknown fields rejected (FR-037) | tests send injection payloads and unknown fields → 400, data unchanged; a lint rule forbids raw SQL helpers outside the migrations folder |
 | SR-10 | Brute force, credential stuffing or request floods | Cognito lockout and MFA required (FR-021); cheap rejection of malformed tokens before any database call (FR-032); reserved concurrency on the API (FR-067); AWS WAF rate rule if within the cost ceiling (open question F) | CDK assertions on the pool's MFA setting and the API's reserved concurrency; test: a malformed token is rejected with no database call |
 | SR-11 | Compromised dependency or Action in CI or deploy | Actions pinned to commit SHAs; `npm ci` with the lockfile; Dependabot alerts; deploys only from GitHub environments that allow only `main` and need approval; separate least-privilege deploy roles (FR-013, FR-014) | CI check that every `uses:` is a 40-character SHA; each OIDC trust policy limited to the repository's OIDC subject prefix (as in `infra/lib/github-deploy-stack.ts`) plus `:environment:<name>`, checked by a CDK assertion; environment branch rules checked once by hand and recorded |
@@ -443,14 +441,14 @@ turns each into a task.
 - **SC-004**: Measured from the MCP client, one `create_card` call completes in under 5 seconds after
   the API function has been idle for 30 minutes (cold start), and in under 1 second when warm.
 - **SC-005**: The new resources add less than $2 a month at current traffic, checked against the AWS
-  bill one month after release (DSQL free tier, Lambda and Cognito within free usage, about $1 for
-  the KMS key of FR-024; *verify* in the plan).
+  bill one month after release (DSQL free tier, Lambda and Cognito within free usage, no KMS
+  key; *verify* in the plan).
 
 ---
 
 ## Open questions (not yet decided)
 
-Each has a recommended answer. None is decided until confirmed.
+Each has a recommended answer. None is decided until confirmed, except J.
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
@@ -463,7 +461,7 @@ Each has a recommended answer. None is decided until confirmed.
 | G | Database foreign keys versus application checks | (a) foreign keys with `NO ACTION`/`RESTRICT`; (b) relationships checked in application code only | **(a)** where child counts are small (card → column → board), decided per relationship in the plan. |
 | H | How the API origin accepts only CloudFront traffic while letting MCP clients send POST bodies and their own credential header | (a) a CloudFront Lambda Web Function origin with OAC signing mode `always-amz-auth`, documented to sign without the body hash and keep the viewer's `Authorization` (no Lambda@Edge origin triggers on it); (b) function URL with auth `NONE` and a secret header that CloudFront adds and the guard checks first, before any database call or other work, stored in Secrets Manager and rotated; (c) API Gateway HTTP API as origin, with the same secret header | **(a)**, confirmed against current AWS documentation and a deployed test in the plan; otherwise **(b)**, with the secret never logged, reserved concurrency (FR-067) bounding what an attacker who finds the URL can consume, and a deployed test that requests without the secret are refused. Under (a) the API stack's invoke permission names the distribution by an ID passed as configuration, not a cross-stack reference, to avoid a dependency cycle between the two stacks. |
 | I | A separate subdomain for `/admin` and the API (for example `admin.` and `api.`) once the custom domain exists | (a) yes, so no public page shares their origin; (b) no, rely on the site-wide CSP | **(a)** when the custom domain is set up; until then **(b)** with FR-006. |
-| J | Which Cognito tokens a session stores | (a) only the refresh token, encrypted; the access token is verified at the callback and at each refresh, then discarded; (b) the refresh and access tokens, both encrypted | **(a)**. The API calls nothing with the access token; it only needs a proof every 15 minutes that the user is still enabled and still `admin`, which the refresh itself gives. Storing less is safer. |
+| J | Which Cognito tokens a session stores | (a) only the refresh token, encrypted, to re-check the role every 15 minutes; (b) the refresh and access tokens, both encrypted; (c) none: all tokens are verified at the callback, then discarded, and the role is fixed at sign-in | **(c)**, decided. With a single admin user, a 15-minute role re-check rarely has anything to catch. Storing no Cognito token means fewer secrets at rest, no KMS key and less code in the auth path. The trade-off: a Cognito user who is disabled or removed from `admin` keeps an open session until its idle (30 minutes) or absolute (8 hours) limit, or sign-out. If more users or roles are added, a role re-check must come back: either an encrypted refresh token again (with a KMS key), or the API calling Cognito's `AdminGetUser` with its own IAM role every 15 minutes (no stored token, no KMS). |
 
 ---
 

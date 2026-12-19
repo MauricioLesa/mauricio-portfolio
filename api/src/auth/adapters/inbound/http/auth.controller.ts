@@ -100,8 +100,7 @@ export class AuthController {
   async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: CookieResponse): Promise<void> {
     const cookies = header(request, 'cookie');
     // If the store is down this throws and answers 500 without clearing the cookies: the session is still live.
-    const result = await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
-    if (result.signedOut && !result.providerRevoked) this.logger.warn('provider_revoke_failed');
+    await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
     response.setHeader('Set-Cookie', clearedSessionCookies());
   }
 }

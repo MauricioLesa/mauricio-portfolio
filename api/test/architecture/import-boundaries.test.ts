@@ -28,7 +28,7 @@ describe('domain/ import boundaries', () => {
     '@nestjs/common',
     'drizzle-orm',
     'jose',
-    '@aws-sdk/client-kms',
+    '@aws-sdk/dsql-signer',
     'node:crypto',
     'zod',
     '../application/sign-out.js',
