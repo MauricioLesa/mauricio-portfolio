@@ -1,6 +1,6 @@
 import { ESLint } from 'eslint';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const apiRoot = fileURLToPath(new URL('../..', import.meta.url));
 const eslint = new ESLint({ cwd: apiRoot });
@@ -10,6 +10,12 @@ async function importErrors(filePath: string, importPath: string): Promise<numbe
   const [result] = await eslint.lintText(`import { x } from '${importPath}';\nexport const y = x;\n`, { filePath });
   return result!.messages.filter((message) => message.ruleId === 'no-restricted-imports').length;
 }
+
+// ESLint loads its config and parser on the first lint, which can pass the 5 s test timeout while the rest of
+// the suite runs in parallel; one warm-up lint here keeps that load out of the first test.
+beforeAll(async () => {
+  await eslint.lintText('export {};\n', { filePath: 'src/auth/domain/session.ts' });
+}, 60_000);
 
 describe('domain/ import boundaries', () => {
   const file = 'src/auth/domain/session.ts';

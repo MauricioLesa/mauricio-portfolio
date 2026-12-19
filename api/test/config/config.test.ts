@@ -46,4 +46,48 @@ describe('loadConfig', () => {
       expect(configError({ SITE_ORIGIN: origin })).toContain('SITE_ORIGIN');
     },
   );
+
+  describe('AWS auth settings', () => {
+    const AWS = {
+      COGNITO_DOMAIN: 'https://login.example.auth.us-east-2.amazoncognito.com',
+      COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_abc',
+      COGNITO_CLIENT_ID: 'client123',
+      COGNITO_REDIRECT_URI: 'https://site.example/api/auth/callback',
+      KMS_KEY_ID: 'alias/portfolio-api',
+      DSQL_ENDPOINT: 'abc.dsql.us-east-2.on.aws',
+      AWS_REGION: 'us-east-2',
+    };
+
+    it('reads them all together', () => {
+      expect(loadConfig({ ...REQUIRED, ...AWS }).awsAuth).toStrictEqual({
+        cognitoDomain: AWS.COGNITO_DOMAIN,
+        cognitoIssuer: AWS.COGNITO_ISSUER,
+        cognitoClientId: 'client123',
+        cognitoRedirectUri: AWS.COGNITO_REDIRECT_URI,
+        kmsKeyId: 'alias/portfolio-api',
+        dsqlEndpoint: AWS.DSQL_ENDPOINT,
+        region: 'us-east-2',
+      });
+    });
+
+    it('leaves them out when none is set, or only AWS_REGION, or all are empty', () => {
+      expect(loadConfig(REQUIRED).awsAuth).toBeUndefined();
+      expect(loadConfig({ ...REQUIRED, AWS_REGION: 'us-east-2' }).awsAuth).toBeUndefined();
+      expect(loadConfig({ ...REQUIRED, ...Object.fromEntries(Object.keys(AWS).map((key) => [key, ''])) }).awsAuth).toBeUndefined();
+    });
+
+    it('names every missing one when only some are set', () => {
+      const message = configError({ ...REQUIRED, COGNITO_DOMAIN: AWS.COGNITO_DOMAIN });
+      for (const name of Object.keys(AWS).filter((key) => key !== 'COGNITO_DOMAIN')) expect(message).toContain(name);
+    });
+
+    it.each([
+      ['COGNITO_DOMAIN', 'http://login.example'],
+      ['COGNITO_ISSUER', 'https://cognito-idp.example/pool/'],
+      ['COGNITO_REDIRECT_URI', 'https://site.example/callback?x=1'],
+      ['AWS_REGION', 'mars'],
+    ])('refuses an invalid %s', (key, value) => {
+      expect(configError({ ...REQUIRED, ...AWS, [key]: value })).toContain(key);
+    });
+  });
 });
