@@ -189,7 +189,7 @@ tested:
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
 | 1.6 | Site stack: the four API behaviors ahead of `/api/*`, `DistributionId` output | T019–T021 |
 | 1.7 | `deploy-api.yml` and `docs/deploy-api.md` | T022–T023 |
-| 1.8 | Echo route and `bearerReceived`, deployed origin check (open question H) | T068, T024–T025 |
+| 1.8 | Echo route and `bearerReceived`, deployed origin check (open question H); after that first deploy, the daily dependency vulnerability check | T068, T024–T025, T073 |
 | 1.9 | Only if the check fails for option (a): fallback H(b) | T026–T028 |
 
 **Owner's manual steps, in order** (commands in [quickstart.md](./quickstart.md)):
