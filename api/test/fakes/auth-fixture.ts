@@ -19,7 +19,7 @@ export function authFixture() {
   const startSignIn = new StartSignIn(identityProvider, random, clock);
   const completeSignIn = new CompleteSignIn(identityProvider, tokenVerifier, sessions, random, clock);
   const authenticateRequest = new AuthenticateRequest(sessions, clock);
-  const signOut = new SignOut(sessions, clock);
+  const signOut = new SignOut(sessions, clock, identityProvider);
   const cleanUpSessions = new CleanUpSessions(sessions, clock);
   let codes = 0;
 

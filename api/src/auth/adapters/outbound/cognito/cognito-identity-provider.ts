@@ -8,6 +8,8 @@ export interface CognitoClientSettings {
   readonly domain: string;
   readonly clientId: string;
   readonly redirectUri: string;
+  /** Where Cognito's logout returns; must be one of the client's sign-out URLs. */
+  readonly logoutUri: string;
 }
 
 /** The fetch signature the adapter needs, so tests can answer without a network. */
@@ -37,6 +39,11 @@ export class CognitoIdentityProvider implements IdentityProvider {
       code_challenge_method: 'S256',
     });
     return `${this.settings.domain}/oauth2/authorize?${query}`;
+  }
+
+  logoutUrl(): string {
+    const query = new URLSearchParams({ client_id: this.settings.clientId, logout_uri: this.settings.logoutUri });
+    return `${this.settings.domain}/logout?${query}`;
   }
 
   async exchangeCode(request: { code: string; codeVerifier: string }): Promise<SignInTokens> {

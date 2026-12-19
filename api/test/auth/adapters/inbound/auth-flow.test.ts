@@ -101,11 +101,12 @@ describe('GET /api/auth/session', () => {
 });
 
 describe('POST /api/auth/logout', () => {
-  it('revokes the session, clears both cookies and answers 204', async () => {
+  it("revokes the session, clears both cookies and answers with Cognito's logout URL", async () => {
     const { sessionKey, csrfToken } = await testApp.signIn();
     const cookie = `__Host-session=${sessionKey}`;
     const response = await testApp.send('/api/auth/logout', { method: 'POST', headers: { cookie, Origin: SITE_ORIGIN, 'X-CSRF-Token': csrfToken } });
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({ logoutUrl: testApp.identityProvider.logoutUrl() });
     expect(setCookies(response)).toStrictEqual(new Map([['__Host-session', ''], ['__Host-csrf', '']]));
     expect((await testApp.send('/api/auth/session', { headers: { cookie } })).status).toBe(401);
   });

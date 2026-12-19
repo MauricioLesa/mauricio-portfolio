@@ -12,6 +12,10 @@ export class FakeIdentityProvider implements IdentityProvider {
     return `https://auth.example/oauth2/authorize?state=${request.state}&nonce=${request.nonce}&challenge-of=${request.codeVerifier}`;
   }
 
+  logoutUrl(): string {
+    return 'https://auth.example/logout?client_id=client&logout_uri=https%3A%2F%2Fsite.example%2Fadmin%2Fsigned-out';
+  }
+
   async exchangeCode(request: { code: string; codeVerifier: string }): Promise<SignInTokens> {
     this.verifiersSeen.exchange.push(request.codeVerifier);
     if (this.exchanged.includes(request.code)) throw new Error('invalid_grant');

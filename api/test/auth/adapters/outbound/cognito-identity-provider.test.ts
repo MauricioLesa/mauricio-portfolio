@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CognitoIdentityProvider } from '../../../../src/auth/adapters/outbound/cognito/cognito-identity-provider.js';
 
-const SETTINGS = { domain: 'https://login.example.auth.us-east-2.amazoncognito.com', clientId: 'client123', redirectUri: 'https://site.example/api/auth/callback' };
+const SETTINGS = { domain: 'https://login.example.auth.us-east-2.amazoncognito.com', clientId: 'client123', redirectUri: 'https://site.example/api/auth/callback', logoutUri: 'https://site.example/admin/signed-out' };
 
 /** A provider whose fetch records each request and answers with the given status and body. */
 function providerAnswering(status: number, body: unknown) {
@@ -28,6 +28,12 @@ describe('CognitoIdentityProvider', () => {
       code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
       code_challenge_method: 'S256',
     });
+  });
+
+  it('builds the logout URL that ends the managed login session and returns to the signed-out page', () => {
+    const url = new URL(providerAnswering(200, {}).provider.logoutUrl());
+    expect(`${url.origin}${url.pathname}`).toBe(`${SETTINGS.domain}/logout`);
+    expect(Object.fromEntries(url.searchParams)).toStrictEqual({ client_id: 'client123', logout_uri: SETTINGS.logoutUri });
   });
 
   it('exchanges the code with the verifier and no client secret, refusing redirects', async () => {

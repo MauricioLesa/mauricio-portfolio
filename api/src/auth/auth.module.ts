@@ -58,8 +58,8 @@ export class AuthModule {
         },
         {
           provide: SignOut,
-          inject: [SESSION_STORE, CLOCK],
-          useFactory: (store: SessionStore, clock: Clock) => new SignOut(store, clock),
+          inject: [SESSION_STORE, CLOCK, IDENTITY_PROVIDER],
+          useFactory: (store: SessionStore, clock: Clock, identity: IdentityProvider) => new SignOut(store, clock, identity),
         },
         { provide: APP_GUARD, useClass: SessionGuard },
       ],
