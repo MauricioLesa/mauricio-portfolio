@@ -305,8 +305,8 @@ code was removed. The tasks keep their IDs.
   - the role is the one read at sign-in, with no call to Cognito;
   - the store writes the session change and its audit row in one transaction.
 
-  → fake-clock tests (SR-17): 31 minutes idle → 401; 8 hours → 401; requests within a minute of the last save → no write, one after it; a conflict on that write → still 200
-- [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; nothing is called at Cognito; the cookies are cleared
+  → fake-clock tests (SR-17): 31 minutes idle → 401; 8 hours → 401; requests within a minute of the last save → no write, one after it; a conflict on that write → request still accepted
+- [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; sign-out takes no identity provider; the cookies are cleared
 - [x] T048 `auth/application/clean-up-sessions.ts`: cleanup of expired and revoked sessions, at most once an hour → unit test
 
 ### PR 2.6: Guard, permissions and CSRF

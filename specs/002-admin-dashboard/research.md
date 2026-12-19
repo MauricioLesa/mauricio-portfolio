@@ -172,9 +172,10 @@ limited, in both bootstraps.
   re-check; the idle (30 minutes) and absolute (8 hours) limits end the session.
 - **Sign-out**: the API revokes its own session and calls nothing at Cognito. The UI then sends the
   browser to Cognito's logout endpoint, which ends Cognito's managed-login session.
-- **Rationale**: there is a single admin user, so the role can't change during a session and a
-  re-check has nothing to confirm. Storing no Cognito token means fewer secrets at rest, no KMS key
-  and less code in the auth path.
+- **Rationale**: with a single admin user, a role re-check rarely has anything to catch. Storing no
+  Cognito token means fewer secrets at rest, no KMS key and less code in the auth path. The
+  trade-off: a Cognito user who is disabled or removed from `admin` keeps an open session until its
+  idle (30 minutes) or absolute (8 hours) limit, or sign-out.
 - **Alternatives** (for when more users or roles exist, since a role re-check is then needed again):
   - store the refresh token encrypted with a KMS key, and refresh every 15 minutes;
   - have the API call Cognito's `AdminGetUser` with its own IAM role every 15 minutes (no stored
