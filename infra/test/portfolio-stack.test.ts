@@ -66,6 +66,14 @@ function serverFunction(): Resource {
 }
 
 describe('PortfolioStack', () => {
+  // Research R4: the site bootstrap refuses a role without the site boundary, CDK's own included.
+  it('puts the site permissions boundary on every role', () => {
+    const roles = Object.values(template.findResources('AWS::IAM::Role')) as { Properties: Record<string, unknown> }[];
+    expect(roles.length).toBeGreaterThan(0);
+    for (const role of roles) expect(role.Properties.PermissionsBoundary).toEqual({ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::', { Ref: 'AWS::AccountId' }, ':policy/boundary-for-portfolio-site']] });
+    template.resourceCountIs('AWS::IAM::User', 0);
+  });
+
   it('has no IAM statement with Action "*" or Resource "*"', () => {
     const statements = policyStatements();
     expect(statements.length).toBeGreaterThan(0);

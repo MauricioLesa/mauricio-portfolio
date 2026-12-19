@@ -136,18 +136,20 @@ api/                       # new npm workspace: the NestJS API (layout: research
 ├── .env.example           # every setting config.ts reads (T072)
 └── package.json
 infra/
-├── bootstrap/site.yaml    # new: the default bootstrap template with the site deploy limits
-├── bootstrap/api.yaml     # new: the `papi` bootstrap template (toolkit stack CDKToolkitApi)
+├── bootstrap/site.json    # new: the default bootstrap template with the site deploy limits
+├── bootstrap/api.json     # new: the `papi` bootstrap template (toolkit stack CDKToolkitApi)
+├── bootstrap/base.json    # new: the unpatched template of the pinned CLI
+├── scripts/write-bootstrap-templates.ts  # new: writes the three files above
 ├── bin/api.ts             # new CDK app for ApiStack, synthesiser qualifier `papi`
 ├── lib/api-stack.ts       # new: API Lambda, URL, logs; then DSQL
 ├── bin/auth.ts, lib/auth-stack.ts  # new: Cognito pool and clients, a CDK app of its own (R6)
 ├── lib/portfolio-stack.ts # changed: API behaviors with the origin secret, /admin behavior, CSP headers
-├── lib/github-deploy-stack.ts  # changed: API deploy role, then migration role
+├── lib/github-api-deploy-stack.ts  # new: API deploy role, then migration role
 └── test/
 .github/workflows/
 ├── api-ci.yml             # new: every pull request; typecheck, lint, tests, build
 ├── secret-scan.yml        # new: gitleaks on every pull request
-└── deploy-api.yml         # new: separate API deploy (manual start, main only)
+└── deploy-api.yml         # new: separate API deploy (manual start, main or the integration branch)
 scripts/check-api-origin.ts  scripts/check-security.ts   # deployed checks
 src/app/admin/             # stage 2: the static /admin shell
 ```
@@ -197,14 +199,13 @@ tested:
 1. Request a Lambda concurrency quota increase for us-east-2. It takes days, and the API's first
    deploy needs it: the API must reserve its own concurrency, since its function URL is public
    (FR-067).
-2. Re-bootstrap the default qualifier with `infra/bootstrap/site.yaml`. The site deploy role can
+2. Re-bootstrap the default qualifier with `infra/bootstrap/site.json`. The site deploy role can
    then no longer act on the API's stacks. Run the site's Deploy once to confirm it still works.
-3. Bootstrap the API with `infra/bootstrap/api.yaml`, qualifier `papi`, toolkit stack
+3. Bootstrap the API with `infra/bootstrap/api.json`, qualifier `papi`, toolkit stack
    `CDKToolkitApi`. This creates new roles and leaves the default bootstrap's roles untouched.
-4. Deploy the updated `GithubDeployStack` by hand (adds the API deploy role), and note
-   `ApiDeployRoleArn`.
+4. Deploy `GithubApiDeployStack` by hand (the API deploy role), and note `ApiDeployRoleArn`.
 5. In GitHub:
-   - create the `AWS deploy API` environment: deployment branches `main` only, yourself as required
+   - create the `AWS deploy API` environment: deployment branches `main` and `feat/api-placeholder-server`, yourself as required
      reviewer, secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`;
    - store the origin secret in SSM and set the repository variables `API_ORIGIN_SECRET_VERSION`
      and `API_RESERVED_CONCURRENCY` (quickstart.md).
@@ -288,7 +289,7 @@ hold their infrastructure, migration and deploy tasks. See "Branches and progres
 **Owner's manual steps, in order**:
 
 1. Confirm open question J before PR 2.1 merges.
-2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn` and redeploy `GithubDeployStack` by hand, which adds the migration role. Note
+2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn` and redeploy `GithubApiDeployStack` by hand, which adds the migration role. Note
    `ApiMigrateRoleArn`.
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.

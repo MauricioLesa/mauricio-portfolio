@@ -20,6 +20,7 @@ import {
 import { Construct } from 'constructs';
 import { ORIGIN_SECRET_HEADER, originSecretValue } from './api-origin';
 import { MonthlyBudget } from './budget';
+import { applySiteBoundary } from './site-boundary';
 import { WEB_ADAPTER_LAYER_ARN } from './web-adapter';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -92,6 +93,7 @@ export class PortfolioStack extends Stack {
 
   constructor(scope: Construct, id: string, props: PortfolioStackProps) {
     super(scope, id, props);
+    applySiteBoundary(this);
 
     // --- T031: DynamoDB table (data-model.md) --------------------------------------------------
     this.table = new dynamodb.Table(this, 'Table', {

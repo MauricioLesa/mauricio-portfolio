@@ -42,7 +42,7 @@ code that depends on them merges.
     site's `deploy.yml` passes it as context `apiOriginDomain`. When it is unset, the site stack adds
     no API behaviors, so site deploys keep working before the API exists.
   - The API stack outputs `ClusterArn` (stage 2); the owner passes it as context `apiClusterArn`
-    when deploying `GithubDeployStack` by hand, which adds the migration role.
+    when deploying `GithubApiDeployStack` by hand, which adds the migration role.
 - **Rationale**: neither stack depends on the other at deploy time, so there is no cycle (spec open
   question H note), and FR-014 ownership stays as specified.
 - **Alternatives**:
@@ -59,15 +59,16 @@ limited, in both bootstraps.
 
 - **Decision**:
   1. **Two bootstrap templates kept in the repository.** Both are generated from
-     `cdk bootstrap --show-template` for the pinned CDK version, then patched; a test checks each
-     patch.
-     - `infra/bootstrap/api.yaml`:
+     `cdk bootstrap --show-template --json` for the pinned CDK version (`infra/bootstrap/base.json`),
+     then patched in code (`infra/lib/bootstrap-templates.ts`); a test checks each file is exactly
+     its patch of the base. JSON needs no YAML package.
+     - `infra/bootstrap/api.json`:
        - qualifier `papi`, toolkit stack `CDKToolkitApi`;
        - its deploy role may run CloudFormation actions only on the stack `ApiStack`;
        - its execution role gets the policy in point 2.
-     - `infra/bootstrap/site.yaml`: the default qualifier and toolkit stack, with one change. The
+     - `infra/bootstrap/site.json`: the default qualifier and toolkit stack, with one change. The
        deploy role gets an explicit deny of CloudFormation actions on `ApiStack`,
-       `CDKToolkitApi`, `GithubDeployStack` and `PortfolioAuthStack`, and the execution role gets the guardrail in point 3.
+       `CDKToolkitApi`, `GithubDeployStack`, `GithubApiDeployStack` and `PortfolioAuthStack`, and the execution role gets the guardrail in point 3.
        - A deny is used rather than an allow list, so the owner's manual deploys of the other stacks
          (the us-east-1 certificate stack) keep working.
   2. **The API execution policy** allows only what `ApiStack` creates, each scoped to names
@@ -92,8 +93,9 @@ limited, in both bootstraps.
        `lambda.amazonaws.com`.
 
      AWS allows some create actions only on `*`, such as `dsql:CreateCluster`. It is listed by
-     name, with a request-tag condition `project=portfolio-api` if the service supports one
-     (*verify* in T015).
+     name, with a request-tag condition `project=portfolio-api` if the service supports one.
+     Stage 1 needs none: DSQL is not in the policy yet, and T031 adds it with the cluster. The runtime
+     boundary already limits `dsql:DbConnect` to clusters tagged `project=portfolio-api`.
   3. **The site guardrail** denies, on the site's execution role:
      - Lambda actions on `portfolio-api-*` functions;
      - logs actions on `/aws/lambda/portfolio-api-*`;
@@ -101,10 +103,32 @@ limited, in both bootstraps.
      - all DSQL actions;
      - Cognito actions on pools tagged `project=portfolio-api`;
      - IAM changes and `iam:PassRole` under `/portfolio-api/`;
-     - Secrets Manager actions on `portfolio-api/*`.
-  4. **GitHub roles.** `GithubDeployStack` gains:
-     - an API deploy role, trusted only by `<OIDC subject prefix>:environment:AWS deploy API` and
-       allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles;
+     - Secrets Manager actions on `portfolio-api/*`;
+     - IAM and STS on the `cdk-papi-*` roles and the API deploy role: the bootstrap roles trust the
+       whole account, so an administrator role could otherwise assume them;
+     - S3 and ECR on the `papi` asset bucket and repository: a file put there would run as the API;
+     - every action but reading on the origin secret parameter (R14) and the `papi` version parameter;
+     - CloudFormation on the stacks the site deploy role is denied: CloudFormation runs a stack with
+       the role stored on it, without `iam:PassRole`, so a site role could otherwise update `ApiStack`
+       as the `papi` execution role;
+     - any role created or changed without the site boundary `boundary-for-portfolio-site`;
+     - every IAM action but reading and managing roles (users, keys, groups, policy versions,
+       identity providers and boundary removal are all refused), and any IAM action on that
+       boundary, the site bootstrap's own roles or the GitHub OIDC provider;
+     - Identity Center, Organizations and account settings.
+
+     Left open, on purpose: `iam:PassRole` on roles without a boundary that the site did not make,
+     and the site's CloudFront, which fronts the API and reads the origin secret, so the site chain
+     can always reroute or read API traffic. FR-014 is about changing the API's resources.
+
+     The guardrail binds only the execution role itself; a role the site stack creates (a custom
+     resource's, say) would otherwise act with its own permissions. So the same denies, with an allow
+     of everything else, form the site boundary, which `PortfolioStack` and `GithubDeployStack` put
+     on every role (`infra/lib/site-boundary.ts`).
+  4. **GitHub roles.** A new stack, `GithubApiDeployStack`, holds:
+     - the API deploy role, under path `/github-deploy-api/`, trusted only by `<OIDC subject prefix>:environment:AWS deploy API` and
+       allowed only `sts:AssumeRole` on the `cdk-papi` deploy and file-publishing roles (the lookup
+       role has `ReadOnlyAccess` to the whole account, and `ApiStack` makes no lookups);
      - in stage 2, a migration role trusted only by `environment:AWS migrate API` (R10).
 - **Rationale**: this is what FR-014's per-stack execution role and stack-name limit mean once the
   CDK role chain is accounted for.
@@ -112,12 +136,15 @@ limited, in both bootstraps.
   - YAML tests on both templates' patches (T015);
   - CDK assertions on the GitHub roles (T016);
   - deployed negative checks the owner runs once (T018): the site chain's `cdk deploy ApiStack`,
-    `cdk deploy GithubDeployStack` and `cdk deploy PortfolioAuthStack`
+    `GithubDeployStack`, `GithubApiDeployStack` and `PortfolioAuthStack`
     are denied, and the API chain's `cdk deploy PortfolioStack` is denied.
-- **`GithubDeployStack`**: it holds both deploy roles and, from stage 2, the migration role, so
-  neither deploy chain may change it. It switches to `CliCredentialsStackSynthesizer`: the owner
-  deploys it with their own credentials, never through bootstrap roles. The site deploy role's deny
-  then also covers `GithubDeployStack`, and the `papi` deploy role can't reach it at all.
+- **`GithubApiDeployStack`**: it holds the API deploy role and, from stage 2, the migration role. It
+  uses `CliCredentialsStackSynthesizer` from its first deploy, so CloudFormation runs it with the
+  owner's credentials and never with a bootstrap execution role. A role added to `GithubDeployStack`
+  would not get that: CloudFormation keeps using the execution role a stack was first deployed with,
+  the site's, so the site guardrail could not deny changes to it without also blocking the owner's
+  own updates. The site deploy role's deny covers both GitHub stacks, and the `papi` deploy role
+  reaches neither.
 
 ## R5. Where sessions live
 

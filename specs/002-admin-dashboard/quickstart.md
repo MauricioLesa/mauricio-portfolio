@@ -29,12 +29,13 @@ Expected:
    an increase, for example to 100. The API's first deploy waits for it: the API reserves its own
    concurrency (FR-067), and AWS keeps 10 executions unreserved.
 2. **Site bootstrap limits.** From `infra/`:
-   `npx cdk bootstrap --template bootstrap/site.yaml --profile dev aws://<account>/us-east-2`.
-   Then run the site's Deploy workflow once; it must still succeed.
+   `npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2`.
+   Then run the site's Deploy workflow once; it must still succeed, and redeploy the site's GitHub
+   role stack with your own credentials (docs/deploy-api.md, step 2).
 3. **API bootstrap.** From `infra/`:
-   `npx cdk bootstrap --template bootstrap/api.yaml --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2`.
+   `npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2`.
    This creates a second toolkit stack and leaves the default one alone.
-4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (this stack
+4. **Roles.** `npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev` (this stack
    deploys with your own credentials, never through bootstrap roles). Note
    `ApiDeployRoleArn`. Stage 2 redeploys this stack to add the migration role.
 5. **Origin secret** (research R14). Made and stored in one step, so the value is never shown; the
@@ -42,17 +43,18 @@ Expected:
    `aws ssm put-parameter --name /portfolio/api-origin-secret --type String --value "$(openssl rand -base64 48 | tr -d '\n')" --profile dev --region us-east-2`.
    To rotate it later, follow the four steps in research R14.
 6. **GitHub.**
-   - Environment `AWS deploy API`: deployment branches `main` only, required reviewer yourself,
+   - Environment `AWS deploy API`: deployment branches `main` and `feat/api-placeholder-server`, required reviewer yourself,
      secret `AWS_API_DEPLOY_ROLE_ARN`, variable `AWS_REGION=us-east-2`.
    - Repository variable `API_ORIGIN_SECRET_VERSION`: the version step 5 printed.
    - Repository variable `API_RESERVED_CONCURRENCY`: the API's reserved executions, for example 5 (needs step 1).
-7. **Deploy the API.** Actions → Deploy API → Run workflow on `main`. Note `ApiOriginDomain`.
+7. **Deploy the API.** Actions → Deploy API → Run workflow on `main` or `feat/api-placeholder-server`. Note `ApiOriginDomain`.
 8. **Route the site to it.** Set the repository variable `API_ORIGIN_DOMAIN`, then run the site's
    Deploy.
 9. **Check.**
    `npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>`.
-10. **Negative checks** (T018 gives the exact commands): the site chain's `cdk deploy ApiStack` and
-   `cdk deploy GithubDeployStack`, and the API chain's `cdk deploy PortfolioStack`, are all denied.
+10. **Negative checks** ([docs/deploy-api.md](../../docs/deploy-api.md) gives the commands): the site
+   chain on `ApiStack`, `CDKToolkitApi`, both GitHub role stacks and `PortfolioAuthStack`, and the
+   API chain on `PortfolioStack`, are all denied.
 
 Expected output of step 9: every row is `ok`.
 - The POST body's byte count is echoed.
@@ -87,7 +89,7 @@ Locally, PostgreSQL waits on row locks instead of raising `40001`.
 
 1. Nothing to confirm for open question J: it is decided, and sessions store no Cognito token.
 2. Run Deploy API, which creates the DSQL cluster. Note `ClusterArn`, then redeploy the roles:
-   `npx cdk deploy --app "npx tsx bin/github-deploy.ts" -c "apiClusterArn=<ClusterArn>" --profile dev`.
+   `npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" -c "apiClusterArn=<ClusterArn>" --profile dev`.
    Note `ApiMigrateRoleArn`.
 3. Create the GitHub environment `AWS migrate API`: `main` only, required reviewer, secret
    `AWS_API_MIGRATE_ROLE_ARN`.

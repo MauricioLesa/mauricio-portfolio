@@ -13,8 +13,8 @@
 
 All stage 1 and 2 API work goes into the integration branch `feat/api-placeholder-server` (PR #35).
 Each piece is a pull request into that branch, or stacked on one that is. PR #35 merges into `main`
-last, after the whole feature is tested. Deploys run only from `main` today (FR-013, SR-11), so
-nothing here is deployed before then; see "Open decisions" below.
+last, after the whole feature is tested. The API's deploy also runs from the integration branch
+(FR-013, SR-11), so its deployed checks run before the branch reaches `main`.
 
 | PR | Contents | Tasks | State |
 |---|---|---|---|
@@ -128,28 +128,30 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.5: Deploy separation
 
-- [ ] T015 `infra/bootstrap/api.yaml` and `infra/bootstrap/site.yaml`, generated from `cdk bootstrap --show-template` for the pinned CDK version and patched as in research R4 (FR-014, SR-08):
+- [x] T015 `infra/bootstrap/api.json` and `infra/bootstrap/site.json`, patched from `infra/bootstrap/base.json` (`cdk bootstrap --show-template --json` of the pinned CLI) by `infra/lib/bootstrap-templates.ts` and written by `infra/scripts/write-bootstrap-templates.ts`, as in research R4 (FR-014, SR-08):
   - the API deploy role may run CloudFormation only on `ApiStack`;
   - the API execution policy is an allow list scoped to `portfolio-api-*` and `/portfolio-api/`;
   - creating or changing roles requires the permissions boundary;
   - `iam:PassRole` is limited to Lambda;
-  - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi`, `GithubDeployStack` and `PortfolioAuthStack`;
+  - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi`, `GithubDeployStack`, `GithubApiDeployStack` and `PortfolioAuthStack`;
   - the boundary policy is named outside `portfolio-api-*`, and changing or removing it is explicitly denied;
-  - the site guardrail denies Lambda, logs, SSM, DSQL, Cognito, IAM, PassRole and Secrets Manager on API resources.
+  - the site guardrail denies Lambda, logs, SSM, DSQL, Cognito, IAM, Secrets Manager, the API's asset bucket and repository on API resources, assuming the `papi` and API deploy roles, and any change to the origin secret;
+  - CloudFormation on those stacks is denied to the site execution role and every role it creates;
+  - every role the site creates must carry the site boundary (`boundary-for-portfolio-site`: everything but those denies), which `PortfolioStack` and `GithubDeployStack` put on all their roles; IAM outside role management (users, keys, policy versions, identity providers), Identity Center and Organizations, and changes to that boundary, the site bootstrap roles and the GitHub OIDC provider, are denied.
 
-  Record which create actions accept a tag condition in research R4. → `infra/test/bootstrap.test.ts` parses both YAML files and asserts each patch, including the boundary denies; a test fails if a template's CDK version differs from the pinned one
-- [ ] T016 `GithubDeployStack`: switch to `CliCredentialsStackSynthesizer` (deployed only with the owner's credentials) and add the API deploy role (FR-013, FR-014, SR-11):
+  → `infra/test/bootstrap.test.ts` checks the files are exactly the patches of a base made by the pinned CLI, and asserts each patch, including the boundary denies
+- [x] T016 `GithubApiDeployStack` (`infra/bin/github-api-deploy.ts`), a stack of its own with `CliCredentialsStackSynthesizer` (deployed only with the owner's credentials), holds the API deploy role under path `/github-deploy-api/` (FR-013, FR-014, SR-11). Not in `GithubDeployStack`: CloudFormation keeps that stack's site execution role, so the site guardrail could not deny changes to a role in it (research R4):
   - trusted only by `<OIDC subject prefix>:environment:AWS deploy API`;
-  - allowed only `sts:AssumeRole` on the four `cdk-papi-*` roles;
+  - allowed only `sts:AssumeRole` on the `cdk-papi` deploy and file-publishing roles (not the lookup role, which can read the whole account);
   - 1-hour sessions;
   - output `ApiDeployRoleArn`.
 
   → CDK assertions on the trust condition and the policy
-- [ ] T017 Extend the existing environment-name test so each workflow's `environment:` matches its role's trust subject (SR-11) → infra test
-- [ ] T018 `docs/deploy-api.md`: the two bootstrap commands, and the one-time negative checks:
-  - with the site deploy role's credentials, `cdk deploy ApiStack`, `cdk deploy GithubDeployStack` and `cdk deploy PortfolioAuthStack` are denied;
+- [x] T017 Extend the existing environment-name test so each workflow's `environment:` matches its role's trust subject (SR-11) → infra test
+- [x] T018 `docs/deploy-api.md`: the two bootstrap commands, and the one-time negative checks:
+  - with the site deploy role's credentials, CloudFormation on `ApiStack`, `CDKToolkitApi`, `GithubDeployStack`, `GithubApiDeployStack` and `PortfolioAuthStack` is denied;
   - with the API deploy role's credentials, `cdk deploy PortfolioStack` is denied.
-  - the owner's own redeploy of `GithubDeployStack` still succeeds with the guardrail in place (CloudFormation may keep using the execution role the stack was last deployed with; the roles in that stack stay outside `/portfolio-api/` so the guardrail doesn't block them).
+  - the owner's own redeploy of `GithubDeployStack` still succeeds with the guardrail in place (it now uses `CliCredentialsStackSynthesizer`, so the site deploy role's deny does not apply; CloudFormation keeps using the site execution role the stack was first deployed with, and its role gets the site boundary on that redeploy).
 
   → **Owner** runs all of them and records the results in the PR
 
@@ -167,15 +169,15 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.7: API deploy workflow
 
-- [ ] T022 `.github/workflows/deploy-api.yml` (FR-013, SR-11):
-  - manual start only, `main` only;
-  - calls `api-ci.yml`;
+- [x] T022 `.github/workflows/deploy-api.yml` (FR-013, SR-11):
+  - manual start only, `main` or `feat/api-placeholder-server` only;
+  - calls `api-ci.yml` (which gains `workflow_call`);
   - a build job with no `id-token` that uploads `api.zip`;
   - a deploy job in environment `AWS deploy API` with `id-token: write`, running `npm ci --prefix infra --ignore-scripts` and `cdk deploy ApiStack --app "npx tsx bin/api.ts"`, with `SITE_URL`, `API_ORIGIN_SECRET_VERSION`, `API_ORIGIN_SECRET_PREVIOUS_VERSION` and `API_RESERVED_CONCURRENCY` from repository variables;
   - concurrency group `deploy-api`; SHA pins.
 
   → workflow lint; the SHA-pin check covers it
-- [ ] T023 `docs/deploy-api.md`: setup, the GitHub environment with its secret and variables, rollback, and the rule that no long-lived keys are ever created → review
+- [x] T023 `docs/deploy-api.md`: setup, the GitHub environment with its secret and variables, rollback, and the rule that no long-lived keys are ever created → review
 
 ### PR 1.8: The deployed origin check (open question H)
 
@@ -242,7 +244,7 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 - [ ] T030 Record open question J's decision in spec.md. Confirm DSQL's syntax for mapping a database role to an IAM role; note it in research R10 → review
 - [ ] T031 (FR-015, FR-050, FR-051, SR-08):
   - `ApiStack`: a DSQL cluster (us-east-2, deletion protection); the API role gets `dsql:DbConnect` on it; output `ClusterArn`.
-  - `GithubDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
+  - `GithubApiDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
 
   → CDK assertions: the API role has no `DbConnectAdmin`; the migration role has nothing else
 - [x] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
@@ -404,9 +406,6 @@ code was removed. The tasks keep their IDs.
 ## Open decisions
 
 Found while comparing these documents with PRs #35 to #41; none is decided yet.
-- **Deploying from the integration branch.** FR-013, SR-11, T022 and the quickstart allow deploys only
-  from `main`, but the integration branch reaches `main` last, while T025, T065 and T067 need
-  deployed checks before then.
 - **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
 - **Local sign-in.** The local Cognito client calls back to `http://localhost:3000/api/auth/callback`,
   but the API accepts only an https `COGNITO_REDIRECT_URI`, and `next dev` has no route from

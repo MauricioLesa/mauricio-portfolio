@@ -46,6 +46,10 @@ npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev \
   -c existingOidcProviderArn=arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
 ```
 
+Once the site bootstrap limits are in place ([deploy-api.md](deploy-api.md), step 2), CloudFormation
+may no longer change the OIDC provider this stack holds: to replace it or delete the stack, run the
+default bootstrap template again first.
+
 Copy the `DeployRoleArn` output; it is the `AWS_DEPLOY_ROLE_ARN` secret below. `us-east-2` must
 already be bootstrapped (it is if you have deployed the portfolio before).
 

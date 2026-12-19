@@ -97,6 +97,11 @@ describe('GithubDeployStack', () => {
     ]);
   });
 
+  it('is deployed with the owner’s credentials, and its role carries the site boundary', () => {
+    expect((template.toJSON() as { Parameters?: Record<string, unknown> }).Parameters?.BootstrapVersion).toBeUndefined();
+    expect(onlyRole(template).Properties!.PermissionsBoundary).toEqual({ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::', { Ref: 'AWS::AccountId' }, ':policy/boundary-for-portfolio-site']] });
+  });
+
   it('keeps sessions to one hour and attaches no managed policies', () => {
     const props = onlyRole(template).Properties!;
     expect(props.MaxSessionDuration).toBe(3600);
