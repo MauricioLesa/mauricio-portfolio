@@ -99,6 +99,16 @@ describe('site.json', () => {
     expect(JSON.stringify(roles.Resource)).toContain('role/github-deploy-api/*');
   });
 
+  it('denies CloudFormation on the other stacks to the execution role and every role it creates', () => {
+    // CloudFormation runs a stack with its stored role, so a bounded site role could otherwise update ApiStack.
+    expect(executionStatements(site).find((statement) => statement.Sid === 'NoOtherStacks')).toEqual({
+      Sid: 'NoOtherStacks',
+      Effect: 'Deny',
+      Action: 'cloudformation:*',
+      Resource: STACKS_DENIED_TO_SITE.map(stackArn),
+    });
+  });
+
   it('lets the site read the origin secret but not change it', () => {
     const secret = executionStatements(site).find((statement) => statement.Sid === 'OriginSecretReadOnly')!;
     expect(secret).toEqual({
@@ -129,8 +139,13 @@ describe('site.json', () => {
     expect(roles.Condition).toEqual({
       StringNotEquals: { 'iam:PermissionsBoundary': { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-site' } },
     });
-    const noUsers = guardrail.find((statement) => statement.Sid === 'NoUsersOrKeys')!;
-    expect(noUsers.Action).toEqual(expect.arrayContaining(['iam:CreateUser', 'iam:CreateAccessKey', 'iam:DeleteRolePermissionsBoundary']));
+    // IAM is an allow list: users, keys, policy versions, providers and boundary removal are not on it.
+    const iamAllowList = guardrail.find((statement) => statement.Sid === 'OnlyRoleManagement')!;
+    expect(iamAllowList.Resource).toEqual({ 'Fn::Sub': 'arn:${AWS::Partition}:iam::*' });
+    for (const action of ['iam:CreateUser', 'iam:CreateAccessKey', 'iam:CreatePolicyVersion', 'iam:UpdateSAMLProvider', 'iam:DeleteRolePermissionsBoundary']) {
+      expect(iamAllowList.NotAction).not.toContain(action);
+    }
+    expect(guardrail.find((statement) => statement.Sid === 'NoAccountAdmin')!.Action).toEqual(expect.arrayContaining(['sso:*', 'identitystore:*', 'organizations:*']));
     expect(guardrail.find((statement) => statement.Sid === 'KeepTheSiteLimits')!.Resource).toEqual([
       { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-site' },
       { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${Qualifier}-*' },

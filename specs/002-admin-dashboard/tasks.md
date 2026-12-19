@@ -136,7 +136,8 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - the site deploy role is denied CloudFormation actions on `ApiStack`, `CDKToolkitApi`, `GithubDeployStack`, `GithubApiDeployStack` and `PortfolioAuthStack`;
   - the boundary policy is named outside `portfolio-api-*`, and changing or removing it is explicitly denied;
   - the site guardrail denies Lambda, logs, SSM, DSQL, Cognito, IAM, Secrets Manager, the API's asset bucket and repository on API resources, assuming the `papi` and API deploy roles, and any change to the origin secret;
-  - every role the site creates must carry the site boundary (`boundary-for-portfolio-site`: everything but those denies), which `PortfolioStack` and `GithubDeployStack` put on all their roles; IAM users and keys, and changes to that boundary, the site bootstrap roles and the GitHub OIDC provider, are denied.
+  - CloudFormation on those stacks is denied to the site execution role and every role it creates;
+  - every role the site creates must carry the site boundary (`boundary-for-portfolio-site`: everything but those denies), which `PortfolioStack` and `GithubDeployStack` put on all their roles; IAM outside role management (users, keys, policy versions, identity providers), Identity Center and Organizations, and changes to that boundary, the site bootstrap roles and the GitHub OIDC provider, are denied.
 
   → `infra/test/bootstrap.test.ts` checks the files are exactly the patches of a base made by the pinned CLI, and asserts each patch, including the boundary denies
 - [x] T016 `GithubApiDeployStack` (`infra/bin/github-api-deploy.ts`), a stack of its own with `CliCredentialsStackSynthesizer` (deployed only with the owner's credentials), holds the API deploy role under path `/github-deploy-api/` (FR-013, FR-014, SR-11). Not in `GithubDeployStack`: CloudFormation keeps that stack's site execution role, so the site guardrail could not deny changes to a role in it (research R4):

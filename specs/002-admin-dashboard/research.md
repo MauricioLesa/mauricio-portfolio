@@ -108,9 +108,18 @@ limited, in both bootstraps.
        whole account, so an administrator role could otherwise assume them;
      - S3 and ECR on the `papi` asset bucket and repository: a file put there would run as the API;
      - every action but reading on the origin secret parameter (R14) and the `papi` version parameter;
-     - any role created or changed without the site boundary `boundary-for-portfolio-site`, any IAM
-       user, access key or group policy, and any change to that boundary, the site bootstrap's own
-       roles or the GitHub OIDC provider.
+     - CloudFormation on the stacks the site deploy role is denied: CloudFormation runs a stack with
+       the role stored on it, without `iam:PassRole`, so a site role could otherwise update `ApiStack`
+       as the `papi` execution role;
+     - any role created or changed without the site boundary `boundary-for-portfolio-site`;
+     - every IAM action but reading and managing roles (users, keys, groups, policy versions,
+       identity providers and boundary removal are all refused), and any IAM action on that
+       boundary, the site bootstrap's own roles or the GitHub OIDC provider;
+     - Identity Center, Organizations and account settings.
+
+     Left open, on purpose: `iam:PassRole` on roles without a boundary that the site did not make,
+     and the site's CloudFront, which fronts the API and reads the origin secret, so the site chain
+     can always reroute or read API traffic. FR-014 is about changing the API's resources.
 
      The guardrail binds only the execution role itself; a role the site stack creates (a custom
      resource's, say) would otherwise act with its own permissions. So the same denies, with an allow

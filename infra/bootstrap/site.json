@@ -1440,14 +1440,35 @@
                   }
                 },
                 {
+                  "Sid": "NoOtherStacks",
+                  "Effect": "Deny",
+                  "Action": "cloudformation:*",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/ApiStack/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/CDKToolkitApi/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/GithubDeployStack/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/GithubApiDeployStack/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/PortfolioAuthStack/*"
+                    }
+                  ]
+                },
+                {
                   "Sid": "RolesOnlyWithTheSiteBoundary",
                   "Effect": "Deny",
                   "Action": [
                     "iam:CreateRole",
                     "iam:PutRolePermissionsBoundary",
                     "iam:PutRolePolicy",
-                    "iam:AttachRolePolicy",
-                    "iam:UpdateAssumeRolePolicy"
+                    "iam:AttachRolePolicy"
                   ],
                   "Resource": "*",
                   "Condition": {
@@ -1459,19 +1480,40 @@
                   }
                 },
                 {
-                  "Sid": "NoUsersOrKeys",
+                  "Sid": "OnlyRoleManagement",
+                  "Effect": "Deny",
+                  "NotAction": [
+                    "iam:Get*",
+                    "iam:List*",
+                    "iam:CreateServiceLinkedRole",
+                    "iam:PassRole",
+                    "iam:CreateRole",
+                    "iam:DeleteRole",
+                    "iam:UpdateRole",
+                    "iam:UpdateRoleDescription",
+                    "iam:UpdateAssumeRolePolicy",
+                    "iam:TagRole",
+                    "iam:UntagRole",
+                    "iam:PutRolePolicy",
+                    "iam:DeleteRolePolicy",
+                    "iam:AttachRolePolicy",
+                    "iam:DetachRolePolicy",
+                    "iam:PutRolePermissionsBoundary",
+                    "sts:*"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::*"
+                  }
+                },
+                {
+                  "Sid": "NoAccountAdmin",
                   "Effect": "Deny",
                   "Action": [
-                    "iam:CreateUser",
-                    "iam:CreateAccessKey",
-                    "iam:CreateLoginProfile",
-                    "iam:PutUserPolicy",
-                    "iam:AttachUserPolicy",
-                    "iam:AddUserToGroup",
-                    "iam:PutGroupPolicy",
-                    "iam:AttachGroupPolicy",
-                    "iam:DeleteRolePermissionsBoundary",
-                    "iam:DeleteUserPermissionsBoundary"
+                    "sso:*",
+                    "sso-directory:*",
+                    "identitystore:*",
+                    "organizations:*",
+                    "account:*"
                   ],
                   "Resource": "*"
                 },
@@ -1698,14 +1740,35 @@
               }
             },
             {
+              "Sid": "NoOtherStacks",
+              "Effect": "Deny",
+              "Action": "cloudformation:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/ApiStack/*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/CDKToolkitApi/*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/GithubDeployStack/*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/GithubApiDeployStack/*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/PortfolioAuthStack/*"
+                }
+              ]
+            },
+            {
               "Sid": "RolesOnlyWithTheSiteBoundary",
               "Effect": "Deny",
               "Action": [
                 "iam:CreateRole",
                 "iam:PutRolePermissionsBoundary",
                 "iam:PutRolePolicy",
-                "iam:AttachRolePolicy",
-                "iam:UpdateAssumeRolePolicy"
+                "iam:AttachRolePolicy"
               ],
               "Resource": "*",
               "Condition": {
@@ -1717,19 +1780,40 @@
               }
             },
             {
-              "Sid": "NoUsersOrKeys",
+              "Sid": "OnlyRoleManagement",
+              "Effect": "Deny",
+              "NotAction": [
+                "iam:Get*",
+                "iam:List*",
+                "iam:CreateServiceLinkedRole",
+                "iam:PassRole",
+                "iam:CreateRole",
+                "iam:DeleteRole",
+                "iam:UpdateRole",
+                "iam:UpdateRoleDescription",
+                "iam:UpdateAssumeRolePolicy",
+                "iam:TagRole",
+                "iam:UntagRole",
+                "iam:PutRolePolicy",
+                "iam:DeleteRolePolicy",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:PutRolePermissionsBoundary",
+                "sts:*"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:iam::*"
+              }
+            },
+            {
+              "Sid": "NoAccountAdmin",
               "Effect": "Deny",
               "Action": [
-                "iam:CreateUser",
-                "iam:CreateAccessKey",
-                "iam:CreateLoginProfile",
-                "iam:PutUserPolicy",
-                "iam:AttachUserPolicy",
-                "iam:AddUserToGroup",
-                "iam:PutGroupPolicy",
-                "iam:AttachGroupPolicy",
-                "iam:DeleteRolePermissionsBoundary",
-                "iam:DeleteUserPermissionsBoundary"
+                "sso:*",
+                "sso-directory:*",
+                "identitystore:*",
+                "organizations:*",
+                "account:*"
               ],
               "Resource": "*"
             },

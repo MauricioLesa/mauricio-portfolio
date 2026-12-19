@@ -202,32 +202,45 @@ function siteDenies(): Statement[] {
     // The site reads the origin secret (its CloudFront header) but may not change it, nor the API bootstrap's version.
     { Sid: 'OriginSecretReadOnly', Effect: 'Deny', NotAction: READ_PARAMETERS, Resource: [originSecretArn, papiVersionArn] },
     { Sid: 'NoApiSecrets', Effect: 'Deny', Action: 'secretsmanager:*', Resource: sub(`${ARN}:secretsmanager:${HERE}:secret:${API_NAME_PREFIX}/*`) },
+    // CloudFormation runs a stack with the role stored on it, needing no PassRole: so neither the site's
+    // execution role nor any role it creates may act on the API's, Cognito's or the GitHub roles' stacks.
+    { Sid: 'NoOtherStacks', Effect: 'Deny', Action: 'cloudformation:*', Resource: STACKS_DENIED_TO_SITE.map(stackArn) },
     // Every role the site creates or changes carries the site boundary, so it inherits these denies.
     {
       Sid: 'RolesOnlyWithTheSiteBoundary',
       Effect: 'Deny',
-      Action: ['iam:CreateRole', 'iam:PutRolePermissionsBoundary', 'iam:PutRolePolicy', 'iam:AttachRolePolicy', 'iam:UpdateAssumeRolePolicy'],
+      Action: ['iam:CreateRole', 'iam:PutRolePermissionsBoundary', 'iam:PutRolePolicy', 'iam:AttachRolePolicy'],
       Resource: '*',
       Condition: { StringNotEquals: { 'iam:PermissionsBoundary': siteBoundaryArn } },
     },
-    // No users, keys or groups: they could hold permissions outside any boundary.
+    // IAM is an allow list: managing roles (bounded above) and reading. No users, keys, groups, policy
+    // versions, identity providers or boundary removal. sts is listed because it acts on role ARNs.
     {
-      Sid: 'NoUsersOrKeys',
+      Sid: 'OnlyRoleManagement',
       Effect: 'Deny',
-      Action: [
-        'iam:CreateUser',
-        'iam:CreateAccessKey',
-        'iam:CreateLoginProfile',
-        'iam:PutUserPolicy',
-        'iam:AttachUserPolicy',
-        'iam:AddUserToGroup',
-        'iam:PutGroupPolicy',
-        'iam:AttachGroupPolicy',
-        'iam:DeleteRolePermissionsBoundary',
-        'iam:DeleteUserPermissionsBoundary',
+      NotAction: [
+        'iam:Get*',
+        'iam:List*',
+        'iam:CreateServiceLinkedRole',
+        'iam:PassRole',
+        'iam:CreateRole',
+        'iam:DeleteRole',
+        'iam:UpdateRole',
+        'iam:UpdateRoleDescription',
+        'iam:UpdateAssumeRolePolicy',
+        'iam:TagRole',
+        'iam:UntagRole',
+        'iam:PutRolePolicy',
+        'iam:DeleteRolePolicy',
+        'iam:AttachRolePolicy',
+        'iam:DetachRolePolicy',
+        'iam:PutRolePermissionsBoundary',
+        'sts:*',
       ],
-      Resource: '*',
+      Resource: sub('arn:${AWS::Partition}:iam::*'),
     },
+    // Identity Center, the organization and the account: routes to administrator access outside IAM.
+    { Sid: 'NoAccountAdmin', Effect: 'Deny', Action: ['sso:*', 'sso-directory:*', 'identitystore:*', 'organizations:*', 'account:*'], Resource: '*' },
     // The boundary itself, the site bootstrap's own roles (this guardrail) and the GitHub OIDC provider.
     {
       Sid: 'KeepTheSiteLimits',
