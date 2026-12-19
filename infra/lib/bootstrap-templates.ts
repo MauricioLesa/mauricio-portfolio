@@ -42,6 +42,8 @@ const siteBoundaryArn = sub(`${ARN}:iam::\${AWS::AccountId}:policy/${SITE_PERMIS
 /** The bootstrap's own version parameter, `/cdk-bootstrap/<qualifier>/version`. */
 const ownVersionParameterArn = sub(`${ARN}:ssm:${HERE}:parameter\${CdkBootstrapVersion}`);
 const READ_PARAMETERS = ['ssm:GetParameter', 'ssm:GetParameters'];
+const clusterArns = sub(`${ARN}:dsql:${HERE}:cluster/*`);
+const taggedAsApi = (key: 'aws:RequestTag/project' | 'aws:ResourceTag/project') => ({ StringEquals: { [key]: API_NAME_PREFIX } });
 
 /** A deep copy, so a patch never changes the base it was given. */
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -62,8 +64,8 @@ function apiBoundary(): Statement[] {
       Sid: 'OwnDatabase',
       Effect: 'Allow',
       Action: 'dsql:DbConnect',
-      Resource: sub(`${ARN}:dsql:${HERE}:cluster/*`),
-      Condition: { StringEquals: { 'aws:ResourceTag/project': API_NAME_PREFIX } },
+      Resource: clusterArns,
+      Condition: taggedAsApi('aws:ResourceTag/project'),
     },
   ];
 }
@@ -81,6 +83,32 @@ function apiExecutionStatements(): Statement[] {
     // Resolved when the change set is made: the origin secret's dynamic references (research R14) and
     // the stack's BootstrapVersion parameter.
     { Sid: 'ResolveParameters', Effect: 'Allow', Action: READ_PARAMETERS, Resource: [originSecretArn, ownVersionParameterArn] },
+    // The DSQL cluster (T031): created only with the API's tag, then managed only while it has it. No
+    // DeleteCluster: the cluster has deletion protection and is retained (AWS::DSQL::Cluster handlers).
+    { Sid: 'CreateApiDatabase', Effect: 'Allow', Action: ['dsql:CreateCluster', 'dsql:TagResource'], Resource: clusterArns, Condition: taggedAsApi('aws:RequestTag/project') },
+    {
+      Sid: 'ManageApiDatabase',
+      Effect: 'Allow',
+      Action: [
+        'dsql:GetCluster',
+        'dsql:GetClusterPolicy',
+        'dsql:GetVpcEndpointServiceName',
+        'dsql:ListTagsForResource',
+        'dsql:UpdateCluster',
+        'dsql:TagResource',
+        'dsql:UntagResource',
+      ],
+      Resource: clusterArns,
+      Condition: taggedAsApi('aws:ResourceTag/project'),
+    },
+    // DSQL creates its service-linked role with the account's first cluster.
+    {
+      Sid: 'DatabaseServiceRole',
+      Effect: 'Allow',
+      Action: 'iam:CreateServiceLinkedRole',
+      Resource: sub(`${ARN}:iam::\${AWS::AccountId}:role/aws-service-role/dsql.amazonaws.com/*`),
+      Condition: { StringEquals: { 'iam:AWSServiceName': 'dsql.amazonaws.com' } },
+    },
     // Lambda reads the function code from the asset bucket with the caller's permissions.
     { Sid: 'ReadAssets', Effect: 'Allow', Action: ['s3:GetObject', 's3:GetObjectVersion'], Resource: sub('${StagingBucket.Arn}/*') },
     {

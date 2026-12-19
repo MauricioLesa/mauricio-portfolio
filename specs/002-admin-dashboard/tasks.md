@@ -59,9 +59,8 @@ Built differently from the text below, and kept:
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
-Still open from the PRs above: T008 (the site's `package:lambda` guard for `api/`), T029 (secret
-scan), T032's fake-driver tests, T033 (migration runner, `schema_migrations`, the `sql.raw` lint rule),
-T036 and T037 (role `api` and its grants), T057's CI log search, and invoking T048's cleanup.
+Still open from the PRs above: T029 (secret scan) and T057's CI log search. T032's fake-driver test,
+T033, T034, T036, T037 and calling T048's cleanup came with the database PR (PR 2.1 and 2.2 below).
 
 ---
 
@@ -242,27 +241,27 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
 ### PR 2.1: Database and migrations
 
 - [ ] T030 Record open question J's decision in spec.md. Confirm DSQL's syntax for mapping a database role to an IAM role; note it in research R10 → review
-- [ ] T031 (FR-015, FR-050, FR-051, SR-08):
-  - `ApiStack`: a DSQL cluster (us-east-2, deletion protection); the API role gets `dsql:DbConnect` on it; output `ClusterArn`.
+- [x] T031 (FR-015, FR-050, FR-051, SR-08):
+  - `ApiStack`: a DSQL cluster (us-east-2, deletion protection, retained, tagged `project=portfolio-api`); the API role gets `dsql:DbConnect` on it; outputs `ClusterArn`, `ClusterEndpoint` and `ServerRoleArn`. The API bootstrap's execution policy may create and update only clusters with that tag (never delete one) and DSQL's service-linked role.
   - `GithubApiDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
 
   → CDK assertions: the API role has no `DbConnectAdmin`; the migration role has nothing else
 - [x] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
 - [x] T072 `api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `api/.env.example` → unit tests: a missing value stops startup; the message has no value
-- [ ] T032 `api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
-- [ ] T033 Migration runner (FR-015, SR-09):
+- [x] T032 `api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
+- [x] T033 Migration runner (FR-015, SR-09):
   - each step's single DDL statement written with `IF NOT EXISTS`, in its own transaction;
   - the `schema_migrations` record in a separate transaction;
   - bundled by the build job.
 
-  Runner in `api/src/platform/db/migrate.ts`, steps in `api/src/platform/db/migrations/`. Add an ESLint rule that bans raw SQL helpers outside that folder. → integration test on PostgreSQL: a rerun applies nothing; a lint fixture with `sql.raw` in a service fails
-- [ ] T034 `deploy-api.yml`: a migration job after the stack deploy, in environment `AWS migrate API`, assuming the migration role and running only the bundled runner, with no `npm install` (FR-015) → workflow lint; **Owner** redeploys `GithubDeployStack` and creates the environment and its secret
+  Runner in `api/src/platform/db/migrate.ts` (entry `migrate-cli.ts`), steps in `api/src/platform/db/migrations/steps.ts`, packaged in `api.zip`. Add an ESLint rule that bans raw SQL helpers outside that folder. → integration test on PostgreSQL: a rerun applies nothing; a lint fixture with `sql.raw` in a service fails
+- [x] T034 `deploy-api.yml`: a migration job after the stack deploy, in environment `AWS migrate API`, assuming the migration role and running only the bundled runner, with no `npm install` (FR-015) → workflow lint; **Owner** redeploys `GithubApiDeployStack` with `-c apiClusterArn` and creates the environment, its secret and variables (docs/deploy-api.md)
 
 ### PR 2.2: Schema and grants
 
-- [x] T035 Migrations in `platform/db/migrations/` and the Drizzle table definitions in `auth/adapters/outbound/db/schema.ts` for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
-- [ ] T036 Migration that creates the database role `api`, maps it to the API's IAM role, and grants it what research R10 lists (FR-052) → integration test of the grants on PostgreSQL (without the IAM mapping); the deployed check proves the mapping (T065)
-- [ ] T037 Integration test: as `api`, `UPDATE` and `DELETE` on `audit_entries` fail (SR-14) → test
+- [x] T035 Migrations in `platform/db/migrations/steps.ts` and the Drizzle table definitions in `auth/adapters/outbound/db/schema.ts` for `sessions` and `audit_entries`, as in data-model.md (FR-026, FR-027, FR-053) → integration test of the schema
+- [x] T036 Migration that creates the database role `api`, maps it to the API's IAM role, and grants it what research R10 lists (FR-052) → integration test of the grants on PostgreSQL (without the IAM mapping); the deployed check proves the mapping (T065)
+- [x] T037 Integration test: as `api`, `UPDATE` and `DELETE` on `audit_entries` fail (SR-14) → test
 
 ### PR 2.3: Encryption (dropped)
 
@@ -313,7 +312,7 @@ code was removed. The tasks keep their IDs.
 
   → fake-clock tests (SR-17): 31 minutes idle → 401; 8 hours → 401; requests within a minute of the last save → no write, one after it; a conflict on that write → request still accepted
 - [x] T047 `auth/application/sign-out.ts`, and `GET /api/auth/session` and `POST /api/auth/logout` in the auth controller (FR-025) → tests (US1 scenario 5, SR-17): after logout the old cookie → 401; sign-out calls nothing at Cognito, it only asks the identity provider for the logout URL it answers with; the cookies are cleared
-- [x] T048 `auth/application/clean-up-sessions.ts`: cleanup of expired and revoked sessions, at most once an hour → unit test
+- [x] T048 `auth/application/clean-up-sessions.ts`: cleanup of sessions and audit entries 30 days after they end (FR-056), at most once an hour, started after a response by `clean-up-trigger.middleware.ts` → unit test
 
 ### PR 2.6: Guard, permissions and CSRF
 
@@ -406,14 +405,10 @@ code was removed. The tasks keep their IDs.
 ## Open decisions
 
 Found while comparing these documents with PRs #35 to #41; none is decided yet.
-- **Where cleanup runs.** `CleanUpSessions` (T048) exists but nothing calls it.
 - **Local sign-in.** The local Cognito client calls back to `http://localhost:3000/api/auth/callback`,
   but the API accepts only an https `COGNITO_REDIRECT_URI`, and `next dev` has no route from
   `/api/*` to the API on port 4000. Allowing `http:` for loopback hosts and adding that route would
   make local sign-in work.
-- **The first migration.** `0001_sessions_and_audit.sql` holds three DDL statements in one file
-  (two `CREATE TABLE` and a plain `CREATE UNIQUE INDEX`), none with `IF NOT EXISTS`; research R10 asks for one statement per step with `IF NOT EXISTS`, and DSQL
-  needs `CREATE UNIQUE INDEX ASYNC`.
 
 ## Not planned yet
 
