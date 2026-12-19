@@ -1,7 +1,8 @@
 import { isAbsolute, relative } from 'node:path';
 
 /** Where the API workspace lives, and npm's link to it, relative to the repository root. */
-const API_PREFIXES = ['api/', 'node_modules/mauricio-portfolio-api/'];
+/** The API workspace, as a folder or as the workspace link npm puts in node_modules. */
+export const API_PREFIXES = ['api/', 'node_modules/mauricio-portfolio-api/'];
 
 /** Returns the paths (absolute, or relative to `root`) that are inside the API workspace. */
 export function findApiPaths(paths: readonly string[], root: string): string[] {

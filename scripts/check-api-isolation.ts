@@ -3,9 +3,10 @@
  *
  *   npm run check:api-isolation
  *
- * Asks each tool which files it would use (tsc, ESLint, Vitest, Playwright) and fails if any is
- * under api/ or the workspace link node_modules/mauricio-portfolio-api/. The Lambda package has its
- * own guard (scripts/package-guards.ts). Needs no build and no network.
+ * Asks each tool which files it would use (tsc for the site and for infra, ESLint, Vitest,
+ * Playwright) and fails if any is under api/ or the workspace link node_modules/mauricio-portfolio-api/.
+ * The Lambda package, including what Next traces into .next/standalone, has its own guard
+ * (scripts/package-guards.ts). Needs no build and no network.
  */
 import { execFileSync } from 'node:child_process';
 import { ESLint } from 'eslint';
@@ -51,13 +52,15 @@ async function main(): Promise<void> {
 
   const used = {
     tsc: run('npx', ['tsc', '-p', 'tsconfig.json', '--listFilesOnly']).split('\n').filter(Boolean),
-    eslint: linted,
+    'tsc infra': run('npx', ['tsc', '-p', 'infra/tsconfig.json', '--listFilesOnly']).split('\n').filter(Boolean),
     vitest: (JSON.parse(run('npx', ['vitest', 'list', '--filesOnly', '--json'])) as { file: string }[]).map((entry) => entry.file),
     playwright: playwrightFiles(),
   };
+  // An empty list means the probe itself broke (e.g. a changed report format), not that the tool is clean.
+  for (const [tool, files] of Object.entries(used)) if (files.length === 0) throw new Error(`${tool} listed no files: the probe is broken.`);
 
   let failed = false;
-  for (const [tool, files] of Object.entries(used)) {
+  for (const [tool, files] of Object.entries({ ...used, 'eslint (API files not ignored)': linted })) {
     const found = findApiPaths(files, root);
     if (found.length > 0) {
       failed = true;
