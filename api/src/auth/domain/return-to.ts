@@ -1,3 +1,6 @@
+/** The site page Cognito's logout and a failed sign-in return to. */
+export const SIGNED_OUT_PATH = '/admin/signed-out';
+
 /** Where a signed-in user lands when no valid return path was given. */
 export const DEFAULT_RETURN_TO = '/admin';
 

@@ -23,6 +23,10 @@ export class NotConfiguredIdentityProvider implements IdentityProvider {
   async exchangeCode(): Promise<SignInTokens> {
     throw new NotConfiguredError('identity_provider');
   }
+
+  logoutUrl(): string {
+    throw new NotConfiguredError('identity_provider');
+  }
 }
 
 /** TokenVerifier that accepts no token. */

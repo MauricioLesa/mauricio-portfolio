@@ -5,7 +5,7 @@ import { JsonLogger } from '../../../../platform/logging/logger.js';
 import { CompleteSignIn } from '../../../application/complete-sign-in.js';
 import { SignOut } from '../../../application/sign-out.js';
 import { RANDOM_VALUE_LENGTH, StartSignIn } from '../../../application/start-sign-in.js';
-import { MAX_RETURN_TO_LENGTH } from '../../../domain/return-to.js';
+import { MAX_RETURN_TO_LENGTH, SIGNED_OUT_PATH } from '../../../domain/return-to.js';
 import type { Session } from '../../../domain/session.js';
 import {
   SESSION_COOKIE,
@@ -21,7 +21,7 @@ import { Public, RequireSession } from './permission.decorators.js';
 import { type GuardedRequest, header } from './session.guard.js';
 
 /** Where a failed sign-in lands, with no detail (contract: callback). */
-export const SIGN_IN_FAILED_URL = '/admin/signed-out?reason=signin_failed';
+export const SIGN_IN_FAILED_URL = `${SIGNED_OUT_PATH}?reason=signin_failed`;
 
 /** The response methods the controller uses: setting cookies and redirecting. */
 interface CookieResponse {
@@ -95,12 +95,14 @@ export class AuthController {
   }
 
   @Post('logout')
-  @HttpCode(204)
+  @HttpCode(200)
   @RequireSession()
-  async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: CookieResponse): Promise<void> {
+  async logout(@Req() request: GuardedRequest, @Res({ passthrough: true }) response: CookieResponse): Promise<{ logoutUrl: string }> {
     const cookies = header(request, 'cookie');
     // If the store is down this throws and answers 500 without clearing the cookies: the session is still live.
-    await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
+    const { logoutUrl } = await this.signOut.execute({ sessionKey: readCookie(cookies, SESSION_COOKIE)! });
     response.setHeader('Set-Cookie', clearedSessionCookies());
+    // The page sends the browser here, which also ends Cognito's own sign-in session (FR-025).
+    return { logoutUrl };
   }
 }

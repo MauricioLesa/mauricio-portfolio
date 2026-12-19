@@ -199,8 +199,8 @@ limited, in both bootstraps.
   - It stores the role and the email (from the ID token), then discards every Cognito token.
 - **After the callback**: the session's role is fixed at sign-in. There is no refresh and no role
   re-check; the idle (30 minutes) and absolute (8 hours) limits end the session.
-- **Sign-out**: the API revokes its own session and calls nothing at Cognito. The UI then sends the
-  browser to Cognito's logout endpoint, which ends Cognito's managed-login session.
+- **Sign-out**: the API revokes its own session, calls nothing at Cognito, and answers with Cognito's
+  logout URL. The page then sends the browser there, which ends Cognito's managed-login session.
 - **Rationale**: with a single admin user, a role re-check rarely has anything to catch. Storing no
   Cognito token means fewer secrets at rest, no KMS key and less code in the auth path. The
   trade-off: a Cognito user who is disabled or removed from `admin` keeps an open session until its

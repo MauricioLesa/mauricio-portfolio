@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { API_CACHE_CONTROL, CV_PDF_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from "./src/shared/cache";
+import { ADMIN_CACHE_CONTROL, API_CACHE_CONTROL, CV_PDF_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from "./src/shared/cache";
 import { CV_PDF } from "./src/shared/cv";
 
 const nextConfig: NextConfig = {
@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   // robots.txt, the sitemap and unknown URLs (Next.js keeps its own no-store on most 404s). None of
   // them depends on the visitor. `/_next/*` is left out because Next.js sets immutable caching on
   // its hashed assets itself. Later entries win, so the /evals rule (it changes with each recorded
-  // eval run, T100), the CV PDF rule (T127) and the API rule come after the catch-all.
+  // eval run, T100), the CV PDF rule (T127), the API rule and the admin rule (T062) come after the catch-all.
   async headers() {
     return [
       { source: "/:path((?!_next/).*)", headers: [{ key: "Cache-Control", value: PAGE_CACHE_CONTROL }] },
@@ -26,6 +26,14 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: API_CACHE_CONTROL },
           // Keeps API responses out of search results when a crawler ignores robots.txt.
           { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: ADMIN_CACHE_CONTROL },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
     ];
