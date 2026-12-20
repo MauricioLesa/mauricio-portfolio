@@ -30,7 +30,7 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Tests, evals and infra/ are tooling and read fixtures, eval cases and build output from disk,
+  // Tests, scripts and evals are tooling and read fixtures, eval cases and build output from disk,
   // so rule (b) covers the app code in src/ only.
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -53,9 +53,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // CDK output and the packaged Lambda (generated).
-    "infra/cdk.out/**",
-    "infra/.build/**",
   ]),
 ]);
 

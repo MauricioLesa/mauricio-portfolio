@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import { API_CACHE_CONTROL, CV_PDF_CACHE_CONTROL, EVALS_CACHE_CONTROL, PAGE_CACHE_CONTROL } from "./src/shared/cache";
 import { CV_PDF } from "./src/shared/cv";
@@ -5,6 +6,10 @@ import { CV_PDF } from "./src/shared/cv";
 const nextConfig: NextConfig = {
   // Self-contained server bundle for Lambda (packaged by scripts/package-lambda.ts, T034).
   output: "standalone",
+  // The site is an npm workspace (apps/web) and its dependencies are installed at the repository root,
+  // so tracing and Turbopack both start there. The standalone output keeps that layout:
+  // apps/web/server.js and node_modules/ at its top (scripts/package-lambda.ts packages it as is).
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   // No `X-Powered-By: Next.js` response header: it tells visitors nothing and advertises the stack.
   poweredByHeader: false,
   cacheComponents: true,
@@ -31,6 +36,7 @@ const nextConfig: NextConfig = {
     ];
   },
   turbopack: {
+    root: path.join(__dirname, "../.."),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
