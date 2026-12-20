@@ -143,7 +143,8 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 14. **Security check** (T065), from the repository root. It asks for the `__Host-session` and
     `__Host-csrf` cookie values at hidden prompts (browser developer tools → Application →
     Cookies), sends them only to the site, never prints them, and signs that session out at the
-    end. It waits one minute before its last rows.
+    end. It waits one minute before its last rows. Until T060 (security headers) and T068 (the echo
+    route) are in the deployed branch, their rows fail: the two CSP rows and the four echo writes.
     ```powershell
     npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>
     ```

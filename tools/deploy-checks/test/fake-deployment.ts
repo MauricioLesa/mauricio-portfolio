@@ -63,6 +63,7 @@ export async function startFakeDeployment(faults: FakeFaults = {}): Promise<Fake
       return void response.end();
     }
     if (path === '/api/auth/callback') {
+      if ((url.searchParams.get('state') ?? '').length !== 43) return json(response, 400, { error: 'invalid_query' });
       response.writeHead(302, { ...API_HEADERS, location: '/admin/signed-out?reason=signin_failed' });
       return void response.end();
     }

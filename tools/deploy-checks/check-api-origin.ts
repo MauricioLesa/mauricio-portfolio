@@ -1,8 +1,17 @@
 import { randomBytes } from 'node:crypto';
-import { type CheckResult, type Fetcher, type Targets, hasErrorBody, parseTargets, report, row, runChecks, send, servedFromCache } from './http-checks';
-
-/** The header CloudFront adds to API requests (infra/lib/api-origin.ts, ORIGIN_SECRET_HEADER). */
-const ORIGIN_SECRET_HEADER = 'x-origin-secret';
+import {
+  type CheckResult,
+  type Fetcher,
+  type Targets,
+  ORIGIN_SECRET_HEADER,
+  hasErrorBody,
+  parseTargets,
+  report,
+  row,
+  runChecks,
+  send,
+  servedFromCache,
+} from './http-checks';
 
 /**
  * The stage 1 deployed check (T024, T028; research R12, R14): the API answers through CloudFront,

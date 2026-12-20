@@ -3,6 +3,7 @@ import {
   type CheckResult,
   type Fetcher,
   type Targets,
+  ORIGIN_SECRET_HEADER,
   hasErrorBody,
   parseTargets,
   readHidden,
@@ -26,7 +27,8 @@ export interface SecurityCheckOptions {
   wait?: (milliseconds: number) => Promise<unknown>;
 }
 
-const ORIGIN_SECRET_HEADER = 'x-origin-secret';
+/** A well-formed `state`: as long as the API's random values (32 bytes, base64url), so the callback's query schema accepts it. */
+const WELL_FORMED_STATE = 'A'.repeat(43);
 /** Last-seen is written at most once a minute per session, so the parallel requests wait past that mark. */
 const LAST_SEEN_WAIT_MS = 61_000;
 const PARALLEL_REQUESTS = 10;
@@ -150,7 +152,7 @@ export function checkSecurity({ site, origin }: Targets, session: SignedInSessio
           headers: { 'content-type': 'application/json', origin: siteOrigin },
           body: ECHO_BODY,
         });
-        return row('signed out: write', '401 or 403', String(response.status), response.status === 401 || response.status === 403);
+        return row('signed out: write', '401', String(response.status), response.status === 401);
       },
     ],
     [
@@ -190,7 +192,7 @@ export function checkSecurity({ site, origin }: Targets, session: SignedInSessio
     [
       'callback without its cookie',
       async () => {
-        const response = await send(fetcher, site, '/api/auth/callback?code=check&state=check');
+        const response = await send(fetcher, site, `/api/auth/callback?code=check&state=${WELL_FORMED_STATE}`);
         const location = response.headers.get('location') ?? '';
         const ok = response.status === 302 && location.endsWith('/admin/signed-out?reason=signin_failed');
         return row('callback without its cookie', '302 to the failure page', `${response.status}${ok ? '' : ', elsewhere'}`, ok);
@@ -305,7 +307,8 @@ async function askForSession(): Promise<SignedInSession | undefined> {
   const sessionCookie = (await readHidden('__Host-session value (empty to skip): ')).trim();
   if (!sessionCookie) return undefined;
   const csrfToken = (await readHidden('__Host-csrf value: ')).trim();
-  return csrfToken ? { sessionCookie, csrfToken } : undefined;
+  if (!csrfToken) throw new Error('The signed-in rows need both cookies');
+  return { sessionCookie, csrfToken };
 }
 
 if (require.main === module) {

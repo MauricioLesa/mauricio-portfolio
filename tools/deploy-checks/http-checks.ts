@@ -16,6 +16,9 @@ export interface Targets {
 
 export type Fetcher = typeof fetch;
 
+/** The header CloudFront adds to API requests (infra/lib/api-origin.ts, ORIGIN_SECRET_HEADER). */
+export const ORIGIN_SECRET_HEADER = 'x-origin-secret';
+
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /** Reads `--site` and `--origin`; both must be HTTPS, and a bare host is taken as `https://<host>`. */
