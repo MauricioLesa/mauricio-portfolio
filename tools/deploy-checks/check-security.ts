@@ -68,7 +68,8 @@ function cspDirectives(response: Response): Map<string, string[]> {
   const directives = new Map<string, string[]>();
   for (const part of (response.headers.get('content-security-policy') ?? '').split(';')) {
     const [name, ...tokens] = part.trim().split(/\s+/);
-    if (name) directives.set(name.toLowerCase(), tokens);
+    // Browsers enforce the first copy of a repeated directive and ignore the rest.
+    if (name && !directives.has(name.toLowerCase())) directives.set(name.toLowerCase(), tokens);
   }
   return directives;
 }
@@ -78,23 +79,36 @@ function sameTokens(actual: readonly string[] | undefined, expected: readonly st
   return actual !== undefined && actual.length === expected.length && expected.every((token) => actual.includes(token));
 }
 
-/** The rules every page's CSP shares (FR-006): no framing, no base or plugin, forms only to the site, and nosniff. */
+/** Every page directive but script-src, exactly as the site sets it (FR-006). */
+const PAGE_DIRECTIVES: Record<string, readonly string[]> = {
+  'default-src': ["'self'"],
+  'style-src': ["'self'"],
+  'img-src': ["'self'", 'data:'],
+  'font-src': ["'self'"],
+  'connect-src': ["'self'"],
+  'object-src': ["'none'"],
+  'base-uri': ["'none'"],
+  'form-action': ["'self'"],
+  'frame-ancestors': ["'none'"],
+};
+
+/** True when a page's CSP has exactly the page directives above, and the response has nosniff. */
 function pageBaseOk(response: Response): boolean {
   const csp = cspDirectives(response);
   return (
-    sameTokens(csp.get('frame-ancestors'), ["'none'"]) &&
-    sameTokens(csp.get('base-uri'), ["'none'"]) &&
-    sameTokens(csp.get('object-src'), ["'none'"]) &&
-    sameTokens(csp.get('form-action'), ["'self'"]) &&
+    Object.entries(PAGE_DIRECTIVES).every(([name, tokens]) => sameTokens(csp.get(name), tokens)) &&
     response.headers.get('x-content-type-options') === 'nosniff'
   );
 }
 
-/** The admin page's script nonce, when its CSP is the strict one: a nonce and no 'unsafe-inline'. */
+const NONCE_TOKEN = /^'nonce-[A-Za-z0-9+/=_-]{16,}'$/;
+
+/** The admin page's script nonce, when its script-src is strict: 'self', one nonce and script hashes, nothing else. */
 function adminNonce(response: Response): string | undefined {
   const scripts = cspDirectives(response).get('script-src') ?? [];
-  if (scripts.includes("'unsafe-inline'")) return undefined;
-  return scripts.find((token) => /^'nonce-[A-Za-z0-9+/=_-]{16,}'$/.test(token));
+  const nonces = scripts.filter((token) => NONCE_TOKEN.test(token));
+  const strict = scripts.every((token) => token === "'self'" || NONCE_TOKEN.test(token) || /^'sha256-[A-Za-z0-9+/]{43}='$/.test(token));
+  return strict && nonces.length === 1 ? nonces[0] : undefined;
 }
 
 /**

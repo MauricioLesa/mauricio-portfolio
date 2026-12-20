@@ -87,6 +87,26 @@ describe('check:security', () => {
     expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['/admin nonce per request']);
   });
 
+  it('fails both admin rows and the nonce row when the admin policy allows inline scripts', async () => {
+    const { site, origin } = await fake({ adminUnsafeInline: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['/admin headers', '/admin/signed-out headers', '/admin nonce per request']);
+  });
+
+  it('fails the public page row when the public policy lets pages connect anywhere', async () => {
+    const { site, origin } = await fake({ publicConnectAnywhere: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['public page headers']);
+  });
+
+  it('fails the API headers row when API answers carry a page policy', async () => {
+    const { site, origin } = await fake({ apiWithoutCsp: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['API headers']);
+  });
+
+  it('fails every page header row when pages send two CSP headers', async () => {
+    const { site, origin } = await fake({ duplicateCsp: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['public page headers', '/admin headers', '/admin/signed-out headers']);
+  });
+
   it('fails the public page row when the public policy allows scripts from elsewhere', async () => {
     const { site, origin } = await fake({ publicScriptsFromElsewhere: true });
     expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['public page headers']);

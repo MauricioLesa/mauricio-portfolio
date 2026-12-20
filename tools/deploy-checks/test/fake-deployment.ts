@@ -1,4 +1,5 @@
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 
 export const FAKE_SESSION = 'fake-session-value-0123456789';
@@ -11,7 +12,11 @@ export interface FakeFaults {
   signInCookieWithoutHttpOnly?: boolean;
   csrfNotChecked?: boolean;
   adminNonceRepeated?: boolean;
+  adminUnsafeInline?: boolean;
   publicScriptsFromElsewhere?: boolean;
+  publicConnectAnywhere?: boolean;
+  apiWithoutCsp?: boolean;
+  duplicateCsp?: boolean;
 }
 
 /** A running fake of the site (CloudFront) and the API's function URL, on two local ports. */
@@ -30,7 +35,9 @@ const API_HEADERS = {
   'x-content-type-options': 'nosniff',
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
 };
-const PAGE_RULES = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const PAGE_RULES = "default-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const ADMIN_SCRIPT_HASH = "'sha256-7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs='";
+const REPEATED_NONCE = randomBytes(16).toString('base64');
 
 /** Collects the request body as text. */
 async function bodyOf(request: IncomingMessage): Promise<string> {
@@ -50,12 +57,12 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
 export async function startFakeDeployment(faults: FakeFaults = {}): Promise<FakeDeployment> {
   let signedIn = true;
   let hits = 0;
-  let nonceCount = 0;
   const cookiesSeenByOrigin: string[] = [];
 
   const json = (response: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void => {
     const cache = faults.apiCached ? { 'x-cache': 'Hit from cloudfront' } : { 'x-cache': 'Miss from cloudfront' };
-    response.writeHead(status, { 'content-type': 'application/json', ...API_HEADERS, ...cache, ...headers });
+    const csp = faults.apiWithoutCsp ? { 'content-security-policy': "default-src 'self'; frame-ancestors 'none'" } : {};
+    response.writeHead(status, { 'content-type': 'application/json', ...API_HEADERS, ...csp, ...cache, ...headers });
     response.end(JSON.stringify(body));
   };
 
@@ -112,17 +119,21 @@ export async function startFakeDeployment(faults: FakeFaults = {}): Promise<Fake
       return void response.end(`${url.origin}/\n${url.origin}/projects\n`);
     }
     const admin = url.pathname.startsWith('/admin');
-    nonceCount += faults.adminNonceRepeated ? 0 : 1;
+    const nonce = faults.adminNonceRepeated ? REPEATED_NONCE : randomBytes(16).toString('base64');
     const scripts = admin
-      ? `script-src 'self' 'nonce-fakenonce${String(nonceCount).padStart(16, '0')}'`
+      ? `script-src 'self' 'nonce-${nonce}' ${ADMIN_SCRIPT_HASH}${faults.adminUnsafeInline ? " 'unsafe-inline'" : ''}`
       : `script-src 'self' 'unsafe-inline'${faults.publicScriptsFromElsewhere ? ' https://cdn.example.com' : ''}`;
-    response.writeHead(200, {
+    const connect = `connect-src ${faults.publicConnectAnywhere && !admin ? 'https:' : "'self'"}`;
+    const policy = `${scripts}; ${connect}; ${PAGE_RULES}`;
+    const pageHeaders: Record<string, string | string[]> = {
       'content-type': 'text/html',
-      'content-security-policy': `${scripts}; ${PAGE_RULES}`,
+      // Two CSP headers reach fetch joined by ", ".
+      'content-security-policy': faults.duplicateCsp ? [policy, policy] : policy,
       'x-content-type-options': 'nosniff',
       'x-cache': admin ? 'Miss from cloudfront' : hits > 1 ? 'Hit from cloudfront' : 'Miss from cloudfront',
       ...(admin ? { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' } : {}),
-    });
+    };
+    response.writeHead(200, pageHeaders);
     response.end('<!doctype html><title>page</title>');
   });
 
