@@ -6,17 +6,19 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace apps/web",
-    "build": "npm run build --workspace apps/web",
+    "dev": "npm run dev --workspace apps/web --",
+    "build": "npm run build --workspace apps/web --",
     "start": "npm run start --workspace apps/web --",
     "typecheck": "npm run typecheck --workspace apps/web && tsc --noEmit -p infra",
-    "lint": "npm run lint --workspace apps/web && eslint infra eslint.config.mjs vitest.config.ts",
-    "test": "npm run test --workspace apps/web && vitest run",
+    "lint": "npm run lint:infra && npm run lint --workspace apps/web --",
+    "lint:infra": "eslint infra eslint.config.mjs vitest.config.ts",
+    "test": "npm run test:infra && npm run test --workspace apps/web --",
+    "test:infra": "vitest run",
     "test:watch": "npm run test:watch --workspace apps/web --",
     "test:e2e": "npm run test:e2e --workspace apps/web --",
     "content:check": "npm run content:check --workspace apps/web --",
     "eval": "npm run eval --workspace apps/web --",
-    "package:lambda": "npm run package:lambda --workspace apps/web",
+    "package:lambda": "npm run package:lambda --workspace apps/web --",
     "cv:pdf": "npm run cv:pdf --workspace apps/web --"
   }
 }

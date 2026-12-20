@@ -44,6 +44,8 @@ npm run dev                   # http://localhost:3000
 By default `AWS_MODE` and `CHAT_PROVIDER` are `fake`: the assistant uses a scripted fake model,
 counters live in memory, and `/cv.pdf` is whatever `npm run cv:pdf` last rendered. No AWS account or API key is needed.
 Real keys never go in the repo; `apps/web/.env.example` lists the settings with placeholder values only.
+A `.env.local` kept at the repository root from before the move to `apps/web/` is no longer read: move it to
+`apps/web/.env.local`.
 The site is the npm workspace `apps/web`; the scripts below run from the repository root and pass
 through to it (or run `npm run <script>` inside `apps/web`).
 
@@ -55,7 +57,7 @@ through to it (or run `npm run <script>` inside `apps/web`).
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | Route types, then `tsc` for the app and `infra/` |
 | `npm run lint` | ESLint, including import-boundary rules, for the site and `infra/` |
-| `npm test` | Unit and infra tests (Vitest) |
+| `npm test` | Infra tests, then the site's unit tests (Vitest); `npm test -- <file>` filters the site's tests, `npm run test:infra -- <file>` the infra ones |
 | `npm run test:e2e` | End-to-end and accessibility tests (Playwright, fake mode) |
 | `npm run content:check` | Validates everything in `apps/web/content/` (`-- --strict` also rejects `TODO(owner)` markers) |
 | `npm run eval` | Runs the assistant's eval set against the real model (costs money; capped by `EVAL_MAX_COST_USD`). `npm run eval -- --record` appends the run's numbers to `apps/web/evals/results/runs.json` |

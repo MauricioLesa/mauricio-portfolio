@@ -85,10 +85,14 @@ writeFileSync(join(outDir, 'run.sh'), `#!/bin/bash\nexec node ${APP_DIR}/server.
 const files = listFiles(outDir).sort();
 const rel = (file: string) => relative(outDir, file).split(sep).join('/');
 const appPrefix = `${APP_DIR}/`;
+// npm links the workspace into node_modules/ as well; the site must never ship a second time through it.
+const workspaceLink = 'node_modules/mauricio-portfolio-web/';
 const leaked = files
   .map(rel)
-  .filter((packagePath) =>
-    findForbiddenPackagePaths([packagePath.startsWith(appPrefix) ? packagePath.slice(appPrefix.length) : packagePath]).length > 0,
+  .filter(
+    (packagePath) =>
+      packagePath.startsWith(workspaceLink) ||
+      findForbiddenPackagePaths([packagePath.startsWith(appPrefix) ? packagePath.slice(appPrefix.length) : packagePath]).length > 0,
   );
 if (leaked.length > 0) fail(`refusing to package private files:\n  ${leaked.join('\n  ')}`);
 

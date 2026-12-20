@@ -168,7 +168,7 @@ To change the CV, edit `apps/web/content/cv.mdx` (and bump `pdfVersion`), merge,
 - **A manual deploy** from your machine runs, in this order:
   `npm run cv:pdf`, `npm run build`, `npm run package:lambda`, then `npx cdk deploy` from `infra/`.
   `cv:pdf` does not read `apps/web/.env.local`: export `NEXT_PUBLIC_SITE_URL` in the shell first, or the PDF
-  has no site link. Without a `apps/web/public/cv.pdf`, `package:lambda` fails; skipping `package:lambda`
+  has no site link. Without `apps/web/public/cv.pdf`, `package:lambda` fails; skipping `package:lambda`
   deploys the previous zip, old PDF included.
 
 **The old private CV bucket** (until 2026-12-11 the PDF lived in a private bucket behind short-lived
