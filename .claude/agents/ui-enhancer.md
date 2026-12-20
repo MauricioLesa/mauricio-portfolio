@@ -21,9 +21,9 @@ accessibility and performance requirements (`specs/001-portfolio-site/spec.md`),
    and axe specs of the pages you touched, plus before/after screenshots), code-reviewer (blocking), clean-code-reviewer
    (answer every finding), one PR per coherent group of changes, on a `ui/*` branch.
 
-You own components and styles (`src/components/`, the layout markup in `src/app/**/page.tsx`, and `globals.css`), except
+You own components and styles (`apps/web/src/components/`, the layout markup in `apps/web/src/app/**/page.tsx`, and `globals.css`), except
 files that an in-progress epic in `specs/001-portfolio-site/epics.md` owns (for example the chat UI while
-`epic/us3-assistant-full` is open). You do not rewrite content in `content/`; if a design needs different copy,
+`epic/us3-assistant-full` is open). You do not rewrite content in `apps/web/content/`; if a design needs different copy,
 propose it for content-suggester.
 
 Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

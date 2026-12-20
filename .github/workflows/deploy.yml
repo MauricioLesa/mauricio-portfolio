@@ -74,7 +74,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # public/cv.pdf is rendered from content/cv.mdx of this commit (T127) before the build, so
+      # apps/web/public/cv.pdf is rendered from apps/web/content/cv.mdx of this commit (T127) before the build, so
       # package:lambda puts it in the Lambda zip, which serves /cv.pdf. package:lambda fails without it.
       - run: npx playwright install --with-deps chromium
       - name: Render the CV PDF
@@ -88,7 +88,7 @@ jobs:
           name: deploy-build
           path: |
             infra/.build/lambda.zip
-            .next/static/
+            apps/web/.next/static/
           include-hidden-files: true
           if-no-files-found: error
           # A re-run (e.g. to redeploy an older run's commit) uploads again under the same name.

@@ -8,7 +8,7 @@ Everything after it is listed under [Not planned yet](#not-planned-yet) and has 
 
 ## Summary
 
-Stage 1 builds a minimal NestJS server in `api/` with a health check and placeholder endpoints, runs
+Stage 1 builds a minimal NestJS server in `apps/api/` with a health check and placeholder endpoints, runs
 it on its own Lambda in its own CDK stack, routes four path patterns of the existing CloudFront
 distribution to it, and gives it a separate deploy workflow, OIDC role and CDK bootstrap. Each
 deploy chain can change only its own stack. Its exit gate is a deployed check that settles open
@@ -48,7 +48,7 @@ and audit entries only.
 
 **Target Platform**: AWS Lambda behind the existing CloudFront distribution, using the Lambda Web
 Adapter layer as the site does.
-**Project Type**: web service (`api/`) plus the existing Next.js site and CDK app (`infra/`).
+**Project Type**: web service (`apps/api/`) plus the existing Next.js site and CDK app (`infra/`).
 **Performance Goals**: SC-004 is a stage 3 goal; stage 1 records the empty server's cold start as a
 baseline.
 **Constraints**:
@@ -64,7 +64,7 @@ baseline.
 | Principle | Stages 1 and 2 |
 |---|---|
 | I. Tested features | Every task names its tests (unit, integration, CDK assertion, e2e or deployed check). The `/admin` shell gets a Playwright smoke test. The API has its own CI workflow, and no test is skipped to merge. |
-| II. Validation and secrets | Every API input goes through a zod schema in a Nest pipe, and unknown fields are rejected (FR-037). Stage 2 stores no secret anywhere: the Cognito app client is a public PKCE client (research R6), the database uses IAM tokens, sessions hold no Cognito token (open question J), and the sign-in cookie holds only one-time values (R8). If open question H falls back to option (b), its origin secret goes in Secrets Manager (constitution II). New variables are listed in `api/.env.example`. |
+| II. Validation and secrets | Every API input goes through a zod schema in a Nest pipe, and unknown fields are rejected (FR-037). Stage 2 stores no secret anywhere: the Cognito app client is a public PKCE client (research R6), the database uses IAM tokens, sessions hold no Cognito token (open question J), and the sign-in cookie holds only one-time values (R8). If open question H falls back to option (b), its origin secret goes in Secrets Manager (constitution II). New variables are listed in `apps/api/.env.example`. |
 | III. Least privilege | **API Lambda role**: `dsql:DbConnect` on its cluster; its log group; its own SSM parameters. **Migration role**: `dsql:DbConnectAdmin` on the named cluster ARN only. **Deploy chains**: each bootstrap deploy role may run CloudFormation only on its own stack, and the API's execution role may only create resources named `portfolio-api-*`, under a permissions boundary (research R4). The `*` resources that AWS requires for some create actions are listed in R4. |
 | IV. Cost | New paid items: none. The origin secret is an SSM String parameter (research R14). DSQL, Lambda, Cognito (tier and free monthly active users checked in T040) and CloudWatch stay within free usage at this traffic (*verify* on the bill, SC-005). No always-on resource. |
 | V. Human-approved infrastructure | Every AWS change is CDK code or a bootstrap template reviewed in a PR. The owner runs the bootstraps, the role stack and the first API deploy by hand, and starts every deploy workflow run. The manual steps are listed per stage below, in order. |
@@ -93,7 +93,7 @@ specs/002-admin-dashboard/
 ### Source code (repository root)
 
 ```text
-api/                       # new npm workspace: the NestJS API (layout: research R13)
+apps/api/                  # new npm workspace: the NestJS API (layout: research R13)
 ├── src/                   # stage 2 tree below; [D] domain, [A] application, [P] port,
 │   │                      # [I] inbound adapter, [O] outbound adapter, [B] bootstrap or platform
 │   ├── main.ts                        [B] starts the HTTP server (stage 1)
@@ -157,7 +157,7 @@ src/app/admin/             # stage 2: the static /admin shell
 **Structure decision**: the API is its own workspace, CDK app and bootstrap. The site's build, tests
 and deploy never pick it up, and neither deploy chain can update the other's stack. The site stack
 keeps ownership of CloudFront (FR-014), and the two stacks exchange only deploy-time values, never
-cross-stack references (research R3). Inside `api/src/`, each feature module is a hexagon (ports and adapters) with a light
+cross-stack references (research R3). Inside `apps/api/src/`, each feature module is a hexagon (ports and adapters) with a light
 domain and application split; the rules and the reasons are in research R13.
 
 ## Stage 1: server and delivery path
@@ -218,7 +218,7 @@ tested:
 
 **Exit checklist**:
 
-- [ ] API CI is green and runs only for `api/` changes; the secret scan runs on every PR; site CI
+- [ ] API CI is green and runs only for `apps/api/` changes; the secret scan runs on every PR; site CI
       unchanged.
 - [ ] Both CDK apps synthesise. CDK assertions and cdk-nag pass: behavior order, the API cache policy
       with `Authorization`, forwarded headers, origin access, roles, trust subjects, and no `*`
