@@ -34,7 +34,23 @@ jobs:
       - run: npm ci
       - run: npm run --workspace apps/api typecheck
       - run: npm run --workspace apps/api lint
-      - run: npm run --workspace apps/api test
+      # T057 (SR-03): the tests' log lines also go to a file. It must hold lines from the leak test's own logger
+      # and from the test app (so the search cannot pass on an empty log), and neither it nor the run's output
+      # may hold a sentinel value. The sentinels and markers are in apps/api/test/platform/logging/log-leak.test.ts.
+      - name: Test, then search the test logs for leaked secrets
+        shell: bash
+        env:
+          API_TEST_LOG_FILE: ${{ runner.temp }}/api-test-log.jsonl
+          API_TEST_OUTPUT: ${{ runner.temp }}/api-test-output.txt
+        run: |
+          npm run --workspace apps/api test 2>&1 | tee "$API_TEST_OUTPUT"
+          for marker in log_leak_check sign_in_failed; do
+            grep -q "\"msg\":\"$marker\"" "$API_TEST_LOG_FILE" || { echo "log search: no $marker line in the log file"; exit 1; }
+          done
+          if grep -l 'leak-sentinel-' "$API_TEST_LOG_FILE" "$API_TEST_OUTPUT"; then
+            echo "log search: a test secret (leak-sentinel-*) reached the log output"
+            exit 1
+          fi
       - run: npm run --workspace apps/api build
       # T010: the zip CDK deploys, run as Lambda would (minus the Web Adapter), from its own folder only.
       # Not a real secret: a fixed test value, with AWS_LAMBDA_FUNCTION_NAME set so the check is on.

@@ -42,7 +42,7 @@ describe('routes', () => {
   it('GET /api/v1/placeholder returns the fixed body to a signed-in admin', async () => {
     const response = await testApp.send('/api/v1/placeholder', { headers: { cookie: `__Host-session=${session.sessionKey}` } });
     expect(response.status).toBe(200);
-    expect(await response.json()).toStrictEqual({ message: 'placeholder' });
+    expect(await response.json()).toStrictEqual({ message: 'placeholder', bearerReceived: false });
   });
 });
 

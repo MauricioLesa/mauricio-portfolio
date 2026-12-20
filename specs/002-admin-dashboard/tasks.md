@@ -59,7 +59,7 @@ Built differently from the text below, and kept:
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
-Still open from the PRs above: T029 (secret scan) and T057's CI log search. T032's fake-driver test,
+Still open from the PRs above: T029 (secret scan). T032's fake-driver test,
 T033, T034, T036, T037 and calling T048's cleanup came with the database PR (PR 2.1 and 2.2 below).
 
 ---
@@ -180,7 +180,11 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.8: The deployed origin check (open question H)
 
-- [ ] T068 `POST /api/v1/placeholder/echo` (body `{ "text": string }`, answers the request body length) and `bearerReceived` on the placeholder routes, as in the contract (FR-011) → unit tests: `Authorization: Bearer x` → true; `Authorization: AWS4-HMAC-SHA256 …` → false; no header → false; the byte count matches
+- [x] T068 `POST /api/v1/placeholder/echo` (body `{ "text": string }`, answers the request body length) and `bearerReceived` on the placeholder routes, as in the contract (FR-011) → unit tests: `Authorization: Bearer x` → true; `Authorization: AWS4-HMAC-SHA256 …` → false; no header → false; the byte count matches
+  - Built with the stage 2 protection (session, CSRF, `Origin`, `placeholder:write`). The count is the raw body's
+    (Nest's `rawBody`), not the parsed text's. Under stage 2's credential rule a bearer on `/api/v1/*` gets
+    400 before the handler, so `bearerReceived` answers `true` only in the unit tests; T024's bearer checks
+    through CloudFront need a different route or stage 1 rules.
 - [ ] T024 `scripts/check-api-origin.ts` and `npm run check:api-origin -- --site … --origin …` (research R12; FR-011, FR-012, SR-04, SR-16). Checks through CloudFront:
   - health → 200, status and commit only;
   - `POST /api/v1/placeholder/echo` with a JSON body → the byte count is echoed;
@@ -331,13 +335,20 @@ code was removed. The tasks keep their IDs.
 - [x] T070 `platform/http/api-response-headers.middleware.ts`, registered first in `create-app.ts`, adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, errors included, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route, a 404 and a 413 checks the headers and that no `Access-Control-*` header is present
 - [x] T055 `platform/http/error.filter.ts`: generic error bodies, giving the same status and body for unknown and forbidden resources (FR-038, FR-039) → tests (SR-15): a forced database error returns `{"error":"internal"}` with no detail
 - [x] T056 Integration test of the audit rows written by `drizzle-session-store.ts` (T046) for sign-in, sign-out and revocation by a new sign-in (FR-053) → test (SR-14): when the audit insert fails, the session change rolls back
-- [ ] T057 `platform/logging/logger.ts` and `redact.ts`: a structured JSON logger (FR-053, FR-056):
+- [x] T057 `platform/logging/logger.ts` and `redact.ts`: a structured JSON logger (FR-053, FR-056):
   - it redacts the credential header, cookies, `Set-Cookie`, `/api/auth/*` query strings, tokens and bodies;
   - it logs no client IP or any value derived from one;
   - rejected requests and failed sign-ins are logged here.
 
   Add a CI step that searches the test run's log output for cookie values, `code=` and the test tokens, and fails if any appears. → tests (SR-03): a request with a cookie, a bearer, an auth `code` and a body goes through the logger and none of them appears
-- [ ] T058 CDK assertion: API log retention is 30 days, and no CloudFront access logging is enabled without query-string and cookie exclusion (FR-056) → test
+  - The search looks for fixed `leak-sentinel-` values that `test/platform/logging/log-leak.test.ts` feeds
+    through the app and the logger, in a log file the test app writes when `API_TEST_LOG_FILE` is set and in
+    the run's output; it fails if the leak test's or the test app's marker line is missing. Every `CloudFront-Viewer-*` header and
+    location field is redacted too.
+- [x] T058 CDK assertion: API log retention is 30 days, and no CloudFront access logging is enabled without query-string and cookie exclusion (FR-056) → test
+  - Retention was already 30 days and tested in `api-stack.test.ts`. The access log check in
+    `portfolio-stack.test.ts` also refuses logs that record all headers, the client IP or its country (FR-056), and legacy standard
+    logging outright, since it always records the query string.
 
 ### PR 2.8: Site security headers and the `/admin` shell
 

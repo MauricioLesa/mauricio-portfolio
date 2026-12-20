@@ -1,20 +1,30 @@
 /** Placeholder written instead of a sensitive value. */
 export const REDACTED = '[redacted]';
 
-/** Keys redacted when they match exactly, after lowercasing and dropping `-` and `_`. */
+/**
+ * Keys redacted when they match exactly, after lowercasing and dropping `-` and `_`. Location fields derive from the
+ * client IP (FR-056); `location` also hides redirect `Location` headers, which is accepted.
+ */
 const SENSITIVE_KEYS = new Set([
   'code',
   'state',
   'body',
   'ip',
+  'sourceip',
+  'clientip',
   'xforwardedfor',
   'xrealip',
+  'forwarded',
   'remoteaddress',
-  'cloudfrontvieweraddress',
+  'xamznrequestcontext',
+  'location',
+  'country',
+  'region',
+  'city',
 ]);
 
-/** Keys redacted when they contain one of these parts, e.g. `refreshToken`, `x-csrf-token`, `clientSecret`. */
-const SENSITIVE_KEY_PARTS = ['token', 'secret', 'password', 'cookie', 'authorization', 'session', 'apikey', 'credential'];
+/** Keys redacted when they contain one of these parts, e.g. `refreshToken`, `code_verifier`, `clientSecret`, any `CloudFront-Viewer-*`. */
+const SENSITIVE_KEY_PARTS = ['token', 'secret', 'password', 'cookie', 'authorization', 'session', 'apikey', 'credential', 'verifier', 'cloudfrontviewer'];
 
 const MAX_DEPTH = 6;
 
@@ -24,11 +34,15 @@ function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEYS.has(normalized) || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
-/** Removes bearer tokens and URL credentials (`scheme://user:pass@`) from free text. */
+/** Removes bearer tokens, URL credentials, `/api/auth/*` query strings, sensitive `name=value` pairs and our cookies' values from free text. */
 function redactText(text: string): string {
   return text
     .replace(/\bBearer\s+\S+/gi, `Bearer ${REDACTED}`)
-    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, `$1${REDACTED}@`);
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, `$1${REDACTED}@`)
+    .replace(/(\/api\/auth\/[^\s?#"]*)\?[^\s#"]+/gi, `$1?${REDACTED}`)
+    .replace(/\b([\w-]+)=[^&\s;#",]+/g, (pair, name: string) => (isSensitiveKey(name) ? `${name}=${REDACTED}` : pair))
+    // The sign-in cookie's name matches no sensitive part, and cookie prefixes are case-insensitive.
+    .replace(/\b(__(?:Host|Secure)-[\w-]+)=[^;\s,"]+/gi, `$1=${REDACTED}`);
 }
 
 /** Removes credentials, codes, bodies and client addresses from a value before it is logged. */

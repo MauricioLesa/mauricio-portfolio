@@ -23,6 +23,19 @@ describe('redact', () => {
     expect(redact('sent Bearer eyJabc.def to x')).toBe(`sent Bearer ${REDACTED} to x`);
   });
 
+  it.each([
+    ['an /api/auth/ query string', 'GET /api/auth/login?returnTo=/admin/x&y=1 failed', `GET /api/auth/login?${REDACTED} failed`],
+    ['a code and a state parameter', 'token endpoint https://idp.example/token?code=abc&state=def&x=1', `token endpoint https://idp.example/token?code=${REDACTED}&state=${REDACTED}&x=1`],
+    [
+      'a token request form body',
+      'grant_type=authorization_code&code=abc&code_verifier=def&refresh_token=ghi',
+      `grant_type=authorization_code&code=${REDACTED}&code_verifier=${REDACTED}&refresh_token=${REDACTED}`,
+    ],
+    ['our cookie values', 'cookie __Host-session=abc; __Host-signin=xyz; __Host-csrf=def', `cookie __Host-session=${REDACTED}; __Host-signin=${REDACTED}; __Host-csrf=${REDACTED}`],
+  ])('removes %s from free text', (_case, text, expected) => {
+    expect(redact(text)).toBe(expected);
+  });
+
   it('stops at cycles and deep nesting', () => {
     const cyclic: Record<string, unknown> = { a: 1 };
     cyclic.self = cyclic;
@@ -47,6 +60,24 @@ describe('redact key matching', () => {
 
   it.each(['status', 'method', 'path', 'durationMs', 'reason', 'context'])('keeps %s', (key) => {
     expect(redact({ [key]: 'value' })).toStrictEqual({ [key]: 'value' });
+  });
+
+  it.each([
+    'cloudfront-viewer-address',
+    'CloudFront-Viewer-Country',
+    'cloudfront-viewer-country-region',
+    'cloudfront-viewer-city',
+    'cloudfront-viewer-latitude',
+    'cloudfront-viewer-postal-code',
+    'sourceIp',
+    'x-amzn-request-context',
+    'forwarded',
+    'location',
+    'country',
+    'region',
+    'city',
+  ])('redacts %s, a client address or a value derived from one', (key) => {
+    expect(redact({ [key]: 'value' })).toStrictEqual({ [key]: REDACTED });
   });
 
   it('removes credentials from connection strings in text', () => {

@@ -14,6 +14,7 @@ afterAll(async () => {
 /** Every protected route with the method and headers a legitimate caller would use, minus the credential. */
 const BROWSER_ROUTES = [
   { name: 'GET /api/v1/placeholder', method: 'GET', path: '/api/v1/placeholder' },
+  { name: 'POST /api/v1/placeholder/echo', method: 'POST', path: '/api/v1/placeholder/echo' },
   { name: 'GET /api/auth/session', method: 'GET', path: '/api/auth/session' },
   { name: 'POST /api/auth/logout', method: 'POST', path: '/api/auth/logout' },
 ];
