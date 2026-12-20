@@ -352,8 +352,10 @@ code was removed. The tasks keep their IDs.
 
   → a Playwright smoke test with the API mocked, plus an axe check; e2e (SR-01): `document.cookie` holds no session ID
 - [x] T062 `next.config.ts`: `/admin/:path*` headers placed after the catch-all (`private, no-store`, `noindex, nofollow`, `no-referrer`); `/admin` absent from the sitemap, navigation and `robots.txt` (FR-003, FR-004) → e2e (SR-04, SR-18)
-- [ ] T063 Site stack: an `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
+- [x] T063 Site stack: an `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
+  - Note: the origin request policy forwards no cookie and none of the API headers, only the Next.js router headers and `_rsc`: the shell is static and its data comes from the API paths, which have their own policy.
 - [ ] T064 CDK assertions: public behaviors and `/api/chat` forward no cookies, and the response headers policy is attached to every behavior (FR-012, FR-006) → test
+  - Note: the cookie half is done (every behavior but the API origin's forwards and keys no cookies, with and without the API routes). The response headers half waits on T060: no behavior has a response headers policy yet, so the test only asserts that all behaviors share the same one or none. If T060 picks CloudFront, replace that guard with a positive assertion; if it picks `next.config.ts`, the API origin needs its own way to send the CSP.
 
 ### PR 2.9: Deployed security check
 

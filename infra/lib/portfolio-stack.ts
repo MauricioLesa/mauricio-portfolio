@@ -63,6 +63,18 @@ export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-View
 /** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
 export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
 
+/** The admin shell's path pattern, never cached (FR-012, SR-04). */
+export const ADMIN_PATH_PATTERN = '/admin*';
+
+/** Next.js's RSC query parameter, a hash of the router headers; the page cache key holds it. */
+const NEXT_RSC_QUERY_PARAM = '_rsc';
+
+/** Next.js router headers that select the response variant; the page cache key holds them. */
+const NEXT_ROUTER_CACHE_KEY_HEADERS = ['rsc', 'next-router-prefetch'] as const;
+
+/** Next.js router headers that only shape an RSC response, so they reach the origin outside the page cache key. */
+const NEXT_ROUTER_UNKEYED_HEADERS = ['next-router-state-tree', 'next-router-segment-prefetch', 'next-url'] as const;
+
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
   /** Recipient of the monthly budget alerts (FR-033). */
@@ -229,8 +241,8 @@ export class PortfolioStack extends Stack {
       defaultTtl: Duration.seconds(0),
       minTtl: Duration.seconds(0),
       maxTtl: Duration.days(365),
-      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('_rsc'),
-      headerBehavior: cloudfront.CacheHeaderBehavior.allowList('rsc', 'next-router-prefetch'),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList(NEXT_RSC_QUERY_PARAM),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList(...NEXT_ROUTER_CACHE_KEY_HEADERS),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
       enableAcceptEncodingGzip: true,
       enableAcceptEncodingBrotli: true,
@@ -241,9 +253,7 @@ export class PortfolioStack extends Stack {
       comment: 'Pages: viewer address and Next router headers (not part of the cache key)',
       headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
         'CloudFront-Viewer-Address',
-        'next-router-state-tree',
-        'next-router-segment-prefetch',
-        'next-url',
+        ...NEXT_ROUTER_UNKEYED_HEADERS,
       ),
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.none(),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
@@ -253,6 +263,18 @@ export class PortfolioStack extends Stack {
       comment: 'API: viewer address and all query strings, no cookies',
       headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList('CloudFront-Viewer-Address'),
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
+      cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
+    });
+
+    // T063: the /admin shell is static and reads its data from the API in the browser, so the Next.js
+    // origin needs no cookie. CachingDisabled forwards nothing itself, hence the router headers here.
+    const adminOriginRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'AdminOriginRequestPolicy', {
+      comment: 'Admin shell: Next router headers and _rsc only, no cookies',
+      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
+        ...NEXT_ROUTER_CACHE_KEY_HEADERS,
+        ...NEXT_ROUTER_UNKEYED_HEADERS,
+      ),
+      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.allowList(NEXT_RSC_QUERY_PARAM),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
     });
 
@@ -276,6 +298,15 @@ export class PortfolioStack extends Stack {
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          compress: true,
+        },
+        // The page also answers `private, no-store` (next.config.ts).
+        [ADMIN_PATH_PATTERN]: {
+          origin: lambdaOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: adminOriginRequestPolicy,
           compress: true,
         },
         // Ahead of /api/*: CloudFront matches behaviors in this order.
