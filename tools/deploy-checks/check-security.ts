@@ -43,6 +43,9 @@ function apiHeadersOk(response: Response): boolean {
     headers.get('x-robots-tag') === 'noindex, nofollow' &&
     headers.get('referrer-policy') === 'no-referrer' &&
     headers.get('x-powered-by') === null &&
+    headers.get('x-content-type-options') === 'nosniff' &&
+    sameTokens(cspDirectives(response).get('default-src'), ["'none'"]) &&
+    sameTokens(cspDirectives(response).get('frame-ancestors'), ["'none'"]) &&
     noCors
   );
 }
@@ -60,9 +63,38 @@ function cookieAttributesOk(line: string | undefined, httpOnly: boolean): boolea
   );
 }
 
-/** True when a CSP header forbids framing (FR-006). */
-function forbidsFraming(response: Response): boolean {
-  return /frame-ancestors\s+'none'/.test(response.headers.get('content-security-policy') ?? '');
+/** The response's CSP as directive name → source tokens. */
+function cspDirectives(response: Response): Map<string, string[]> {
+  const directives = new Map<string, string[]>();
+  for (const part of (response.headers.get('content-security-policy') ?? '').split(';')) {
+    const [name, ...tokens] = part.trim().split(/\s+/);
+    if (name) directives.set(name.toLowerCase(), tokens);
+  }
+  return directives;
+}
+
+/** True when a directive holds exactly these tokens, in any order. */
+function sameTokens(actual: readonly string[] | undefined, expected: readonly string[]): boolean {
+  return actual !== undefined && actual.length === expected.length && expected.every((token) => actual.includes(token));
+}
+
+/** The rules every page's CSP shares (FR-006): no framing, no base or plugin, forms only to the site, and nosniff. */
+function pageBaseOk(response: Response): boolean {
+  const csp = cspDirectives(response);
+  return (
+    sameTokens(csp.get('frame-ancestors'), ["'none'"]) &&
+    sameTokens(csp.get('base-uri'), ["'none'"]) &&
+    sameTokens(csp.get('object-src'), ["'none'"]) &&
+    sameTokens(csp.get('form-action'), ["'self'"]) &&
+    response.headers.get('x-content-type-options') === 'nosniff'
+  );
+}
+
+/** The admin page's script nonce, when its CSP is the strict one: a nonce and no 'unsafe-inline'. */
+function adminNonce(response: Response): string | undefined {
+  const scripts = cspDirectives(response).get('script-src') ?? [];
+  if (scripts.includes("'unsafe-inline'")) return undefined;
+  return scripts.find((token) => /^'nonce-[A-Za-z0-9+/=_-]{16,}'$/.test(token));
 }
 
 /**
@@ -83,21 +115,36 @@ export function checkSecurity({ site, origin }: Targets, session: SignedInSessio
       'public page headers',
       async () => {
         const response = await send(fetcher, site, '/');
-        return row('public page headers', "200, CSP frame-ancestors 'none'", `${response.status}${forbidsFraming(response) ? '' : ', no framing rule'}`, response.status === 200 && forbidsFraming(response));
+        // Public pages are cached, so their policy is fixed: inline scripts allowed, only from the site itself.
+        const ok = pageBaseOk(response) && sameTokens(cspDirectives(response).get('script-src'), ["'self'", "'unsafe-inline'"]);
+        return row('public page headers', "200, fixed CSP: script-src 'self' 'unsafe-inline', no framing, nosniff", `${response.status}${ok ? '' : ', a header differs'}`, response.status === 200 && ok);
       },
     ],
+    ...['/admin', '/admin/signed-out'].map(
+      (path) =>
+        [
+          `${path} headers`,
+          async () => {
+            const response = await send(fetcher, site, path);
+            const headers = response.headers;
+            const ok =
+              /\bprivate\b/.test(headers.get('cache-control') ?? '') &&
+              /\bno-store\b/.test(headers.get('cache-control') ?? '') &&
+              headers.get('x-robots-tag') === 'noindex, nofollow' &&
+              headers.get('referrer-policy') === 'no-referrer' &&
+              pageBaseOk(response) &&
+              adminNonce(response) !== undefined;
+            return row(`${path} headers`, "200, no-store, noindex, no-referrer, nonce CSP without 'unsafe-inline'", `${response.status}${ok ? '' : ', a header differs'}`, response.status === 200 && ok);
+          },
+        ] as const,
+    ),
     [
-      '/admin headers',
+      '/admin nonce per request',
       async () => {
-        const response = await send(fetcher, site, '/admin');
-        const headers = response.headers;
-        const ok =
-          /\bprivate\b/.test(headers.get('cache-control') ?? '') &&
-          /\bno-store\b/.test(headers.get('cache-control') ?? '') &&
-          headers.get('x-robots-tag') === 'noindex, nofollow' &&
-          headers.get('referrer-policy') === 'no-referrer' &&
-          forbidsFraming(response);
-        return row('/admin headers', '200, no-store, noindex, no-referrer, no framing', `${response.status}${ok ? '' : ', a header differs'}`, response.status === 200 && ok);
+        const first = adminNonce(await send(fetcher, site, '/admin'));
+        const second = adminNonce(await send(fetcher, site, '/admin'));
+        const fresh = first !== undefined && second !== undefined && first !== second;
+        return row('/admin nonce per request', 'a new nonce on each request', fresh ? 'new each time' : 'repeated or missing', fresh);
       },
     ],
     [
@@ -123,7 +170,7 @@ export function checkSecurity({ site, origin }: Targets, session: SignedInSessio
         const paths = ['/api/health', '/api/v1/placeholder', '/api/v1/no-such-route'];
         const responses = await Promise.all(paths.map((path) => send(fetcher, site, path)));
         const failing = paths.filter((_, index) => !apiHeadersOk(responses[index]!));
-        return row('API headers', 'no-store, noindex, no-referrer, no CORS on 200, 401, 404', failing.length === 0 ? 'all present' : `differ on ${failing.join(' ')}`, failing.length === 0);
+        return row('API headers', "no-store, noindex, no-referrer, nosniff, CSP default-src 'none', no CORS on 200, 401, 404", failing.length === 0 ? 'all present' : `differ on ${failing.join(' ')}`, failing.length === 0);
       },
     ],
     [

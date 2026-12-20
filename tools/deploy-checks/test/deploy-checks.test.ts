@@ -82,6 +82,16 @@ describe('check:security', () => {
     expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['sign-in start']);
   });
 
+  it('fails the nonce row when /admin repeats its nonce', async () => {
+    const { site, origin } = await fake({ adminNonceRepeated: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['/admin nonce per request']);
+  });
+
+  it('fails the public page row when the public policy allows scripts from elsewhere', async () => {
+    const { site, origin } = await fake({ publicScriptsFromElsewhere: true });
+    expect(failing(await checkSecurity({ site, origin }, session, { wait: noWait }))).toEqual(['public page headers']);
+  });
+
   it('without a session, runs the signed-out rows and fails on the skipped signed-in ones', async () => {
     const { site, origin } = await fake();
     expect(failing(await checkSecurity({ site, origin }, undefined))).toEqual(['signed-in rows']);

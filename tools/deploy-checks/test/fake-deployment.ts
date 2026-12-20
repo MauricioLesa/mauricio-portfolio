@@ -10,6 +10,8 @@ export interface FakeFaults {
   apiCached?: boolean;
   signInCookieWithoutHttpOnly?: boolean;
   csrfNotChecked?: boolean;
+  adminNonceRepeated?: boolean;
+  publicScriptsFromElsewhere?: boolean;
 }
 
 /** A running fake of the site (CloudFront) and the API's function URL, on two local ports. */
@@ -21,8 +23,14 @@ export interface FakeDeployment {
   close(): Promise<void>;
 }
 
-const API_HEADERS = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' };
-const CSP = "default-src 'self'; frame-ancestors 'none'";
+const API_HEADERS = {
+  'cache-control': 'private, no-store',
+  'x-robots-tag': 'noindex, nofollow',
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+};
+const PAGE_RULES = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /** Collects the request body as text. */
 async function bodyOf(request: IncomingMessage): Promise<string> {
@@ -42,6 +50,7 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
 export async function startFakeDeployment(faults: FakeFaults = {}): Promise<FakeDeployment> {
   let signedIn = true;
   let hits = 0;
+  let nonceCount = 0;
   const cookiesSeenByOrigin: string[] = [];
 
   const json = (response: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void => {
@@ -103,9 +112,14 @@ export async function startFakeDeployment(faults: FakeFaults = {}): Promise<Fake
       return void response.end(`${url.origin}/\n${url.origin}/projects\n`);
     }
     const admin = url.pathname.startsWith('/admin');
+    nonceCount += faults.adminNonceRepeated ? 0 : 1;
+    const scripts = admin
+      ? `script-src 'self' 'nonce-fakenonce${String(nonceCount).padStart(16, '0')}'`
+      : `script-src 'self' 'unsafe-inline'${faults.publicScriptsFromElsewhere ? ' https://cdn.example.com' : ''}`;
     response.writeHead(200, {
       'content-type': 'text/html',
-      'content-security-policy': CSP,
+      'content-security-policy': `${scripts}; ${PAGE_RULES}`,
+      'x-content-type-options': 'nosniff',
       'x-cache': admin ? 'Miss from cloudfront' : hits > 1 ? 'Hit from cloudfront' : 'Miss from cloudfront',
       ...(admin ? { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' } : {}),
     });
