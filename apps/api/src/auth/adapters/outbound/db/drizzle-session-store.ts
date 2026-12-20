@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq, isNull, lte, or, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type { Uuid } from '../../../../shared/domain/ids.js';
 import { SessionConflictError, type SessionStore } from '../../../application/ports/session-store.js';
 import type { AuditEntry } from '../../../domain/audit-entry.js';
+import type { ClientLocation } from '../../../domain/client-location.js';
+import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import type { Role } from '../../../domain/permissions.js';
 import { ROLES } from '../../../domain/permissions.js';
 import type { Session } from '../../../domain/session.js';
@@ -23,9 +25,14 @@ export class SessionStoreError extends Error {
   }
 }
 
-/** The SHA-256 of the cookie's session key; the key itself is never stored (FR-027). */
-function hashKey(sessionKey: string): Buffer {
-  return createHash('sha256').update(sessionKey, 'utf8').digest();
+/** The SHA-256 of the cookie's session key, in hex; the key itself is never stored (FR-027). */
+function hashKey(sessionKey: string): string {
+  return createHash('sha256').update(sessionKey, 'utf8').digest('hex');
+}
+
+/** The location columns of a row. */
+function locationRow(location: ClientLocation) {
+  return { ip: location.ip, country: location.country, region: location.region, city: location.city };
 }
 
 /** The PostgreSQL error code of a driver error, also when Drizzle wrapped it. */
@@ -52,7 +59,15 @@ async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> 
 
 /** An audit row ready to insert. */
 function auditRow(entry: AuditEntry) {
-  return { id: randomUUID(), at: entry.at, actor: entry.actor, sessionId: entry.sessionId, action: entry.action, outcome: entry.outcome };
+  return {
+    id: randomUUID(),
+    at: entry.at,
+    actor: entry.actor,
+    sessionId: entry.sessionId,
+    action: entry.action,
+    outcome: entry.outcome,
+    ...locationRow(entry.location),
+  };
 }
 
 /** SessionStore over Drizzle: hashed keys, and every change written with its audit row in one transaction (FR-053, SR-14). */
@@ -82,6 +97,7 @@ export class DrizzleSessionStore implements SessionStore {
           lastSeenAt: session.lastSeenAt,
           expiresAt: session.expiresAt,
           revokedAt: session.revokedAt,
+          ...locationRow(session.location),
         });
         await tx.insert(auditEntries).values(auditRow(request.audit));
       }),
@@ -103,6 +119,7 @@ export class DrizzleSessionStore implements SessionStore {
       lastSeenAt: row.lastSeenAt,
       expiresAt: row.expiresAt,
       revokedAt: row.revokedAt,
+      location: { ip: row.ip, country: row.country, region: row.region, city: row.city },
     };
   }
 
@@ -125,13 +142,23 @@ export class DrizzleSessionStore implements SessionStore {
     );
   }
 
-  async deleteEnded(now: Date, idleSince: Date): Promise<number> {
-    const deleted = await guarded('delete_ended', () =>
-      this.db
-        .delete(sessions)
-        .where(or(isNotNull(sessions.revokedAt), lte(sessions.expiresAt, now), lte(sessions.lastSeenAt, idleSince)))
-        .returning({ id: sessions.id }),
+  async deleteHistory(endedBefore: Date, idleSince: Date): Promise<{ sessions: number; auditEntries: number }> {
+    // One batch per table and run, each its own transaction under DSQL's 3,000-row limit, so a run holds the
+    // instance's one connection only briefly; the next hourly run takes any rest.
+    const ended = or(lte(sessions.revokedAt, endedBefore), lte(sessions.expiresAt, endedBefore), lte(sessions.lastSeenAt, idleSince));
+    const ids = await guarded('delete_history', () => this.db.select({ id: sessions.id }).from(sessions).where(ended).limit(MAX_ROWS_PER_DELETE));
+    // The condition again, in case a row changed since it was selected.
+    const deletedSessions =
+      ids.length === 0
+        ? []
+        : await guarded('delete_history', () =>
+            this.db.delete(sessions).where(and(inArray(sessions.id, ids.map((row) => row.id)), ended)).returning({ id: sessions.id }),
+          );
+    // The API may not delete audit rows itself (SR-14); this function deletes only rows past retention.
+    const result = await guarded('delete_history', () =>
+      this.db.execute<{ deleted: number }>(sql`SELECT delete_expired_audit_entries(${endedBefore.toISOString()}::timestamptz, ${MAX_ROWS_PER_DELETE}) AS deleted`),
     );
-    return deleted.length;
+    const deletedAudit = Number((result as unknown as { rows: Array<{ deleted: number }> }).rows[0]?.deleted ?? 0);
+    return { sessions: deletedSessions.length, auditEntries: deletedAudit };
   }
 }

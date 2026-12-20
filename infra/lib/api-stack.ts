@@ -10,6 +10,7 @@ import {
   Tags,
   Validations,
   type StackProps,
+  aws_dsql as dsql,
   aws_iam as iam,
   aws_lambda as lambda,
   aws_logs as logs,
@@ -35,13 +36,12 @@ export const API_PERMISSIONS_BOUNDARY = 'boundary-for-portfolio-api';
 /** Port the NestJS server listens on inside the function; the Web Adapter forwards requests to it. */
 const SERVER_PORT = '4000';
 
-/** Where the API reaches Cognito and DSQL; all set, or the API's auth answers fail closed (apps/api/src/config). */
+/** Where the API reaches Cognito; all set, or the API's auth answers fail closed (apps/api/src/config). The database is this stack's. */
 export interface ApiAuthSettings {
   readonly cognitoDomain: string;
   readonly cognitoIssuer: string;
   readonly cognitoClientId: string;
   readonly cognitoRedirectUri: string;
-  readonly dsqlEndpoint: string;
 }
 
 /** The SSM parameter versions of the origin secret the API accepts: the current one, and the one before during a rotation. */
@@ -54,7 +54,7 @@ export interface ApiStackProps extends StackProps {
   /** The site's origin (`https://host`), the only origin cookie-authenticated writes may come from. */
   readonly siteOrigin: string;
   readonly originSecretVersions: OriginSecretVersions;
-  /** Absent until the DSQL stack exists; the API then refuses every sign-in and every protected route. */
+  /** Absent until the Cognito stack exists; the API then refuses every sign-in and every protected route. */
   readonly auth?: ApiAuthSettings;
   /** The git commit the health route reports. */
   readonly commit?: string;
@@ -67,10 +67,11 @@ export interface ApiStackProps extends StackProps {
   readonly lambdaCodePath?: string;
 }
 
-/** The API: one Lambda function behind a function URL that only CloudFront's secret header gets past. */
+/** The API: one Lambda function behind a function URL that only CloudFront's secret header gets past, and its DSQL cluster. */
 export class ApiStack extends Stack {
   readonly serverFunction: lambda.Function;
   readonly functionUrl: lambda.FunctionUrl;
+  readonly cluster: dsql.CfnCluster;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, { synthesizer: new DefaultStackSynthesizer({ qualifier: API_QUALIFIER }), ...props });
@@ -104,6 +105,13 @@ export class ApiStack extends Stack {
       }),
     );
 
+    // Sessions and the audit log (research R10). Kept if the stack is deleted, and protected from deletion;
+    // tagged by Tags.of(this) above, which the API boundary's DbConnect and the bootstrap's DSQL statements require.
+    this.cluster = new dsql.CfnCluster(this, 'Database', { deletionProtectionEnabled: true });
+    this.cluster.applyRemovalPolicy(RemovalPolicy.RETAIN);
+    // Connects as the database role `api` only, never as admin: the migrations run with their own role (FR-052, SR-08).
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['dsql:DbConnect'], resources: [this.cluster.attrResourceArn] }));
+
     const secrets = props.originSecretVersions;
     const environment: Record<string, string> = {
       // Lambda Web Adapter: required with the layer and zip packaging, or the function won't start.
@@ -121,7 +129,7 @@ export class ApiStack extends Stack {
             COGNITO_ISSUER: props.auth.cognitoIssuer,
             COGNITO_CLIENT_ID: props.auth.cognitoClientId,
             COGNITO_REDIRECT_URI: props.auth.cognitoRedirectUri,
-            DSQL_ENDPOINT: props.auth.dsqlEndpoint,
+            DSQL_ENDPOINT: this.cluster.attrEndpoint,
           }
         : {}),
     };
@@ -166,5 +174,9 @@ export class ApiStack extends Stack {
       value: Fn.select(2, Fn.split('/', this.functionUrl.url)),
     });
     new CfnOutput(this, 'ServerFunctionName', { value: this.serverFunction.functionName });
+    // The migrate job needs these three (docs/deploy-api.md); none is secret.
+    new CfnOutput(this, 'ClusterArn', { value: this.cluster.attrResourceArn, description: 'Pass to GithubApiDeployStack as -c apiClusterArn=...' });
+    new CfnOutput(this, 'ClusterEndpoint', { value: this.cluster.attrEndpoint, description: 'DSQL_ENDPOINT of the "AWS migrate API" environment' });
+    new CfnOutput(this, 'ServerRoleArn', { value: role.roleArn, description: 'API_ROLE_ARN of the "AWS migrate API" environment' });
   }
 }

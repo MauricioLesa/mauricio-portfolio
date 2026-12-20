@@ -1,7 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { createCleanUpTrigger } from './auth/adapters/inbound/http/clean-up-trigger.middleware.js';
 import { awsAuthPorts } from './auth/adapters/outbound/aws-auth-ports.js';
+import { CleanUpSessions } from './auth/application/clean-up-sessions.js';
 import { type AuthPorts, notConfiguredAuthPorts } from './auth/auth.module.js';
 import type { AppConfig } from './config/config.js';
 import { applyApiResponseHeaders } from './platform/http/api-response-headers.middleware.js';
@@ -35,6 +37,8 @@ export async function createApp(config: AppConfig, overrides: AppOverrides = {})
   app.use(createRequestLogger(logger));
   // Ahead of the body parser and every route: a request that did not come through CloudFront stops here.
   app.use(createOriginSecretCheck(config.originSecrets));
+  // Only requests that came through CloudFront start the hourly history cleanup.
+  app.use(createCleanUpTrigger(app.get(CleanUpSessions), logger));
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useGlobalFilters(new ErrorFilter(logger));
   app.setGlobalPrefix('api');

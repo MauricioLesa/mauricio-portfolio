@@ -1,13 +1,22 @@
-import { customType, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
-// node-postgres returns a Buffer and PGlite a Uint8Array; both become a Buffer.
-const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (value) => Buffer.from(value) });
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-/** Server-side sessions (data-model.md); the cookie's key is stored only as its SHA-256 hash. */
+/** Where a sign-in or audited action came from (FR-056's exception); every part may be unknown. */
+const locationColumns = () => ({
+  ip: text('ip'),
+  country: text('country'),
+  region: text('region'),
+  city: text('city'),
+});
+
+/**
+ * Server-side sessions (data-model.md). The cookie's key is stored only as its SHA-256 in hex: DSQL can't
+ * index bytea, and the unique index on it is how a request finds its session.
+ */
 export const sessions = pgTable('sessions', {
   id: uuid('id').primaryKey(),
-  idHash: bytea('id_hash').notNull().unique(),
+  idHash: text('id_hash').notNull().unique(),
   userSub: text('user_sub').notNull(),
   role: text('role').notNull(),
   email: text('email').notNull(),
@@ -16,9 +25,10 @@ export const sessions = pgTable('sessions', {
   lastSeenAt: time('last_seen_at').notNull(),
   expiresAt: time('expires_at').notNull(),
   revokedAt: time('revoked_at'),
+  ...locationColumns(),
 });
 
-/** Append-only audit log; the API's role may only insert and select (FR-052, FR-053). */
+/** The audit log; the API's role may only insert and select, and delete entries past retention through a function (FR-052, FR-053). */
 export const auditEntries = pgTable('audit_entries', {
   id: uuid('id').primaryKey(),
   at: time('at').notNull(),
@@ -26,4 +36,5 @@ export const auditEntries = pgTable('audit_entries', {
   sessionId: uuid('session_id'),
   action: text('action').notNull(),
   outcome: text('outcome').notNull(),
+  ...locationColumns(),
 });

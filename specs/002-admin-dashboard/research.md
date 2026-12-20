@@ -289,21 +289,50 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
     (`dsql:DbConnect` only).
   - There is one connection per Lambda instance, replaced before 55 minutes (built: after 50).
 - **Migrations**:
-  - `apps/api/src/platform/db/migrate.ts` applies each step's single DDL statement in its own transaction, written
-    with `IF NOT EXISTS` so a rerun is safe. It then records the step in `schema_migrations` in a
+  - The steps are `apps/api/src/platform/db/migrations/steps.ts`, one statement each, compiled with the API.
+    `apps/api/src/platform/db/migrate.ts` applies each step's statement in its own transaction, written
+    with `IF NOT EXISTS` (or `OR REPLACE`, or a `GRANT`) so a rerun is safe; `CREATE ROLE`, which has no
+    `IF NOT EXISTS`, counts "already exists" as done. It then records the step in `schema_migrations` in a
     separate transaction, because DSQL doesn't allow DDL and DML in one transaction.
-  - The build job bundles the runner and the migration files (no `npm install` happens in a job
-    that holds an AWS token).
+  - The unique index is `CREATE UNIQUE INDEX ASYNC IF NOT EXISTS`; the runner waits for its job with
+    `sys.wait_for_job` before the next step. The session-key hash is hex `text`: DSQL can't index `bytea`.
+  - The build job's `api.zip` contains the compiled runner (`dist/platform/db/migrate-cli.js`) and its
+    dependencies; the migrate job unzips it and runs it, with no checkout and no `npm install` in a
+    job that holds an AWS token. The runner connects as `admin` with `getDbConnectAdminAuthToken`.
   - A separate job of the Deploy API workflow runs that bundle, in the GitHub environment
     `AWS migrate API` (required reviewer), assuming the migration role. That role is allowed
     `dsql:DbConnectAdmin` on the cluster ARN given as context (R3), and nothing else.
-  - The migrations create the database role `api`, map it to the API's IAM role, and grant it:
+  - The migrations create the database role `api` (`CREATE ROLE api WITH LOGIN`), map it to the API's
+    IAM role (`AWS IAM GRANT api TO '<role ARN>'`, run as `admin`), and grant it:
+    - `USAGE` on schema `public`;
     - `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `sessions`;
-    - `INSERT` and `SELECT` only on `audit_entries`.
+    - `INSERT` and `SELECT` only on `audit_entries`;
+    - `EXECUTE` on `delete_expired_audit_entries`, a `SECURITY DEFINER` PL/pgSQL function that deletes at
+      most 1,000 audit entries older than both its cutoff and `now()` minus 30 days (FR-056's retention
+      without giving the API `DELETE` on the audit log). `EXECUTE` is revoked from `PUBLIC`.
+- **Retention cleanup**: `CleanUpSessions` runs after a response (not before it), at most once an hour
+  per instance, and never twice at once on one instance. It deletes ended sessions and audit entries
+  older than 30 days, one batch of at most 1,000 rows per table and run (under DSQL's 3,000-row
+  transaction limit), so it holds the instance's one connection only briefly; the next run takes the
+  rest. Two instances may run at once: the deletes are idempotent, and a run that gets `40001` stops
+  and waits an hour. A failed run is tried again after 5 minutes. No scheduler and no extra AWS resource.
+- **Index builds**: after an index step the runner checks `pg_index.indisvalid` and stops without
+  recording the step if the index is missing or invalid (a failed unique build leaves an invalid index
+  that `IF NOT EXISTS` would skip); the index must then be dropped by hand.
 - **Lint rule**: raw SQL helpers (`sql.raw`, string-built queries) are banned outside
   `apps/api/src/platform/db/migrations/` (SR-09).
-- *verify* in T030: DSQL's syntax for mapping a database role to an IAM role. The mapping can't run
-  on local PostgreSQL, so it is proven by the deployed check (T065).
+- *verified* 2026-12-19 in the Aurora DSQL user guide ("Using database roles with IAM roles"): the
+  mapping syntax above, and that the role needs `WITH LOGIN`. Not yet confirmed and proven only by the
+  first deployed run (T065): whether `AWS IAM GRANT` may be repeated, whether the ARN may include the
+  role's path (`role/portfolio-api/portfolio-api-server`), whether `SECURITY DEFINER` and `SET
+  search_path` are accepted on a function, and whether `DELETE ... WHERE id IN (SELECT ... LIMIT n)`
+  is. Local tests run the same steps on PGlite, without the IAM mapping.
+- **Viewer location** (FR-056's exception): the API reads `CloudFront-Viewer-Address`, `-Country`,
+  `-Country-Region` and `-City`, which the site stack's API origin request policy forwards. CloudFront
+  documents the IPv4 address form (`198.51.100.10:46532`) and percent-encodes non-ASCII city names; the
+  IPv6 form and whether CloudFront replaces a viewer-sent header of the same name are not stated, so the
+  parser accepts both `ip:port` and `[ip]:port` and anything else is unknown. The values are stored
+  for review only and never used for an access decision.
 
 ## R11. Content-Security-Policy on a statically cached site (FR-006)
 

@@ -52,8 +52,21 @@ describe('api.json', () => {
     expect(create.Condition).toEqual({
       StringEquals: { 'iam:PermissionsBoundary': { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-api' } },
     });
-    const iamAllows = executionStatements(api).filter((statement) => statement.Effect === 'Allow' && actionsOf(statement).some((action) => action.startsWith('iam:')));
+    const iamAllows = executionStatements(api).filter(
+      (statement) => statement.Effect === 'Allow' && statement.Sid !== 'DatabaseServiceRole' && actionsOf(statement).some((action) => action.startsWith('iam:')),
+    );
     for (const statement of iamAllows) expect(statement.Resource).toEqual(create.Resource);
+  });
+
+  it('creates and manages only DSQL clusters tagged as the API’s, never deletes one, and only DSQL’s own service role', () => {
+    const dsql = executionStatements(api).filter((statement) => actionsOf(statement).some((action) => action.startsWith('dsql:')));
+    expect(dsql.map((statement) => statement.Condition)).toEqual([
+      { StringEquals: { 'aws:RequestTag/project': 'portfolio-api' } },
+      { StringEquals: { 'aws:ResourceTag/project': 'portfolio-api' } },
+    ]);
+    expect(dsql.flatMap(actionsOf).filter((action) => /Delete|DbConnect|\*/.test(action))).toEqual([]);
+    const serviceRole = executionStatements(api).find((statement) => statement.Sid === 'DatabaseServiceRole')!;
+    expect(serviceRole).toMatchObject({ Action: 'iam:CreateServiceLinkedRole', Condition: { StringEquals: { 'iam:AWSServiceName': 'dsql.amazonaws.com' } } });
   });
 
   it('passes roles to Lambda only, and never lets the boundary change or go', () => {

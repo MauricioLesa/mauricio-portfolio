@@ -57,6 +57,9 @@ export interface ApiOriginSettings {
   readonly originSecretVersion: number;
 }
 
+/** CloudFront viewer headers the API reads at sign-in (apps/api/src/auth/adapters/inbound/http/client-location-headers.ts). */
+export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-Viewer-Country', 'CloudFront-Viewer-Country-Region', 'CloudFront-Viewer-City'] as const;
+
 /** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
 export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
 
@@ -359,7 +362,8 @@ export class PortfolioStack extends Stack {
       queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
     });
-    // Never Host: the function URL answers only to its own host name.
+    // Never Host: the function URL answers only to its own host name. The viewer headers are set by
+    // CloudFront; the API stores them on admin sign-ins only and never logs them (FR-056).
     const originRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'ApiServerOriginRequestPolicy', {
       comment: 'API: session cookies, query strings and the headers the API reads',
       headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
@@ -368,6 +372,7 @@ export class PortfolioStack extends Stack {
         'Accept',
         'X-CSRF-Token',
         'Mcp-Protocol-Version',
+        ...API_VIEWER_HEADERS,
       ),
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),

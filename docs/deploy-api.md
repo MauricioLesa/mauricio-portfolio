@@ -1,7 +1,8 @@
 # Deploying the API
 
 The `Deploy API` workflow (`.github/workflows/deploy-api.yml`) deploys `ApiStack`
-(`infra/bin/api.ts`): the API's Lambda function, its function URL and its log group in `us-east-2`.
+(`infra/bin/api.ts`): the API's Lambda function, its function URL, its log group and its Aurora DSQL
+cluster in `us-east-2`, then migrates the database.
 The site's CloudFront sends `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health` to it once
 `API_ORIGIN_DOMAIN` is set ([deploy.md](deploy.md)).
 
@@ -12,9 +13,14 @@ The site's CloudFront sends `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/h
 4. **Approval.** The deploy job runs in the GitHub `AWS deploy API` environment and waits for you.
 5. **Deploy.** It checks its secret and variables (names only), signs in through OIDC and runs
    `cdk deploy ApiStack`.
+6. **Migrate.** A second approval, in the `AWS migrate API` environment. The job unzips the package
+   from step 3 (no checkout, no `npm install`), signs in as the migration role and runs
+   `node dist/platform/db/migrate-cli.js`, which applies the steps not yet in `schema_migrations`.
+   Migrations run only here: never in the API, never at request time.
 
 One API deploy runs at a time (group `deploy-api`), never cancelled. Cost: $0 (free IAM, the Lambda
-free tier, an SSM standard parameter, free Actions minutes on a public repository).
+free tier, an SSM standard parameter, free Actions minutes on a public repository, and DSQL's free
+tier of 100,000 DPUs and 1 GB a month; an idle cluster costs no DPUs).
 
 ## How the two deploys are kept apart
 
@@ -86,8 +92,20 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
      `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
 7. **Deploy.** Actions → Deploy API → Run workflow, or `gh workflow run deploy-api.yml --ref main`.
    Copy the `ApiOriginDomain` output.
-8. **Route the site.** Set the repository variable `API_ORIGIN_DOMAIN` and run the site's Deploy.
-9. **Negative checks**, once, below. Record the results in the pull request.
+   The migrate job then stops at its check ("Not set"): that is expected on the first run. Until the
+   migrations have run (step 8), the API answers sign-ins with the failure page: it has no tables yet.
+8. **Migration role.** Create the GitHub environment `AWS migrate API` first (deployment branches
+   `main` and `feat/api-placeholder-server`, yourself as required reviewer), then add the role with
+   the `ClusterArn` output of step 7. Copy the `ApiMigrateRoleArn` output.
+   ```sh
+   npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev -c apiClusterArn=<ClusterArn>
+   ```
+   In the `AWS migrate API` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
+   `AWS_REGION=us-east-2`, `DSQL_ENDPOINT` (the `ClusterEndpoint` output) and `API_ROLE_ARN` (the
+   `ServerRoleArn` output). Then re-run the failed migrate job (Re-run failed jobs).
+9. **Route the site.** Set the repository variable `API_ORIGIN_DOMAIN` and run the site's Deploy.
+   This also forwards CloudFront's viewer headers to the API (sign-in location, FR-056).
+10. **Negative checks**, once, below. Record the results in the pull request.
 
 | Name | Where | Example |
 |---|---|---|
@@ -96,6 +114,10 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
 | `API_RESERVED_CONCURRENCY` | repository variable | `5` |
+| `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate API` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
+| `AWS_REGION` | variable, environment `AWS migrate API` | `us-east-2` |
+| `DSQL_ENDPOINT` | variable, environment `AWS migrate API` | `<cluster id>.dsql.us-east-2.on.aws` |
+| `API_ROLE_ARN` | variable, environment `AWS migrate API` | `arn:aws:iam::<account>:role/portfolio-api/portfolio-api-server` |
 
 No AWS access key is ever created for GitHub: both deploys sign in through OIDC with one-hour
 sessions. The origin secret's value never leaves SSM and CloudFormation.
@@ -155,6 +177,20 @@ npm run package:api-lambda
 cd infra && npx cdk deploy ApiStack --app "npx tsx bin/api.ts" --profile dev \
   -c siteUrl=https://<site> -c originSecretVersion=<n> -c apiReservedConcurrency=<n>
 ```
+
+## The database
+
+- **Who migrates:** only the migrate job above, after your approval, as the migration role: it may
+  only `dsql:DbConnectAdmin` on this cluster. The API's own role may only `dsql:DbConnect` and logs
+  in as the database role `api`, which can't change the schema, update or delete audit entries.
+- **A new migration:** add a step at the end of `apps/api/src/platform/db/migrations/steps.ts`, one
+  statement, safe to run twice, and never edit or reorder an applied one. Run Deploy API.
+- **Retention:** ended sessions and audit entries are deleted 30 days after they end (FR-056), by
+  the API itself at most once an hour.
+- **Backups** (FR-057): DSQL keeps the data across three Availability Zones; point-in-time recovery
+  is off (stage 2 holds only sessions and their audit log). The cluster has deletion protection and
+  is retained if `ApiStack` is deleted. To delete it: turn deletion protection off in the console,
+  then delete the cluster.
 
 To take the API off the site without deleting it, clear `API_ORIGIN_DOMAIN` and run the site's
 Deploy: `/api/*` then goes back to the Next.js server.

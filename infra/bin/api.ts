@@ -18,13 +18,12 @@ if (!siteUrl || current === undefined) {
   throw new Error('Set siteUrl (or NEXT_PUBLIC_SITE_URL / DOMAIN_NAME) and originSecretVersion before cdk synth/diff/deploy.');
 }
 
-// All five together or none (the DSQL endpoint arrives with the DSQL stack); a partial set is a mistake.
+// All four together or none (they arrive with the Cognito stack); a partial set is a mistake.
 const authKeys = {
   cognitoDomain: 'COGNITO_DOMAIN',
   cognitoIssuer: 'COGNITO_ISSUER',
   cognitoClientId: 'COGNITO_CLIENT_ID',
   cognitoRedirectUri: 'COGNITO_REDIRECT_URI',
-  dsqlEndpoint: 'DSQL_ENDPOINT',
 } as const;
 const authValues = Object.entries(authKeys).map(([key, envKey]) => [key, contextOrEnv(app, key, envKey)] as const);
 const missingAuth = authValues.filter(([, value]) => value === undefined).map(([key]) => key);

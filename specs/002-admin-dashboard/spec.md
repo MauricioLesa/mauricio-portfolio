@@ -34,13 +34,18 @@ a REST API and an MCP endpoint so coding agents can read and update them.
 
 ### Aurora DSQL constraints (inputs for planning)
 
-DSQL is PostgreSQL-compatible but not full PostgreSQL. As of 2026-12-15 the AWS documentation states:
+DSQL is PostgreSQL-compatible but not full PostgreSQL. As of 2026-12-15 the AWS documentation states
+(rechecked 2026-12-19 in the Aurora DSQL user guide, "Supported SQL features" and "Sequences and
+identity columns": triggers, sequences and PL/pgSQL are now documented as supported; this design uses
+only a PL/pgSQL function, for audit retention, and no trigger or sequence):
 
 - **No triggers.** The append-only audit rule moves to application code plus database role
   permissions: the API's database role gets `INSERT` and `SELECT` on audit tables, never `UPDATE` or
   `DELETE` (FR-052).
 - **No sequences and no `SERIAL`.** Primary keys are UUIDs. Drizzle's migration tracking relies on a
   serial ID, so migrations need a custom tracking table.
+- **Indexes are built asynchronously** (`CREATE [UNIQUE] INDEX ASYNC`), and `bytea` columns can't be
+  indexed. A transaction may change at most 3,000 rows.
 - **One DDL statement per transaction**, and DDL can't be mixed with DML in one transaction.
   Migrations are written one schema change per step.
 - **Connections last at most one hour.** The Lambda must open a new connection (with a fresh
@@ -309,7 +314,9 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   with a token lifetime no longer than the connection's. No database password MUST exist in code,
   configuration, SSM or GitHub.
 - **FR-052**: The API's database role MUST have only the privileges it needs. On audit tables it MUST
-  have `INSERT` and `SELECT` only. Schema changes MUST use the migration role of FR-015.
+  have `INSERT` and `SELECT` only; audit entries past retention (FR-056) are removed only through a
+  database function that checks the age against the database's own clock. Schema changes MUST use the
+  migration role of FR-015.
 - **FR-053**: Every write (create, update, move, archive, delete, token creation and revocation, sign-in
   and sign-out) MUST write an audit entry in the same transaction as the change: time, actor (user or
   token ID, never the token itself), action, resource ID and outcome. Rejected requests (401, 403)
@@ -323,6 +330,14 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   of `/api/auth/*`, tokens and request bodies, MUST NOT store raw client IP addresses, and MUST have a
   retention period (30 days unless the plan justifies another). CloudFront access logs, if enabled,
   MUST exclude query strings and cookies.
+  **One exception**: the raw client IP and its country, region and city MAY be stored on admin session
+  rows and their audit entries, kept 30 days after the session ends, and never written to any log.
+  Reason: the only accounts are the owner's admin accounts (no sign-up), so these records describe the
+  owner's own sign-ins; reviewing where each session came from is how a stolen session or password
+  would be noticed. The values come only from headers CloudFront sets (`CloudFront-Viewer-Address`,
+  `-Country`, `-Country-Region`, `-City`), never from `X-Forwarded-For` or another header a client can
+  set, are validated and length-bounded, and are unknown when missing or malformed. The user agent is
+  not stored. Ended sessions and audit entries are deleted 30 days after they end.
 - **FR-057**: Backups, restore and deletion: the plan MUST state how the database is backed up and
   restored, how long application, job and audit data are kept, and how a record is permanently
   deleted.

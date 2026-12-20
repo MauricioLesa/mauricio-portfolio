@@ -55,13 +55,17 @@ export class InMemorySessionStore implements SessionStore {
     return true;
   }
 
-  async deleteEnded(now: Date, idleSince: Date): Promise<number> {
-    let deleted = 0;
+  async deleteHistory(endedBefore: Date, idleSince: Date): Promise<{ sessions: number; auditEntries: number }> {
+    let sessions = 0;
     for (const [key, session] of this.sessions) {
-      const ended = session.revokedAt !== null || session.expiresAt <= now || session.lastSeenAt <= idleSince;
-      if (ended && this.sessions.delete(key)) deleted += 1;
+      const ended =
+        (session.revokedAt !== null && session.revokedAt <= endedBefore) || session.expiresAt <= endedBefore || session.lastSeenAt <= idleSince;
+      if (ended && this.sessions.delete(key)) sessions += 1;
     }
-    return deleted;
+    const kept = this.audit.filter((entry) => entry.at > endedBefore);
+    const auditEntries = this.audit.length - kept.length;
+    this.audit.splice(0, this.audit.length, ...kept);
+    return { sessions, auditEntries };
   }
 
   /** The stored session with this ID, if it still exists (cleanup may have deleted it). */

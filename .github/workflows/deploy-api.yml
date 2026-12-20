@@ -138,3 +138,57 @@ jobs:
         working-directory: infra
         # Values go through env, not ${{ }} in the script, so no value can be read as shell code.
         run: npx cdk deploy ApiStack --app "npx tsx bin/api.ts" --require-approval never -c "siteUrl=$SITE_URL"
+
+  # T034: the database migrations, after the stack deploy, as a step of their own (FR-015). Runs only the
+  # migration runner packaged by the build job: no checkout and no npm install in a job that holds an AWS token.
+  migrate:
+    name: Migrate the API database
+    needs: [build, deploy]
+    if: >-
+      github.repository == 'MauricioLesa/mauricio-portfolio' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/api-placeholder-server')
+    runs-on: ubuntu-latest
+    # The migration role trusts only this environment, and may only connect to the cluster as admin.
+    # Must match API_MIGRATE_ENVIRONMENT in infra/lib/github-api-deploy-stack.ts (an infra test checks it).
+    environment: "AWS migrate API"
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    # Not secrets: ApiStack outputs (docs/deploy-api.md).
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      DSQL_ENDPOINT: ${{ vars.DSQL_ENDPOINT }}
+      API_ROLE_ARN: ${{ vars.API_ROLE_ARN }}
+    steps:
+      - name: Check the migrate environment's secrets and variables
+        env:
+          AWS_API_MIGRATE_ROLE_ARN: ${{ secrets.AWS_API_MIGRATE_ROLE_ARN }}
+        run: |
+          missing=()
+          for name in AWS_API_MIGRATE_ROLE_ARN AWS_REGION DSQL_ENDPOINT API_ROLE_ARN; do
+            value="${!name}"
+            if [ -z "${value//[[:space:]]/}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Not set (docs/deploy-api.md): ${missing[*]}"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: deploy-api-build
+          path: build
+      - run: unzip -q build/api.zip -d api
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_API_MIGRATE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: portfolio-api-migrate-${{ github.run_id }}
+
+      - name: Apply the migrations
+        working-directory: api
+        run: node dist/platform/db/migrate-cli.js

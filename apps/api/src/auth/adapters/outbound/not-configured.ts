@@ -58,7 +58,8 @@ export class NotConfiguredSessionStore implements SessionStore {
     throw new NotConfiguredError('session_store');
   }
 
-  async deleteEnded(): Promise<number> {
-    throw new NotConfiguredError('session_store');
+  /** No database, so no history to delete. */
+  async deleteHistory(): Promise<{ sessions: number; auditEntries: number }> {
+    return { sessions: 0, auditEntries: 0 };
   }
 }

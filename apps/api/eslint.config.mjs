@@ -24,6 +24,19 @@ const APPLICATION_ALLOWED_ONLY = {
   message: 'application/ may import only its domain/, its ports, shared/domain/ and shared/application/ports/.',
 };
 
+/** SQL built from strings can be injected (SR-09); only the fixed migration steps may write raw SQL. */
+const NO_RAW_SQL = [
+  { selector: "MemberExpression[object.name='sql'][property.name='raw']", message: 'sql.raw is allowed only in src/platform/db/migrations/.' },
+  {
+    selector: "CallExpression[callee.property.name=/^(query|exec|execute)$/] > TemplateLiteral[expressions.length>0]",
+    message: 'Pass values as query parameters, never in the SQL string.',
+  },
+  {
+    selector: "CallExpression[callee.property.name=/^(query|exec|execute)$/] > BinaryExpression[operator='+']",
+    message: 'Pass values as query parameters, never in the SQL string.',
+  },
+];
+
 export default defineConfig([
   ...tseslint.configs.recommended,
   {
@@ -41,6 +54,11 @@ export default defineConfig([
   {
     files: ['src/**/application/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [NORMALIZED_PATHS_ONLY, NO_PACKAGES, APPLICATION_ALLOWED_ONLY] }] },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/platform/db/migrations/**'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_RAW_SQL] },
   },
   globalIgnores(['dist/**']),
 ]);

@@ -1309,6 +1309,56 @@
                   ]
                 },
                 {
+                  "Sid": "CreateApiDatabase",
+                  "Effect": "Allow",
+                  "Action": [
+                    "dsql:CreateCluster",
+                    "dsql:TagResource"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:dsql:${AWS::Region}:${AWS::AccountId}:cluster/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/project": "portfolio-api"
+                    }
+                  }
+                },
+                {
+                  "Sid": "ManageApiDatabase",
+                  "Effect": "Allow",
+                  "Action": [
+                    "dsql:GetCluster",
+                    "dsql:GetClusterPolicy",
+                    "dsql:GetVpcEndpointServiceName",
+                    "dsql:ListTagsForResource",
+                    "dsql:UpdateCluster",
+                    "dsql:TagResource",
+                    "dsql:UntagResource"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:dsql:${AWS::Region}:${AWS::AccountId}:cluster/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/project": "portfolio-api"
+                    }
+                  }
+                },
+                {
+                  "Sid": "DatabaseServiceRole",
+                  "Effect": "Allow",
+                  "Action": "iam:CreateServiceLinkedRole",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/dsql.amazonaws.com/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:AWSServiceName": "dsql.amazonaws.com"
+                    }
+                  }
+                },
+                {
                   "Sid": "ReadAssets",
                   "Effect": "Allow",
                   "Action": [

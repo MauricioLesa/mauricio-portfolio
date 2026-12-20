@@ -1,6 +1,7 @@
 import { DsqlSigner } from '@aws-sdk/dsql-signer';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { API_DATABASE_ROLE } from './migrations/steps.js';
 
 /** Where the cluster is; the API connects as the database role `api` with IAM tokens (research R10). */
 export interface DsqlSettings {
@@ -8,8 +9,6 @@ export interface DsqlSettings {
   readonly region: string;
 }
 
-/** The database role the API's IAM role is mapped to. */
-const API_DATABASE_ROLE = 'api';
 /** One connection per Lambda instance, replaced before DSQL's 60-minute connection limit (research R10). */
 const MAX_CONNECTIONS = 1;
 const MAX_CONNECTION_LIFETIME_SECONDS = 50 * 60;

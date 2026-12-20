@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { CLOCK, type Clock } from '../shared/application/ports/clock.js';
 import { RANDOM_SOURCE, type RandomSource } from '../shared/application/ports/random-source.js';
 import { AuthenticateRequest } from './application/authenticate-request.js';
+import { CleanUpSessions } from './application/clean-up-sessions.js';
 import { CompleteSignIn } from './application/complete-sign-in.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
 import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
@@ -61,8 +62,14 @@ export class AuthModule {
           inject: [SESSION_STORE, CLOCK, IDENTITY_PROVIDER],
           useFactory: (store: SessionStore, clock: Clock, identity: IdentityProvider) => new SignOut(store, clock, identity),
         },
+        {
+          provide: CleanUpSessions,
+          inject: [SESSION_STORE, CLOCK],
+          useFactory: (store: SessionStore, clock: Clock) => new CleanUpSessions(store, clock),
+        },
         { provide: APP_GUARD, useClass: SessionGuard },
       ],
+      exports: [CleanUpSessions],
     };
   }
 }

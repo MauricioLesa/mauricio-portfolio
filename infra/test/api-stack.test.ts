@@ -79,7 +79,22 @@ describe('ApiStack', () => {
     expect(resourcesOf(template, 'AWS::Lambda::Url')).toHaveLength(1);
   });
 
-  it('gives its role a boundary, the API path and only its own log writes', () => {
+  it('sets the DSQL endpoint from its own cluster with the auth settings', () => {
+    const withAuth = synth({
+      auth: { cognitoDomain: 'auth.example', cognitoIssuer: 'https://issuer.example', cognitoClientId: 'client', cognitoRedirectUri: 'https://site.example/api/auth/callback' },
+    });
+    expect(environmentOf(withAuth).DSQL_ENDPOINT).toEqual({ 'Fn::GetAtt': [expect.stringMatching(/^Database/), 'Endpoint'] });
+  });
+
+  it('creates one DSQL cluster with deletion protection, kept if the stack goes (T031)', () => {
+    const clusters = Object.values(template.findResources('AWS::DSQL::Cluster')) as Array<Resource & { DeletionPolicy?: string; UpdateReplacePolicy?: string }>;
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]!.Properties.DeletionProtectionEnabled).toBe(true);
+    expect([clusters[0]!.DeletionPolicy, clusters[0]!.UpdateReplacePolicy]).toEqual(['Retain', 'Retain']);
+    expect(Object.keys(template.toJSON().Outputs as object)).toEqual(expect.arrayContaining(['ClusterArn', 'ClusterEndpoint', 'ServerRoleArn']));
+  });
+
+  it('gives its role a boundary, the API path, its own log writes and DbConnect on its cluster only, never DbConnectAdmin', () => {
     const [role] = resourcesOf(template, 'AWS::IAM::Role');
     expect(role!.Properties).toMatchObject({ RoleName: API_FUNCTION_NAME, Path: '/portfolio-api/' });
     expect(JSON.stringify(role!.Properties.PermissionsBoundary)).toContain(':policy/boundary-for-portfolio-api');
@@ -87,7 +102,9 @@ describe('ApiStack', () => {
     const statements = resourcesOf(template, 'AWS::IAM::Policy').flatMap(
       (policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement,
     );
-    expect(statements.map((statement) => statement.Action)).toEqual([['logs:CreateLogStream', 'logs:PutLogEvents']]);
+    expect(statements.map((statement) => statement.Action)).toEqual([['logs:CreateLogStream', 'logs:PutLogEvents'], 'dsql:DbConnect']);
+    expect(statements[1]!.Resource).toEqual({ 'Fn::GetAtt': [expect.stringMatching(/^Database/), 'ResourceArn'] });
+    expect(JSON.stringify(statements)).not.toContain('DbConnectAdmin');
     expect(JSON.stringify(statements)).not.toContain('"*"');
   });
 
@@ -96,7 +113,7 @@ describe('ApiStack', () => {
   });
 
   it('tags every taggable resource with project=portfolio-api', () => {
-    for (const type of ['AWS::Lambda::Function', 'AWS::IAM::Role', 'AWS::Logs::LogGroup']) {
+    for (const type of ['AWS::Lambda::Function', 'AWS::IAM::Role', 'AWS::Logs::LogGroup', 'AWS::DSQL::Cluster']) {
       for (const resource of resourcesOf(template, type)) {
         expect(resource.Properties.Tags).toEqual(expect.arrayContaining([{ Key: 'project', Value: 'portfolio-api' }]));
       }

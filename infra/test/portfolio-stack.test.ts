@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { API_PATH_PATTERNS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
+import { API_PATH_PATTERNS, API_VIEWER_HEADERS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
@@ -362,11 +362,28 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
   it('forwards cookies, query strings and only the headers the API reads, never Host', () => {
     withApi.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
       OriginRequestPolicyConfig: Match.objectLike({
-        HeadersConfig: { HeaderBehavior: 'whitelist', Headers: ['Origin', 'Content-Type', 'Accept', 'X-CSRF-Token', 'Mcp-Protocol-Version'] },
+        HeadersConfig: { HeaderBehavior: 'whitelist', Headers: [
+          'Origin',
+          'Content-Type',
+          'Accept',
+          'X-CSRF-Token',
+          'Mcp-Protocol-Version',
+          'CloudFront-Viewer-Address',
+          'CloudFront-Viewer-Country',
+          'CloudFront-Viewer-Country-Region',
+          'CloudFront-Viewer-City',
+        ] },
         CookiesConfig: { CookieBehavior: 'all' },
         QueryStringsConfig: { QueryStringBehavior: 'all' },
       }),
     });
+  });
+
+  it('forwards exactly the viewer headers the API reads, and never X-Forwarded-For', () => {
+    const reader = readFileSync(join(__dirname, '..', '..', 'apps', 'api', 'src', 'auth', 'adapters', 'inbound', 'http', 'client-location-headers.ts'), 'utf8');
+    const read = [...reader.matchAll(/'(cloudfront-viewer-[a-z-]+)'/g)].map((match) => match[1]).sort();
+    expect(API_VIEWER_HEADERS.map((name) => name.toLowerCase()).sort()).toStrictEqual(read);
+    expect(JSON.stringify(withApi.findResources('AWS::CloudFront::OriginRequestPolicy'))).not.toMatch(/forwarded|real-ip/i);
   });
 
   it('refuses an API origin that is not a function URL host', () => {

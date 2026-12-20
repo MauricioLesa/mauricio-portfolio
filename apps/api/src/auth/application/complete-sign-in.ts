@@ -2,6 +2,7 @@ import { toBase64Url } from '../../shared/domain/encoding.js';
 import type { Clock } from '../../shared/application/ports/clock.js';
 import type { RandomSource } from '../../shared/application/ports/random-source.js';
 import { auditEntry } from '../domain/audit-entry.js';
+import { type ClientLocation, UNKNOWN_LOCATION } from '../domain/client-location.js';
 import { roleFromGroups } from '../domain/permissions.js';
 import { safeReturnTo } from '../domain/return-to.js';
 import { newSession } from '../domain/session.js';
@@ -52,8 +53,11 @@ export class CompleteSignIn {
     code: string | undefined;
     state: string | undefined;
     previousSessionKey: string | undefined;
+    /** Where the callback request came from; stored on the session and its audit rows. */
+    location?: ClientLocation;
   }): Promise<SignInResult> {
     const { signIn } = request;
+    const location = request.location ?? UNKNOWN_LOCATION;
     const now = this.clock.now();
     if (signIn === undefined) return failure('missing_sign_in');
     const age = now.getTime() - signIn.issuedAt.getTime();
@@ -81,7 +85,7 @@ export class CompleteSignIn {
     if (role === undefined) return failure('not_admin');
 
     const session = newSession(
-      { id: this.random.uuid(), userSub: identity.sub, role, email: identity.email, csrfToken: this.secret() },
+      { id: this.random.uuid(), userSub: identity.sub, role, email: identity.email, csrfToken: this.secret(), location },
       now,
     );
     const sessionKey = this.secret();
@@ -90,10 +94,10 @@ export class CompleteSignIn {
       await withConflictRetry(() => this.sessions.create({
         session,
         sessionKey,
-        audit: auditEntry('sign_in', session, 'ok', now),
+        audit: auditEntry('sign_in', session, 'ok', now, location),
         ...(replaced === undefined || replaced.revokedAt !== null
           ? {}
-          : { replaced: { sessionId: replaced.id, audit: auditEntry('session_revoked', replaced, 'replaced', now) } }),
+          : { replaced: { sessionId: replaced.id, audit: auditEntry('session_revoked', replaced, 'replaced', now, location) } }),
       }));
     } catch {
       return failure('store_failed');

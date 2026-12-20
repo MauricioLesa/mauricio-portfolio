@@ -26,6 +26,10 @@ export interface SessionStore {
   touch(sessionId: Uuid, lastSeenAt: Date): Promise<void>;
   /** Revokes the session with its audit row; false when it was already revoked. */
   revoke(sessionId: Uuid, audit: AuditEntry): Promise<boolean>;
-  /** Deletes sessions revoked, past their absolute end or idle since before `idleSince`; returns how many. */
-  deleteEnded(now: Date, idleSince: Date): Promise<number>;
+  /**
+   * Deletes the history older than the retention period: sessions revoked or past their absolute end at
+   * or before `endedBefore`, or last seen at or before `idleSince`, and audit entries at or before
+   * `endedBefore`, at most one batch of each per call. Never an active session. Returns how many of each were deleted.
+   */
+  deleteHistory(endedBefore: Date, idleSince: Date): Promise<{ sessions: number; auditEntries: number }>;
 }
