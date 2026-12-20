@@ -6,6 +6,7 @@ import { JsonLogger } from '../../src/platform/logging/logger.js';
 import { FakeIdentityProvider } from './fake-identity-provider.js';
 import { FakeTokenVerifier } from './fake-token-verifier.js';
 import { InMemorySessionStore } from './in-memory-session-store.js';
+import { recordingLineWriter } from './recording-line-writer.js';
 
 /** The site origin the test app trusts for cookie-authenticated writes. */
 export const SITE_ORIGIN = 'https://site.example';
@@ -30,7 +31,7 @@ export async function startTestApp(config: AppConfig = TEST_CONFIG) {
   const tokenVerifier = new FakeTokenVerifier();
   const sessionStore = new InMemorySessionStore();
   const app: NestExpressApplication = await createApp(config, {
-    logger: new JsonLogger('info', (line) => logLines.push(line)),
+    logger: new JsonLogger('info', recordingLineWriter(logLines)),
     authPorts: { identityProvider, tokenVerifier, sessionStore },
   });
   await app.listen(0, '127.0.0.1');

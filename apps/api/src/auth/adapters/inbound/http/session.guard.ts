@@ -25,6 +25,11 @@ function refuse(status: number, code: string): HttpException {
   return new HttpException({ error: code }, status);
 }
 
+/** True when `Authorization` uses the Bearer scheme; another scheme, such as an AWS signature, is not a bearer. */
+export function hasBearerScheme(authorization: string | undefined): boolean {
+  return BEARER.test(authorization ?? '');
+}
+
 /** Reads a single-valued header. */
 export function header(request: GuardedRequest, name: string): string | undefined {
   const value = request.headers[name];
@@ -55,7 +60,7 @@ export class SessionGuard implements CanActivate {
     if (access.kind === 'public') return true;
 
     const sessionKey = readCookie(header(request, 'cookie'), SESSION_COOKIE);
-    const kind = classifyCredential({ hasSessionCookie: sessionKey !== undefined, hasBearer: BEARER.test(header(request, 'authorization') ?? '') });
+    const kind = classifyCredential({ hasSessionCookie: sessionKey !== undefined, hasBearer: hasBearerScheme(header(request, 'authorization')) });
     const group = routeGroupFor(request.path);
     const check = checkCredential(group, kind);
     if (check === 'missing') throw refuse(401, 'unauthenticated');

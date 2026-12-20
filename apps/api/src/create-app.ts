@@ -30,7 +30,8 @@ export interface AppOverrides {
 export async function createApp(config: AppConfig, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
   const logger = overrides.logger ?? new JsonLogger(config.logLevel);
   const module = AppModule.forRoot(config, logger, overrides.authPorts ?? defaultAuthPorts(config, logger));
-  const app = await NestFactory.create<NestExpressApplication>(module, { bodyParser: false, logger });
+  // rawBody keeps each JSON body's bytes (at most 100 KB) for the placeholder echo's byte count (T068).
+  const app = await NestFactory.create<NestExpressApplication>(module, { bodyParser: false, rawBody: true, logger });
   app.disable('x-powered-by');
   // Before the routes and the body parser, so 404, 413 and parse errors get the headers and a log line.
   app.use(applyApiResponseHeaders);

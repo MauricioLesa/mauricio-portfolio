@@ -42,7 +42,7 @@ describe('routes', () => {
   it('GET /api/v1/placeholder returns the fixed body to a signed-in admin', async () => {
     const response = await testApp.send('/api/v1/placeholder', { headers: { cookie: `__Host-session=${session.sessionKey}` } });
     expect(response.status).toBe(200);
-    expect(await response.json()).toStrictEqual({ message: 'placeholder' });
+    expect(await response.json()).toStrictEqual({ message: 'placeholder', bearerReceived: false });
   });
 });
 
@@ -67,8 +67,15 @@ describe('response headers', () => {
     ['unknown route', () => testApp.send('/api/unknown', { headers: crossOrigin })],
     ['malformed JSON', () => post('/api/mcp/placeholder', '{', crossOrigin)],
     ['body over 100 KB', () => post('/api/mcp/placeholder', JSON.stringify({ text: 'a'.repeat(101 * 1024) }), crossOrigin)],
+    ['echo without the CSRF token', () => post('/api/v1/placeholder/echo', '{"text":"a"}', { Origin: SITE_ORIGIN, cookie: `__Host-session=${session.sessionKey}; __Host-csrf=${session.csrfToken}` })],
+    ['echo with a bad body', () => post('/api/v1/placeholder/echo', '{"text":1}', { Origin: SITE_ORIGIN, cookie: `__Host-session=${session.sessionKey}; __Host-csrf=${session.csrfToken}`, 'x-csrf-token': session.csrfToken })],
     ['CORS preflight', () => testApp.send('/api/v1/placeholder', { method: 'OPTIONS', headers: { ...crossOrigin, 'Access-Control-Request-Method': 'GET' } })],
   ];
+
+  it('the echo refusals are the ones meant: 403 without the CSRF token, 400 for a bad body', async () => {
+    const statuses = await Promise.all(requests.filter(([name]) => name.startsWith('echo')).map(async ([, send]) => (await send()).status));
+    expect(statuses).toStrictEqual([403, 400]);
+  });
 
   it.each(requests)('%s carries the API headers, no CORS and no X-Powered-By', async (_case, send) => {
     const response = await send();

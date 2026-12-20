@@ -64,6 +64,25 @@ function policyStatements(): Statement[] {
 
 const asArray = (v: unknown): unknown[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
+/** Log fields that would record a query string, a cookie or credential header, a client address or a location derived from it (FR-056). */
+const FORBIDDEN_LOG_FIELDS = ['cs-uri-query', 'cs-cookie', 'cs-headers', 'c-ip', 'x-forwarded-for', 'c-country'];
+
+/** Every CloudFront access log in the template that could record a query string, a cookie or a client address. */
+function unsafeAccessLogs(stackTemplate: Template): string[] {
+  const entries = (type: string) => Object.entries(stackTemplate.findResources(type)) as Array<[string, Resource]>;
+  // No field list means every field is recorded.
+  const recordsForbiddenFields = (fields: unknown) => fields === undefined || asArray(fields).some((field) => FORBIDDEN_LOG_FIELDS.includes(String(field)));
+  return [
+    // Standard (legacy) logging has no field selection: it always records the query string and the client IP.
+    ...entries('AWS::CloudFront::Distribution')
+      .filter(([, d]) => (d.Properties?.DistributionConfig as { Logging?: unknown }).Logging !== undefined)
+      .map(([id]) => `${id}: standard logging`),
+    ...entries('AWS::CloudFront::RealtimeLogConfig').filter(([, c]) => recordsForbiddenFields(c.Properties?.Fields)).map(([id]) => `${id}: real-time log fields`),
+    // Standard logging v2: a delivery without RecordFields records every field.
+    ...entries('AWS::Logs::Delivery').filter(([, d]) => recordsForbiddenFields(d.Properties?.RecordFields)).map(([id]) => `${id}: delivery record fields`),
+  ];
+}
+
 /** Stands for the default behavior, which has no path pattern, in the helpers below. */
 const DEFAULT_PATH_PATTERN = '*';
 
@@ -264,6 +283,25 @@ describe('PortfolioStack', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 30 });
   });
 
+  it('enables no CloudFront access log that records query strings, cookies or client addresses (FR-056)', () => {
+    template.resourceCountIs('AWS::CloudFront::Distribution', 1);
+    expect(unsafeAccessLogs(template)).toStrictEqual([]);
+  });
+
+  // Proves the check above can fail.
+  it('the access log check flags each kind of unsafe CloudFront log', () => {
+    const unsafe = Template.fromJSON({
+      Resources: {
+        Legacy: { Type: 'AWS::CloudFront::Distribution', Properties: { DistributionConfig: { Logging: { Bucket: 'b', IncludeCookies: false } } } },
+        RealTime: { Type: 'AWS::CloudFront::RealtimeLogConfig', Properties: { Fields: ['timestamp', 'cs-uri-query'] } },
+        Headers: { Type: 'AWS::CloudFront::RealtimeLogConfig', Properties: { Fields: ['timestamp', 'cs-headers'] } },
+        AllFields: { Type: 'AWS::Logs::Delivery', Properties: {} },
+        SafeFields: { Type: 'AWS::Logs::Delivery', Properties: { RecordFields: ['timestamp', 'sc-status'] } },
+      },
+    });
+    expect(unsafeAccessLogs(unsafe)).toStrictEqual(['Legacy: standard logging', 'RealTime: real-time log fields', 'Headers: real-time log fields', 'AllFields: delivery record fields']);
+  });
+
   it('creates an on-demand table with TTL "ttl"', () => {
     template.hasResourceProperties('AWS::DynamoDB::Table', {
       TableName: 'Portfolio',
@@ -453,6 +491,11 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
     const read = [...reader.matchAll(/'(cloudfront-viewer-[a-z-]+)'/g)].map((match) => match[1]).sort();
     expect(API_VIEWER_HEADERS.map((name) => name.toLowerCase()).sort()).toStrictEqual(read);
     expect(JSON.stringify(withApi.findResources('AWS::CloudFront::OriginRequestPolicy'))).not.toMatch(/forwarded|real-ip/i);
+  });
+
+  it('enables no CloudFront access log that records query strings, cookies or client addresses (FR-056)', () => {
+    withApi.resourceCountIs('AWS::CloudFront::Distribution', 1);
+    expect(unsafeAccessLogs(withApi)).toStrictEqual([]);
   });
 
   it('refuses an API origin that is not a function URL host', () => {
