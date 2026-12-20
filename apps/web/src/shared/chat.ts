@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 
 // T064: the chat request and the SSE event types, shared by the route, chat() and the browser
 // client. No server imports here, so client components can use it.

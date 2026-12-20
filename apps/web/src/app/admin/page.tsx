@@ -3,7 +3,7 @@ import { AdminSession } from '@/components/admin/AdminSession';
 
 export const metadata: Metadata = { title: 'Admin', robots: { index: false, follow: false } };
 
-// T061: a static shell; everything it shows comes from the API at /api/auth/session (FR-002).
+// T061: a client-rendered shell; everything it shows comes from the API at /api/auth/session (FR-002).
 export default function AdminPage() {
   return (
     <div className="flex flex-col gap-6">

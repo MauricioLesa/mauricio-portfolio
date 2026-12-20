@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getProjectSlugs } from '@/server/content';
+import {
+  ADMIN_NONCE_PATHS,
+  CONTENT_SECURITY_POLICY_HEADER,
+  adminContentSecurityPolicy,
+} from '@/shared/security-headers';
 
 // T030 (real 404s): with Cache Components on, an unknown case-study slug renders at request time
 // and its notFound() comes after streaming has started, so the response was a 200 (a "soft 404")
@@ -38,14 +43,36 @@ function slugOf(pathname: string): string | null {
   }
 }
 
+/** 128 random bits, base64: what CSP expects of a nonce. */
+function newNonce(): string {
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64');
+}
+
+/**
+ * T060 (FR-006): the admin pages get a fresh nonce per request. Next.js reads it from the request's
+ * Content-Security-Policy header and puts it on the scripts it renders; the browser gets the same policy.
+ */
+function withAdminNonce(request: NextRequest): NextResponse {
+  const policy = adminContentSecurityPolicy(newNonce());
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(CONTENT_SECURITY_POLICY_HEADER, policy);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // Replaces the public policy next.config.ts sets on every page.
+  response.headers.set(CONTENT_SECURITY_POLICY_HEADER, policy);
+  return response;
+}
+
+/** Gives the admin pages their nonce policy, and sends unknown case-study slugs to the 404 page. */
 export async function proxy(request: NextRequest) {
-  const slug = slugOf(request.nextUrl.pathname);
+  const { pathname } = request.nextUrl;
+  if (ADMIN_NONCE_PATHS.includes(pathname)) return withAdminNonce(request);
+  const slug = slugOf(pathname);
   if (slug !== null && (await slugSet()).has(slug)) return NextResponse.next();
   return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
 }
 
 export const config = {
-  // One segment under PROJECTS_PREFIX: the case-study pages (the list page /projects isn't
-  // matched). It must be a literal: Next.js reads the matcher statically at build time.
-  matcher: '/projects/:slug',
+  // The case-study pages (one segment under PROJECTS_PREFIX; the list page /projects isn't matched)
+  // and ADMIN_NONCE_PATHS. Literals: Next.js reads the matcher statically at build time.
+  matcher: ['/projects/:slug', '/admin', '/admin/signed-out'],
 };

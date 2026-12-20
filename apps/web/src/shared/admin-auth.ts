@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 
 // The API's sign-in routes and cookies as the admin pages use them (contract: api-stages-1-2.md, Stage 2).
 
