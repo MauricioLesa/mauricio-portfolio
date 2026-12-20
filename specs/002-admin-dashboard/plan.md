@@ -8,7 +8,7 @@ Everything after it is listed under [Not planned yet](#not-planned-yet) and has 
 
 ## Summary
 
-Stage 1 builds a minimal NestJS server in `api/` with a health check and placeholder endpoints, runs
+Stage 1 builds a minimal NestJS server in `apps/api/` with a health check and placeholder endpoints, runs
 it on its own Lambda in its own CDK stack, routes four path patterns of the existing CloudFront
 distribution to it, and gives it a separate deploy workflow, OIDC role and CDK bootstrap. Each
 deploy chain can change only its own stack. Its exit gate is a deployed check that settles open
@@ -48,7 +48,7 @@ and audit entries only.
 
 **Target Platform**: AWS Lambda behind the existing CloudFront distribution, using the Lambda Web
 Adapter layer as the site does.
-**Project Type**: web service (`api/`) plus the existing Next.js site and CDK app (`infra/`).
+**Project Type**: web service (`apps/api/`) plus the existing Next.js site and CDK app (`infra/`).
 **Performance Goals**: SC-004 is a stage 3 goal; stage 1 records the empty server's cold start as a
 baseline.
 **Constraints**:
@@ -93,7 +93,7 @@ specs/002-admin-dashboard/
 ### Source code (repository root)
 
 ```text
-api/                       # new npm workspace: the NestJS API (layout: research R13)
+apps/api/                  # new npm workspace: the NestJS API (layout: research R13)
 ├── src/                   # stage 2 tree below; [D] domain, [A] application, [P] port,
 │   │                      # [I] inbound adapter, [O] outbound adapter, [B] bootstrap or platform
 │   ├── main.ts                        [B] starts the HTTP server (stage 1)
@@ -218,7 +218,7 @@ tested:
 
 **Exit checklist**:
 
-- [ ] API CI is green and runs only for `api/` changes; the secret scan runs on every PR; site CI
+- [ ] API CI is green and runs only for `apps/api/` changes; the secret scan runs on every PR; site CI
       unchanged.
 - [ ] Both CDK apps synthesise. CDK assertions and cdk-nag pass: behavior order, the API cache policy
       with `Authorization`, forwarded headers, origin access, roles, trust subjects, and no `*`

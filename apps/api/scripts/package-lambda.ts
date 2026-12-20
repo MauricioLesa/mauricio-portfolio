@@ -12,7 +12,7 @@
  *   infra/.build/api.zip    the same tree, zipped with run.sh executable; this is what CDK deploys
  *
  * Fails when any other path, a `.env` file, a missing dependency or a package with an install
- * script shows up (scripts/package-paths.ts), or when the packaged server can't load.
+ * script shows up (apps/api/scripts/package-paths.ts), or when the packaged server can't load.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
