@@ -122,7 +122,7 @@ describe('ApiStack', () => {
 
 describe('the origin secret header', () => {
   it('has the name the API checks', () => {
-    const middleware = readFileSync(join(__dirname, '..', '..', 'api', 'src', 'platform', 'http', 'origin-secret.middleware.ts'), 'utf8');
+    const middleware = readFileSync(join(__dirname, '..', '..', 'apps', 'api', 'src', 'platform', 'http', 'origin-secret.middleware.ts'), 'utf8');
     expect(middleware).toContain(`export const ORIGIN_SECRET_HEADER = '${ORIGIN_SECRET_HEADER}';`);
   });
 });

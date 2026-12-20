@@ -1,8 +1,8 @@
 import { globalIgnores } from "eslint/config";
 import webConfig from "./apps/web/eslint.config.mjs";
 
-// The repository-wide code (infra/ and the root configs) is linted with the site's rules; the site
-// lints apps/web itself (`npm run lint` runs both).
+// The repository-wide code (infra/, tools/ and the root configs) is linted with the site's rules; the site
+// and the API lint their own folders (`npm run lint` runs the site and this; API CI runs the API).
 const eslintConfig = [
   ...webConfig,
   // The Next.js rules look for the app here, not at the root.

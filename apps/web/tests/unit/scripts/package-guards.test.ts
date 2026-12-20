@@ -19,10 +19,15 @@ describe('findForbiddenPackagePaths', () => {
     ]);
   });
 
-  it('flags the API workspace, as a folder or as its node_modules link', () => {
+  it('flags the API workspace, as a folder or as its node_modules link, and the link to the site workspace', () => {
     expect(
-      findForbiddenPackagePaths(['api/dist/main.js', 'node_modules/mauricio-portfolio-api/package.json', 'node_modules/mauricio-portfolio-apis/index.js']),
-    ).toEqual(['api/dist/main.js', 'node_modules/mauricio-portfolio-api/package.json']);
+      findForbiddenPackagePaths([
+        'apps/api/dist/main.js',
+        'node_modules/mauricio-portfolio-api/package.json',
+        'node_modules/mauricio-portfolio-apis/index.js',
+        'node_modules/mauricio-portfolio-web/src/app/page.tsx',
+      ]),
+    ).toEqual(['apps/api/dist/main.js', 'node_modules/mauricio-portfolio-api/package.json', 'node_modules/mauricio-portfolio-web/src/app/page.tsx']);
   });
 
   it('flags .env files anywhere but not .env-like names', () => {

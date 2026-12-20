@@ -12,7 +12,7 @@
  * `.next/static/`, so both are copied in and the function can serve any path. CloudFront still serves
  * `/_next/static/*` from S3.
  *
- * The zip is written by scripts/zip-with-modes.ts, which keeps run.sh executable.
+ * The zip is written by tools/lambda-package/zip-with-modes.ts, which keeps run.sh executable.
  *
  * Never packaged: `.env*` files, drafts-later/, tests/, src/ or .claude/ (at the package root or in
  * apps/web/), the API, or the workspace links (scripts/package-guards.ts). The script fails if one shows up. It also fails without public/cv.pdf, so a deploy never ships without
@@ -20,11 +20,11 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { copyWithoutSymlinks } from './copy-without-symlinks';
-import { listRegularFiles } from './list-files';
+import { copyWithoutSymlinks } from '../../../tools/lambda-package/copy-without-symlinks';
+import { listRegularFiles } from '../../../tools/lambda-package/list-files';
 import { findForbiddenPackagePaths } from './package-guards';
 import { findWrongCanonicals, hasAnyCanonical } from './site-url-check';
-import { writeZipWithModes } from './zip-with-modes';
+import { writeZipWithModes } from '../../../tools/lambda-package/zip-with-modes';
 
 const root = resolve(__dirname, '..');
 const repoRoot = resolve(root, '..', '..');

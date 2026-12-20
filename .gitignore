@@ -52,7 +52,7 @@ private/
 /apps/web/public/cv.pdf
 infra/cdk.out/
 infra/.build/
-api/dist/
+apps/api/dist/
 test-results/
 playwright-report/
 

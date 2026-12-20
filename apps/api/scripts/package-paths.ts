@@ -1,7 +1,7 @@
-// Pure helpers for scripts/package-api-lambda.ts: which installed packages the API needs at run
+// Pure helpers for scripts/package-lambda.ts: which installed packages the API needs at run
 // time, and which paths may be in its package.
 
-import { ENV_FILE_PATTERN } from './package-guards';
+import { ENV_FILE_PATTERN } from '../../../tools/lambda-package/env-files.js';
 
 /** The parts of a package-lock.json (v3) entry this file reads. */
 export interface LockEntry {
@@ -20,7 +20,7 @@ function resolveInLock(packages: Record<string, LockEntry>, from: string, name: 
     const candidate = dir ? `${dir}/node_modules/${name}` : `node_modules/${name}`;
     if (packages[candidate] && !packages[candidate].link) return candidate;
     if (!dir) return undefined;
-    // Up one level: `node_modules/a/node_modules/b` → `node_modules/a`; `node_modules/a` or `api` → the root.
+    // Up one level: `node_modules/a/node_modules/b` → `node_modules/a`; `node_modules/a` or `apps/api` → the root.
     const nested = dir.lastIndexOf('/node_modules/');
     dir = nested === -1 ? '' : dir.slice(0, nested);
   }
@@ -67,7 +67,7 @@ export function packagePathOf(lockPath: string, workspace: string): string {
   return lockPath.startsWith(`${workspace}/`) ? lockPath.slice(workspace.length + 1) : lockPath;
 }
 
-/** Lists the package paths two lock paths would both be copied to, e.g. `api/node_modules/zod` and `node_modules/zod`. */
+/** Lists the package paths two lock paths would both be copied to, e.g. `apps/api/node_modules/zod` and `node_modules/zod`. */
 export function findPackagePathClashes(lockPaths: readonly string[], workspace: string): string[] {
   const seen = new Set<string>();
   const clashes = new Set<string>();

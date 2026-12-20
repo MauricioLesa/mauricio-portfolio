@@ -113,6 +113,8 @@ apps/web/         The site (npm workspace), with its own configs:
   evals/          Eval cases, grader, runner and recorded results
   scripts/        Content check, CV PDF and Lambda packaging scripts
   tests/          Unit and end-to-end tests
+apps/api/         The private API (npm workspace, NestJS): its own configs, tests and Lambda packaging
+tools/            Lambda packaging helpers shared by the site and the API
 infra/            AWS CDK app and its tests (its own npm project)
 specs/            Spec Kit specs: spec, plan, tasks and epics for each feature
 .claude/agents/   Definitions of the AI agents that build and review the work
