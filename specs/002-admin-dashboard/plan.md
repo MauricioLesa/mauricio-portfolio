@@ -148,9 +148,9 @@ infra/
 └── test/
 .github/workflows/
 ├── api-ci.yml             # new: every pull request; typecheck, lint, tests, build
-├── secret-scan.yml        # new: gitleaks on every pull request
 └── deploy-api.yml         # new: separate API deploy (manual start, main or the integration branch)
-scripts/check-api-origin.ts  scripts/check-security.ts   # deployed checks
+tools/deploy-checks/        # deployed checks: check-api-origin.ts, check-security.ts
+# secret scan: GitHub secret scanning with push protection, a repository setting (T029)
 src/app/admin/             # stage 2: the static /admin shell
 ```
 
@@ -185,7 +185,7 @@ tested:
 | PR | Contents | Tasks |
 |---|---|---|
 | 1.1 | `api/` workspace, constitution amendment, Nest skeleton, health and fixed placeholder endpoints, unit tests | T001–T005 |
-| 1.2 | API CI workflow (every PR) and the secret scan on every PR | T007, T008, T029 |
+| 1.2 | API CI workflow (every PR); secret scanning with push protection, a repository setting | T007, T008, T029 |
 | 1.3 | Lambda packaging and local smoke test | T009–T010 |
 | 1.4 | `ApiStack` (Lambda, origin secret per H(b), logs) with CDK tests and cdk-nag | T011–T014, T026–T027 |
 | 1.5 | Deploy separation: two bootstrap templates, API OIDC role, tests | T015–T018 |
@@ -218,7 +218,7 @@ tested:
 
 **Exit checklist**:
 
-- [ ] API CI is green and runs only for `apps/api/` changes; the secret scan runs on every PR; site CI
+- [ ] API CI is green and runs only for `apps/api/` changes; secret scanning with push protection is on; site CI
       unchanged.
 - [ ] Both CDK apps synthesise. CDK assertions and cdk-nag pass: behavior order, the API cache policy
       with `Authorization`, forwarded headers, origin access, roles, trust subjects, and no `*`

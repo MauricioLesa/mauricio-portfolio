@@ -59,7 +59,7 @@ Built differently from the text below, and kept:
 - The API's stage 2 code landed before the stage 1 delivery PRs (1.2 to 1.9). It runs against AWS only
   after PRs 2.1 to 2.4 exist.
 
-Still open from the PRs above: T029 (secret scan). T032's fake-driver test,
+Still open from the PRs above: T057's CI log search. T032's fake-driver test,
 T033, T034, T036, T037 and calling T048's cleanup came with the database PR (PR 2.1 and 2.2 below).
 
 ---
@@ -92,6 +92,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   (FR-013 checks, SR-11) → the workflow runs on this PR; a docs-only PR doesn't trigger it
 - [x] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged; the site's `package:lambda` guard test fails if `api/` appears in the site zip → superseded: the site and the API are sibling workspaces (`apps/web`, `apps/api`), so no site tool reaches the API; the site package guard and the CI smoke check still refuse `apps/api/` (PR 50 closed)
 - [ ] T029 `.github/workflows/secret-scan.yml`: gitleaks (SHA-pinned) on every pull request and on pushes to `main`, `contents: read` (SR-12) → the workflow runs on this PR; a test commit with a fake key pattern in a scratch branch fails it
+  → built differently: no workflow and no new action. GitHub's own secret scanning with push protection covers it, a repository setting the owner turns on (`docs/deploy-api.md`, setup step 2). Done once the owner confirms it is on.
 
 ### PR 1.3: Lambda packaging
 
@@ -180,12 +181,8 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.8: The deployed origin check (open question H)
 
-- [x] T068 `POST /api/v1/placeholder/echo` (body `{ "text": string }`, answers the request body length) and `bearerReceived` on the placeholder routes, as in the contract (FR-011) → unit tests: `Authorization: Bearer x` → true; `Authorization: AWS4-HMAC-SHA256 …` → false; no header → false; the byte count matches
-  - Built with the stage 2 protection (session, CSRF, `Origin`, `placeholder:write`). The count is the raw body's
-    (Nest's `rawBody`), not the parsed text's. Under stage 2's credential rule a bearer on `/api/v1/*` gets
-    400 before the handler, so `bearerReceived` answers `true` only in the unit tests; T024's bearer checks
-    through CloudFront need a different route or stage 1 rules.
-- [ ] T024 `scripts/check-api-origin.ts` and `npm run check:api-origin -- --site … --origin …` (research R12; FR-011, FR-012, SR-04, SR-16). Checks through CloudFront:
+- [ ] T068 `POST /api/v1/placeholder/echo` (body `{ "text": string }`, answers the request body length) and `bearerReceived` on the placeholder routes, as in the contract (FR-011) → unit tests: `Authorization: Bearer x` → true; `Authorization: AWS4-HMAC-SHA256 …` → false; no header → false; the byte count matches
+- [x] T024 `tools/deploy-checks/check-api-origin.ts` and `npm run check:api-origin -- --site … --origin …` (research R12; FR-011, FR-012, SR-04, SR-16). Checks through CloudFront:
   - health → 200, status and commit only;
   - `POST /api/v1/placeholder/echo` with a JSON body → the byte count is echoed;
   - the same POST with `Authorization: Bearer check` → `bearerReceived: true`;
@@ -194,7 +191,8 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - no API response has an `X-Cache` value of `Hit`.
 
   A direct request to the origin must be refused. The script prints only pass or fail and status codes. → a unit test of the script against a local fake server
-- [ ] T025 **Owner** deploys (quickstart stage 1, steps 1 to 9) and runs the check. Record the output and the cold-start time in the PR → all rows `ok`
+  → built differently: the stage 2 guard is already in the branch, so the placeholder routes need a session and a bearer on `/api/v1/*` gets 400. The script checks health, no caching, `/api/chat` on the site, the placeholder route reaching the API (401 signed out) and the function URL refusing a missing or wrong secret (403); the signed-in echo row is in T065. Open question H is decided (b), so the `bearerReceived` rows have nothing left to settle.
+- [ ] T025 **Owner** deploys (`docs/deploy-api.md`, setup steps 1 to 12) and runs the check. Record the output and the cold-start time in the PR → all rows `ok`
 - [ ] T073 After the API's first deploy, add a daily dependency vulnerability check over the root `package-lock.json` (site and API) and `infra/package-lock.json`: a scheduled morning run, plus `workflow_dispatch`, that fails when a known vulnerability affects a pinned version. It adds a daily run to the Dependabot alerts (SR-11) → the run passes on the current lockfiles; started by hand on a scratch branch with a known-vulnerable pinned version, it fails
 
 ### PR 1.9: H(b), folded into PR 1.4
@@ -203,11 +201,11 @@ Open question H was decided for (b) before the first deploy (research R14), so t
 
 - [x] T026 The origin secret: the SSM String parameter `/portfolio/api-origin-secret`, made by the owner (quickstart), read by both stacks as a versioned dynamic reference; the site stack adds it as a CloudFront custom origin header on the API origin; function URL auth `NONE` (FR-011) → CDK assertions; the template holds only the reference
 - [x] T027 A middleware that checks the origin header first, in constant time, before the body parser or any route; the API reads the secret from its environment and refuses to start on Lambda without it; the header is redacted from logs (FR-011, SR-16, SR-23) → unit tests: a missing or wrong header → 403, with no other code run
-- [ ] T028 T024 covers the direct request without the header (403); rotation is documented in research R14 and, with the deploy steps, in `docs/deploy-api.md` (T023)
+- [x] T028 T024 covers the direct request without the header (403); rotation is documented in research R14 and, with the deploy steps, in `docs/deploy-api.md` (T023)
 
 ### Stage 1 exit
 
-- [ ] API CI is green and runs only for `apps/api/` changes; the secret scan runs on every PR; site CI is unchanged
+- [ ] API CI is green and runs only for `apps/api/` changes; secret scanning with push protection is on; site CI is unchanged
 - [ ] Both CDK apps synthesise; all CDK assertions, cdk-nag and the bootstrap tests pass
 - [ ] Both negative checks recorded (T018)
 - [ ] T025 check output all `ok`, recorded in its PR (open question H was decided for (b) in spec.md)
@@ -335,20 +333,13 @@ code was removed. The tasks keep their IDs.
 - [x] T070 `platform/http/api-response-headers.middleware.ts`, registered first in `create-app.ts`, adds `Cache-Control: private, no-store`, `X-Robots-Tag` and `Referrer-Policy` to every API response, errors included, and no CORS (FR-004, FR-036 no-CORS part) → a unit test over every route, a 404 and a 413 checks the headers and that no `Access-Control-*` header is present
 - [x] T055 `platform/http/error.filter.ts`: generic error bodies, giving the same status and body for unknown and forbidden resources (FR-038, FR-039) → tests (SR-15): a forced database error returns `{"error":"internal"}` with no detail
 - [x] T056 Integration test of the audit rows written by `drizzle-session-store.ts` (T046) for sign-in, sign-out and revocation by a new sign-in (FR-053) → test (SR-14): when the audit insert fails, the session change rolls back
-- [x] T057 `platform/logging/logger.ts` and `redact.ts`: a structured JSON logger (FR-053, FR-056):
+- [ ] T057 `platform/logging/logger.ts` and `redact.ts`: a structured JSON logger (FR-053, FR-056):
   - it redacts the credential header, cookies, `Set-Cookie`, `/api/auth/*` query strings, tokens and bodies;
   - it logs no client IP or any value derived from one;
   - rejected requests and failed sign-ins are logged here.
 
   Add a CI step that searches the test run's log output for cookie values, `code=` and the test tokens, and fails if any appears. → tests (SR-03): a request with a cookie, a bearer, an auth `code` and a body goes through the logger and none of them appears
-  - The search looks for fixed `leak-sentinel-` values that `test/platform/logging/log-leak.test.ts` feeds
-    through the app and the logger, in a log file the test app writes when `API_TEST_LOG_FILE` is set and in
-    the run's output; it fails if the leak test's or the test app's marker line is missing. Every `CloudFront-Viewer-*` header and
-    location field is redacted too.
-- [x] T058 CDK assertion: API log retention is 30 days, and no CloudFront access logging is enabled without query-string and cookie exclusion (FR-056) → test
-  - Retention was already 30 days and tested in `api-stack.test.ts`. The access log check in
-    `portfolio-stack.test.ts` also refuses logs that record all headers, the client IP or its country (FR-056), and legacy standard
-    logging outright, since it always records the query string.
+- [ ] T058 CDK assertion: API log retention is 30 days, and no CloudFront access logging is enabled without query-string and cookie exclusion (FR-056) → test
 
 ### PR 2.8: Site security headers and the `/admin` shell
 
@@ -361,16 +352,19 @@ code was removed. The tasks keep their IDs.
 
   → a Playwright smoke test with the API mocked, plus an axe check; e2e (SR-01): `document.cookie` holds no session ID
 - [x] T062 `next.config.ts`: `/admin/:path*` headers placed after the catch-all (`private, no-store`, `noindex, nofollow`, `no-referrer`); `/admin` absent from the sitemap, navigation and `robots.txt` (FR-003, FR-004) → e2e (SR-04, SR-18)
-- [ ] T063 Site stack: an `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
+- [x] T063 Site stack: an `/admin*` behavior to the Next.js origin with caching disabled and the policy of FR-012 (FR-012) → CDK assertions (SR-04)
+  - Note: the origin request policy forwards no cookie and none of the API headers, only the Next.js router headers and `_rsc`: the shell is static and its data comes from the API paths, which have their own policy.
 - [ ] T064 CDK assertions: public behaviors and `/api/chat` forward no cookies, and the response headers policy is attached to every behavior (FR-012, FR-006) → test
+  - Note: the cookie half is done (every behavior but the API origin's forwards and keys no cookies, with and without the API routes). The response headers half waits on T060: no behavior has a response headers policy yet, so the test only asserts that all behaviors share the same one or none. If T060 picks CloudFront, replace that guard with a positive assertion; if it picks `next.config.ts`, the API origin needs its own way to send the CSP.
 
 ### PR 2.9: Deployed security check
 
-- [ ] T065 `scripts/check-security.ts` and `npm run check:security` (research R12). It covers every deployed row of the list below, plus:
+- [x] T065 `tools/deploy-checks/check-security.ts` and `npm run check:security` (research R12). It covers every deployed row of the list below, plus:
   - the database role mapping: a signed-in request succeeds;
   - concurrent last-seen writes on DSQL: 10 parallel requests just after the one-minute mark lead to no error.
 
   → a unit test against a local fake
+  → its rows: site and `/admin` headers (the CSP row passes once T060 lands), `/admin` not cached or listed, API headers and no caching, signed-out and wrong-credential answers, the sign-in redirect and cookie attributes, the callback failure redirect, the function URL refusal, and with the session: reads, the echo write, three CSRF and `Origin` refusals, the parallel requests, sign-out and the old cookie refused. Until T060 is in, the two CSP rows fail; until T068 is in, the four rows that write to the echo route get 404.
 - [ ] T066 Set the API's reserved concurrency once the quota is granted (FR-067) → CDK assertion; **Owner** deploys
 - [ ] T067 **Owner** runs quickstart stage 2 and the check, and records the results in the PR → all rows `ok`
 
@@ -391,7 +385,7 @@ code was removed. The tasks keep their IDs.
 | SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `apps/api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
 | SR-10 | partly | `infra/lib/auth-stack.ts` (MFA), `infra/lib/api-stack.ts` (concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
 | SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects; T073 daily vulnerability check |
-| SR-12 | yes | `.github/workflows/secret-scan.yml`; `config/config.ts` (never prints values) | T029 gitleaks on every PR; T072 test; **Owner** confirms secret scanning and push protection are on |
+| SR-12 | yes | GitHub secret scanning with push protection (a repository setting); `config/config.ts` (never prints values) | T029 the setting, turned on by the owner; T072 test; **Owner** confirms secret scanning and push protection are on |
 | SR-13 | deferred | no stored user text and no MCP tools yet |  |
 | SR-14 | yes | `drizzle-session-store.ts` (audit row in the same transaction); grants in `platform/db/migrations/` | T037 and T056 tests |
 | SR-15 | yes | `platform/http/error.filter.ts` | T055 tests |

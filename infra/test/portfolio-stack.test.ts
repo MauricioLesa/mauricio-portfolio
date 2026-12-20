@@ -1,16 +1,20 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { App } from 'aws-cdk-lib';
+import { App, aws_cloudfront as cloudfront } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { API_PATH_PATTERNS, API_VIEWER_HEADERS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
+import { ADMIN_PATH_PATTERN, API_PATH_PATTERNS, API_VIEWER_HEADERS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
 
+/** The API function URL host given to the stack synthesized with the API routes. */
+const API_DOMAIN = 'abc123def.lambda-url.us-east-2.on.aws';
+
 let workDir: string;
 let template: Template;
+let withApi: Template;
 let buildDirs: { lambdaCodePath: string; nextStaticDir: string };
 
 beforeAll(() => {
@@ -24,7 +28,8 @@ beforeAll(() => {
 
   buildDirs = { lambdaCodePath: lambdaDir, nextStaticDir: nextStatic };
   template = synth();
-  // A CDK synth takes about 5 s alone and can pass vitest's 10 s hook default when the whole suite
+  withApi = synth({ api: { originDomain: API_DOMAIN, originSecretVersion: 3 } });
+  // A CDK synth takes about 5 s alone (two here) and can pass vitest's 10 s hook default when the whole suite
   // runs in parallel on a cold Windows or CI machine; a timeout here skips every test in this file.
 }, 60_000);
 
@@ -76,6 +81,77 @@ function unsafeAccessLogs(stackTemplate: Template): string[] {
     // Standard logging v2: a delivery without RecordFields records every field.
     ...entries('AWS::Logs::Delivery').filter(([, d]) => recordsForbiddenFields(d.Properties?.RecordFields)).map(([id]) => `${id}: delivery record fields`),
   ];
+}
+
+/** Stands for the default behavior, which has no path pattern, in the helpers below. */
+const DEFAULT_PATH_PATTERN = '*';
+
+/** AWS managed cache policies by ID, with the cookies each puts in the cache key. */
+const MANAGED_CACHE_POLICY_COOKIES: Record<string, string> = {
+  [cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId]: 'none',
+  [cloudfront.CachePolicy.CACHING_OPTIMIZED.cachePolicyId]: 'none',
+};
+
+type CacheBehavior = {
+  PathPattern: string;
+  TargetOriginId: string;
+  CachePolicyId: unknown;
+  OriginRequestPolicyId?: unknown;
+  ResponseHeadersPolicyId?: unknown;
+  AllowedMethods: string[];
+  ViewerProtocolPolicy: string;
+};
+type OriginRequestPolicyConfig = {
+  HeadersConfig: { HeaderBehavior: string; Headers?: string[] };
+  CookiesConfig: { CookieBehavior: string };
+  QueryStringsConfig: { QueryStringBehavior: string; QueryStrings?: string[] };
+};
+type CachePolicyConfig = { ParametersInCacheKeyAndForwardedToOrigin: { CookiesConfig: { CookieBehavior: string } } };
+
+type Origin = { Id: string; DomainName: string; OriginAccessControlId?: unknown; OriginCustomHeaders?: Array<{ HeaderName: string; HeaderValue: string }> };
+type DistributionConfig = { DefaultCacheBehavior: Omit<CacheBehavior, 'PathPattern'>; CacheBehaviors: CacheBehavior[]; Origins: Origin[] };
+
+/** The distribution's config in a synthesized stack. */
+function distributionConfigOf(stack: Template): DistributionConfig {
+  const [distribution] = Object.values(stack.findResources('AWS::CloudFront::Distribution')) as Resource[];
+  return distribution!.Properties!.DistributionConfig as DistributionConfig;
+}
+
+/** Every behavior of the distribution in CloudFront's order, the default one last as DEFAULT_PATH_PATTERN. */
+function behaviorsOf(stack: Template): CacheBehavior[] {
+  const config = distributionConfigOf(stack);
+  return [...config.CacheBehaviors, { ...config.DefaultCacheBehavior, PathPattern: DEFAULT_PATH_PATTERN }];
+}
+
+/** The behavior for one path pattern; throws when there is none. */
+function behaviorOf(stack: Template, pattern: string): CacheBehavior {
+  const behavior = behaviorsOf(stack).find((candidate) => candidate.PathPattern === pattern);
+  if (!behavior) throw new Error(`no behavior for ${pattern}`);
+  return behavior;
+}
+
+/** The resource a `{ Ref }` points to. */
+function referencedResource(stack: Template, reference: { Ref: string }): Resource {
+  return stack.toJSON().Resources[reference.Ref] as Resource;
+}
+
+/** The origin request policy a behavior references, or undefined when it has none. */
+function originRequestPolicyOf(stack: Template, pattern: string): OriginRequestPolicyConfig | undefined {
+  const reference = behaviorOf(stack, pattern).OriginRequestPolicyId as { Ref: string } | undefined;
+  if (!reference) return undefined;
+  return referencedResource(stack, reference).Properties!.OriginRequestPolicyConfig as OriginRequestPolicyConfig;
+}
+
+/** The cookies in a behavior's cache key, from its own policy or a known managed one; throws on an unknown managed policy. */
+function cacheKeyCookiesOf(stack: Template, pattern: string): string {
+  const cachePolicyId = behaviorOf(stack, pattern).CachePolicyId;
+  if (typeof cachePolicyId === 'string') {
+    const cookies = MANAGED_CACHE_POLICY_COOKIES[cachePolicyId];
+    if (!cookies) throw new Error(`unknown managed cache policy ${cachePolicyId}`);
+    return cookies;
+  }
+  const config = referencedResource(stack, cachePolicyId as { Ref: string }).Properties!.CachePolicyConfig as CachePolicyConfig;
+  return config.ParametersInCacheKeyAndForwardedToOrigin.CookiesConfig.CookieBehavior;
 }
 
 function serverFunction(): Resource {
@@ -259,8 +335,7 @@ describe('PortfolioStack', () => {
           Match.objectLike({ PathPattern: '/_next/static/*' }),
           Match.objectLike({
             PathPattern: '/api/*',
-            // Managed CachingDisabled policy.
-            CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
+            CachePolicyId: cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
             AllowedMethods: Match.arrayWith(['POST']),
           }),
         ]),
@@ -279,13 +354,16 @@ describe('PortfolioStack', () => {
       }),
     });
     const policies = resourcesOf('AWS::CloudFront::OriginRequestPolicy');
-    expect(policies).toHaveLength(2);
+    expect(policies).toHaveLength(3);
     for (const p of policies) {
       const headers = (
         p.Properties!.OriginRequestPolicyConfig as { HeadersConfig: { Headers: string[] } }
       ).HeadersConfig.Headers;
-      expect(headers).toContain('CloudFront-Viewer-Address');
       expect(headers.map((h) => h.toLowerCase())).not.toContain('host');
+    }
+    // Pages and /api/chat need the viewer address for the visitor hash; /admin* does not.
+    for (const pattern of [DEFAULT_PATH_PATTERN, '/api/*']) {
+      expect(originRequestPolicyOf(template, pattern)!.HeadersConfig.Headers).toContain('CloudFront-Viewer-Address');
     }
   });
 
@@ -348,31 +426,22 @@ describe('PortfolioStack S3 access', () => {
 });
 
 describe('PortfolioStack with the API routes (T019, T020)', () => {
-  const API_DOMAIN = 'abc123def.lambda-url.us-east-2.on.aws';
-  let withApi: Template;
-  type Behavior = { PathPattern: string; TargetOriginId: string; CachePolicyId: unknown; OriginRequestPolicyId: unknown; AllowedMethods: string[]; ViewerProtocolPolicy: string };
-  type Origin = { Id: string; DomainName: string; OriginAccessControlId?: unknown; OriginCustomHeaders?: Array<{ HeaderName: string; HeaderValue: string }> };
-  let behaviors: Behavior[];
   let apiOrigin: Origin;
 
   beforeAll(() => {
-    withApi = synth({ api: { originDomain: API_DOMAIN, originSecretVersion: 3 } });
-    const [distribution] = Object.values(withApi.findResources('AWS::CloudFront::Distribution')) as Resource[];
-    const config = distribution!.Properties!.DistributionConfig as { CacheBehaviors: Behavior[]; Origins: Origin[] };
-    behaviors = config.CacheBehaviors;
-    apiOrigin = config.Origins.find((origin) => origin.DomainName === API_DOMAIN)!;
-  }, 60_000);
+    apiOrigin = distributionConfigOf(withApi).Origins.find((origin) => origin.DomainName === API_DOMAIN)!;
+  });
 
   it('sends the four API paths to the API origin, ahead of /api/*, on every method over https only', () => {
-    const patterns = behaviors.map((behavior) => behavior.PathPattern);
+    const patterns = behaviorsOf(withApi).map((behavior) => behavior.PathPattern);
     expect(patterns.indexOf('/api/*')).toBeGreaterThan(Math.max(...API_PATH_PATTERNS.map((pattern) => patterns.indexOf(pattern))));
     for (const pattern of API_PATH_PATTERNS) {
-      const behavior = behaviors.find((candidate) => candidate.PathPattern === pattern)!;
+      const behavior = behaviorOf(withApi, pattern);
       expect(behavior.TargetOriginId).toBe(apiOrigin.Id);
       expect(behavior.AllowedMethods).toEqual(expect.arrayContaining(['POST', 'PUT', 'PATCH', 'DELETE']));
       expect(behavior.ViewerProtocolPolicy).toBe('https-only');
     }
-    expect(behaviors.find((behavior) => behavior.PathPattern === '/api/*')!.TargetOriginId).not.toBe(apiOrigin.Id);
+    expect(behaviorOf(withApi, '/api/*').TargetOriginId).not.toBe(apiOrigin.Id);
   });
 
   it('adds the origin secret from SSM by version, with no origin access control', () => {
@@ -431,5 +500,47 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
 
   it('refuses an API origin that is not a function URL host', () => {
     expect(() => synth({ api: { originDomain: 'https://abc.lambda-url.us-east-2.on.aws', originSecretVersion: 1 } })).toThrow(/apiOriginDomain/);
+  });
+});
+
+describe('PortfolioStack /admin* behavior and cookie forwarding (T063, T064)', () => {
+  it('sends /admin* to the Next.js origin, GET and HEAD only, never cached (FR-012, SR-04)', () => {
+    for (const stack of [template, withApi]) {
+      const admin = behaviorOf(stack, ADMIN_PATH_PATTERN);
+      expect(admin.TargetOriginId).toBe(behaviorOf(stack, DEFAULT_PATH_PATTERN).TargetOriginId);
+      expect(admin.CachePolicyId).toBe(cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId);
+      expect(admin.AllowedMethods).toEqual(['GET', 'HEAD']);
+      expect(admin.ViewerProtocolPolicy).toBe('redirect-to-https');
+    }
+  });
+
+  it('forwards to /admin* only the Next router headers and _rsc: no cookies, no Host', () => {
+    expect(originRequestPolicyOf(template, ADMIN_PATH_PATTERN)).toMatchObject({
+      HeadersConfig: {
+        HeaderBehavior: 'whitelist',
+        Headers: ['rsc', 'next-router-prefetch', 'next-router-state-tree', 'next-router-segment-prefetch', 'next-url'],
+      },
+      CookiesConfig: { CookieBehavior: 'none' },
+      QueryStringsConfig: { QueryStringBehavior: 'whitelist', QueryStrings: ['_rsc'] },
+    });
+  });
+
+  it("forwards no cookies on any behavior but the API origin's (FR-012)", () => {
+    for (const stack of [template, withApi]) {
+      const siteBehaviors = behaviorsOf(stack).filter((behavior) => !(API_PATH_PATTERNS as readonly string[]).includes(behavior.PathPattern));
+      expect(siteBehaviors.map((behavior) => behavior.PathPattern)).toEqual(expect.arrayContaining([DEFAULT_PATH_PATTERN, ADMIN_PATH_PATTERN, '/api/*']));
+      for (const { PathPattern: pattern } of siteBehaviors) {
+        expect(cacheKeyCookiesOf(stack, pattern), pattern).toBe('none');
+        expect(originRequestPolicyOf(stack, pattern)?.CookiesConfig.CookieBehavior ?? 'none', pattern).toBe('none');
+      }
+    }
+  });
+
+  it('uses one response headers policy, or none, on every behavior (FR-006)', () => {
+    // Headers come from next.config.ts until T060; then a behavior without the policy would skip the CSP.
+    for (const stack of [template, withApi]) {
+      const policyIds = new Set(behaviorsOf(stack).map((behavior) => JSON.stringify(behavior.ResponseHeadersPolicyId ?? null)));
+      expect(policyIds.size).toBe(1);
+    }
   });
 });

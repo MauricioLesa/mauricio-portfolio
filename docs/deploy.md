@@ -46,7 +46,7 @@ npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev \
   -c existingOidcProviderArn=arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
 ```
 
-Once the site bootstrap limits are in place ([deploy-api.md](deploy-api.md), step 2), CloudFormation
+Once the site bootstrap limits are in place ([deploy-api.md](deploy-api.md), step 3), CloudFormation
 may no longer change the OIDC provider this stack holds: to replace it or delete the stack, run the
 default bootstrap template again first.
 
