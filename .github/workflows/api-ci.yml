@@ -1,6 +1,6 @@
 name: API CI
 
-# The API workspace (api/) has its own checks; the site's ci.yml skips api/. No secrets, no AWS.
+# The API workspace (apps/api/) has its own checks; the site's ci.yml covers apps/web. No secrets, no AWS.
 on:
   pull_request:
   workflow_dispatch:
@@ -32,10 +32,10 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npm run --workspace api typecheck
-      - run: npm run --workspace api lint
-      - run: npm run --workspace api test
-      - run: npm run --workspace api build
+      - run: npm run --workspace apps/api typecheck
+      - run: npm run --workspace apps/api lint
+      - run: npm run --workspace apps/api test
+      - run: npm run --workspace apps/api build
       # T010: the zip CDK deploys, run as Lambda would (minus the Web Adapter), from its own folder only.
       # Not a real secret: a fixed test value, with AWS_LAMBDA_FUNCTION_NAME set so the check is on.
       - name: Package for Lambda and smoke-test the package

@@ -15,7 +15,7 @@ import { Construct } from 'constructs';
 export const CALLBACK_PATH = '/api/auth/callback';
 export const SIGNED_OUT_PATH = '/admin/signed-out';
 
-/** The Cognito group the API maps to its `admin` role; the API's copy is `ADMIN_GROUP` in api/src/auth/domain/permissions.ts. */
+/** The Cognito group the API maps to its `admin` role; the API's copy is `ADMIN_GROUP` in apps/api/src/auth/domain/permissions.ts. */
 export const ADMIN_GROUP = 'admin';
 
 /** The local site that `next dev` serves (quickstart). */

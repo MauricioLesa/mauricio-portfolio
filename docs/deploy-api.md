@@ -183,7 +183,7 @@ cd infra && npx cdk deploy ApiStack --app "npx tsx bin/api.ts" --profile dev \
 - **Who migrates:** only the migrate job above, after your approval, as the migration role: it may
   only `dsql:DbConnectAdmin` on this cluster. The API's own role may only `dsql:DbConnect` and logs
   in as the database role `api`, which can't change the schema, update or delete audit entries.
-- **A new migration:** add a step at the end of `api/src/platform/db/migrations/steps.ts`, one
+- **A new migration:** add a step at the end of `apps/api/src/platform/db/migrations/steps.ts`, one
   statement, safe to run twice, and never edit or reorder an applied one. Run Deploy API.
 - **Retention:** ended sessions and audit entries are deleted 30 days after they end (FR-056), by
   the API itself at most once an hour.

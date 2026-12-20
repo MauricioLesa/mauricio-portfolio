@@ -1,7 +1,7 @@
 import { CfnDynamicReference, CfnDynamicReferenceService } from 'aws-cdk-lib';
 
 // Open question H, option (b): CloudFront adds a shared secret to every request to the API origin, and
-// the API refuses requests without it (api/src/platform/http/origin-secret.middleware.ts).
+// the API refuses requests without it (apps/api/src/platform/http/origin-secret.middleware.ts).
 
 /** The header CloudFront adds; the API reads the same name. */
 export const ORIGIN_SECRET_HEADER = 'x-origin-secret';

@@ -289,8 +289,8 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
     (`dsql:DbConnect` only).
   - There is one connection per Lambda instance, replaced before 55 minutes (built: after 50).
 - **Migrations**:
-  - The steps are `api/src/platform/db/migrations/steps.ts`, one statement each, compiled with the API.
-    `api/src/platform/db/migrate.ts` applies each step's statement in its own transaction, written
+  - The steps are `apps/api/src/platform/db/migrations/steps.ts`, one statement each, compiled with the API.
+    `apps/api/src/platform/db/migrate.ts` applies each step's statement in its own transaction, written
     with `IF NOT EXISTS` (or `OR REPLACE`, or a `GRANT`) so a rerun is safe; `CREATE ROLE`, which has no
     `IF NOT EXISTS`, counts "already exists" as done. It then records the step in `schema_migrations` in a
     separate transaction, because DSQL doesn't allow DDL and DML in one transaction.
@@ -320,7 +320,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
   recording the step if the index is missing or invalid (a failed unique build leaves an invalid index
   that `IF NOT EXISTS` would skip); the index must then be dropped by hand.
 - **Lint rule**: raw SQL helpers (`sql.raw`, string-built queries) are banned outside
-  `api/src/platform/db/migrations/` (SR-09).
+  `apps/api/src/platform/db/migrations/` (SR-09).
 - *verified* 2026-12-19 in the Aurora DSQL user guide ("Using database roles with IAM roles"): the
   mapping syntax above, and that the role needs `WITH LOGIN`. Not yet confirmed and proven only by the
   first deployed run (T065): whether `AWS IAM GRANT` may be repeated, whether the ARN may include the
@@ -375,7 +375,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
 
 ## R13. Code layout: hexagonal modules (ports and adapters)
 
-- **Decision**: each feature module in `api/src/` is a hexagon with a light split inside:
+- **Decision**: each feature module in `apps/api/src/` is a hexagon with a light split inside:
   - `domain/`: pure TypeScript rules, no I/O;
   - `application/`: use cases, and in `application/ports/` the interfaces they need;
   - `adapters/inbound/`: what calls the use cases (HTTP now, MCP later);
@@ -425,7 +425,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
 - **Decision**: option (b). The API runs on an ordinary Lambda function, like the site, behind a
   function URL with auth `NONE`. CloudFront adds the header `x-origin-secret` to every request to
   that origin, and the API answers 403 to any request without a matching value
-  (`api/src/platform/http/origin-secret.middleware.ts`):
+  (`apps/api/src/platform/http/origin-secret.middleware.ts`):
   - The check runs before the body is parsed or any route runs. The comparison is in constant time
     (SHA-256 of both values).
   - On Lambda (`AWS_LAMBDA_FUNCTION_NAME` set), the API refuses to start without `ORIGIN_SECRET`.

@@ -36,7 +36,7 @@ export const API_PERMISSIONS_BOUNDARY = 'boundary-for-portfolio-api';
 /** Port the NestJS server listens on inside the function; the Web Adapter forwards requests to it. */
 const SERVER_PORT = '4000';
 
-/** Where the API reaches Cognito; all set, or the API's auth answers fail closed (api/src/config). The database is this stack's. */
+/** Where the API reaches Cognito; all set, or the API's auth answers fail closed (apps/api/src/config). The database is this stack's. */
 export interface ApiAuthSettings {
   readonly cognitoDomain: string;
   readonly cognitoIssuer: string;

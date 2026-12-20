@@ -41,7 +41,7 @@ jobs:
       # Before `npm test`: the CV PDF test (T122) prints with headless Chromium. e2e uses it too.
       - run: npx playwright install --with-deps chromium
       - run: npm test
-      # Renders public/cv.pdf (T127), and fails if the CV no longer fits one page, so a long CV fails
+      # Renders apps/web/public/cv.pdf (T127), and fails if the CV no longer fits one page, so a long CV fails
       # in its pull request, not at deploy. Before e2e, whose build serves it as /cv.pdf. A placeholder
       # site URL makes the render match the deploy's, which adds the site link to the contact line.
       - run: npm run cv:pdf
@@ -60,18 +60,22 @@ jobs:
           SMOKE_PORT: 3100
         run: |
           npm run package:lambda
-          case_study_title=$(sed -n 's/^title: //p' content/projects/code-migration.mdx)
+          case_study_title=$(sed -n 's/^title: //p' apps/web/content/projects/code-migration.mdx)
           [[ -n $case_study_title ]]
           cd infra/.build/lambda
-          # Checks the built output itself, independent of scripts/package-guards.ts.
-          for private_dir in drafts-later tests src api node_modules/mauricio-portfolio-api .claude; do
+          # Checks the built output itself, independent of apps/web/scripts/package-guards.ts.
+          for private_dir in {,apps/web/}{drafts-later,tests,src,.claude} api node_modules/mauricio-portfolio-api; do
             [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
           done
+          # The site sits in apps/web/ of the package, as in the repository (run.sh starts it there).
+          [[ -f node_modules/next/package.json ]] || { echo "smoke: node_modules/ is missing from the package root"; exit 1; }
+          cd apps/web
           [[ -f content/cv.mdx && -n $(ls content/projects/*.mdx) ]] || { echo "smoke: content/ is missing from the package"; exit 1; }
           mdx_module_dirs=(.next/node_modules/next-mdx-remote-*)
           [[ ${#mdx_module_dirs[@]} == 1 && -d ${mdx_module_dirs[0]} ]] || { echo "expected one next-mdx-remote-<hash>: ${mdx_module_dirs[*]}"; exit 1; }
           (cd .next/server && node --input-type=module -e "await import('$(basename "${mdx_module_dirs[0]}")/rsc')")
-          PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 node server.js &
+          # Started the way Lambda starts it: run.sh from the package root.
+          (cd ../.. && PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 exec ./run.sh) &
           server_pid=$!
           trap 'kill $server_pid 2>/dev/null || true' EXIT
           fetch_page() { curl -fsS --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$SMOKE_PORT$1"; }
@@ -82,6 +86,6 @@ jobs:
         with:
           name: playwright-report
           path: |
-            playwright-report/
-            test-results/
+            apps/web/playwright-report/
+            apps/web/test-results/
           retention-days: 7

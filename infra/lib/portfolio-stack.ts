@@ -57,7 +57,7 @@ export interface ApiOriginSettings {
   readonly originSecretVersion: number;
 }
 
-/** CloudFront viewer headers the API reads at sign-in (api/src/auth/adapters/inbound/http/client-location-headers.ts). */
+/** CloudFront viewer headers the API reads at sign-in (apps/api/src/auth/adapters/inbound/http/client-location-headers.ts). */
 export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-Viewer-Country', 'CloudFront-Viewer-Country-Region', 'CloudFront-Viewer-City'] as const;
 
 /** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
@@ -158,7 +158,7 @@ export class PortfolioStack extends Stack {
       path: props.lambdaCodePath ?? path.join(REPO_ROOT, 'infra', '.build', 'lambda.zip'),
     });
     const nextStaticAsset = new s3assets.Asset(this, 'NextStatic', {
-      path: props.nextStaticDir ?? path.join(REPO_ROOT, '.next', 'static'),
+      path: props.nextStaticDir ?? path.join(REPO_ROOT, 'apps', 'web', '.next', 'static'),
     });
 
     this.serverFunction = new lambda.Function(this, 'ServerFunction', {

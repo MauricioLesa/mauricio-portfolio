@@ -5,7 +5,7 @@ import {
   packagePathOf,
   productionDependencyPaths,
   type LockEntry,
-} from '../../../scripts/api-package-paths';
+} from '../../scripts/package-paths.js';
 
 describe('productionDependencyPaths', () => {
   const base: Record<string, LockEntry> = {

@@ -1,64 +1,14 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import { globalIgnores } from "eslint/config";
+import webConfig from "./apps/web/eslint.config.mjs";
 
-// T004: import boundaries. Flat config keeps only the last `no-restricted-imports` that matches a
-// file, so each block below lists every restriction for its files.
-
-/** (a) The server modules stay framework-free, so they can be unit-tested and reused by scripts. */
-const NO_FRAMEWORK = [
-  { group: ["next", "next/*", "react", "react-dom", "react-dom/*"], message: "src/server/** must not depend on Next.js or React." },
+// The repository-wide code (infra/, tools/ and the root configs) is linted with the site's rules; the site
+// and the API lint their own folders (`npm run lint` runs the site and this; API CI runs the API).
+const eslintConfig = [
+  ...webConfig,
+  // The Next.js rules look for the app here, not at the root.
+  { settings: { next: { rootDir: "apps/web" } } },
+  // CDK output and the packaged Lambda (generated).
+  globalIgnores(["apps/**", "infra/cdk.out/**", "infra/.build/**"]),
 ];
-
-/** (b) Only the content module reads files; everything else goes through `@/server/content`. */
-const NO_FILE_ACCESS = [
-  { group: ["fs", "node:fs", "fs/*", "node:fs/*", "gray-matter"], message: "Read content through @/server/content." },
-  { regex: "(^|/)content/.+\\.(mdx?|json)$", message: "Read content through @/server/content." },
-];
-
-const restrict = (patterns) => ["error", { patterns }];
-
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  {
-    // (c) No @ts-ignore; @ts-expect-error only with a reason.
-    rules: {
-      "@typescript-eslint/ban-ts-comment": [
-        "error",
-        { "ts-ignore": true, "ts-nocheck": true, "ts-expect-error": "allow-with-description" },
-      ],
-    },
-  },
-  // Tests, evals and infra/ are tooling and read fixtures, eval cases and build output from disk,
-  // so rule (b) covers the app code in src/ only.
-  {
-    files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/server/**"],
-    rules: { "no-restricted-imports": restrict(NO_FILE_ACCESS) },
-  },
-  {
-    files: ["src/server/**/*.ts"],
-    ignores: ["src/server/content/**"],
-    rules: { "no-restricted-imports": restrict([...NO_FRAMEWORK, ...NO_FILE_ACCESS]) },
-  },
-  {
-    files: ["src/server/content/**/*.ts"],
-    rules: { "no-restricted-imports": restrict(NO_FRAMEWORK) },
-  },
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-    // CDK output and the packaged Lambda (generated).
-    "infra/cdk.out/**",
-    "infra/.build/**",
-    // The API workspace has its own ESLint config (api/eslint.config.mjs).
-    "api/**",
-  ]),
-]);
 
 export default eslintConfig;

@@ -145,7 +145,7 @@ No AWS access keys are stored anywhere: the workflow gets 1-hour credentials thr
 every step can request the OIDC token the role trusts, not only the AWS step. So the **build** job
 (app dependencies, `cv:pdf`, build, `package:lambda`) has no environment and no `id-token`
 permission, and hands its output to the **deploy** job as a one-day artifact (`lambda.zip`, which
-holds `public/cv.pdf`, and `.next/static`). The deploy job installs only `infra/`'s dependencies
+holds `apps/web/public/cv.pdf`, and `apps/web/.next/static`). The deploy job installs only `infra/`'s dependencies
 (CDK, tsx), with `--ignore-scripts`, downloads that artifact and runs `cdk deploy`. The lockfiles are the guard for the few packages that remain.
 
 ## Running a deploy
@@ -159,9 +159,9 @@ and deploy** once CI is green.
 ## The CV PDF
 
 "Download CV" links to `/cv.pdf` (saved as `Mauricio-Leano-CV.pdf`). It is public and generated:
-`npm run cv:pdf` renders `content/cv.mdx` to `public/cv.pdf` (one A4 page, real text, footer
+`npm run cv:pdf` renders `apps/web/content/cv.mdx` to `apps/web/public/cv.pdf` (one A4 page, real text, footer
 "CV version <pdfVersion>"). The file is a build output, gitignored, so it is never committed.
-To change the CV, edit `content/cv.mdx` (and bump `pdfVersion`), merge, and deploy.
+To change the CV, edit `apps/web/content/cv.mdx` (and bump `pdfVersion`), merge, and deploy.
 
 - **CI** renders it on every pull request before the e2e tests, so a CV that no longer fits one page
   fails in its pull request, not at deploy. The script only replaces the target once the new PDF
@@ -173,8 +173,8 @@ To change the CV, edit `content/cv.mdx` (and bump `pdfVersion`), merge, and depl
   before `npm run dev` or the e2e tests (Playwright refuses to start without it).
 - **A manual deploy** from your machine runs, in this order:
   `npm run cv:pdf`, `npm run build`, `npm run package:lambda`, then `npx cdk deploy` from `infra/`.
-  `cv:pdf` does not read `.env.local`: export `NEXT_PUBLIC_SITE_URL` in the shell first, or the PDF
-  has no site link. Without a `public/cv.pdf`, `package:lambda` fails; skipping `package:lambda`
+  `cv:pdf` does not read `apps/web/.env.local`: export `NEXT_PUBLIC_SITE_URL` in the shell first, or the PDF
+  has no site link. Without `apps/web/public/cv.pdf`, `package:lambda` fails; skipping `package:lambda`
   deploys the previous zip, old PDF included.
 
 **The old private CV bucket** (until 2026-12-11 the PDF lived in a private bucket behind short-lived
@@ -238,7 +238,7 @@ if you still want to approve each deploy), one deploy at a time.
 
 ## Troubleshooting
 
-- **`cv:pdf` says the PDF has 2 pages**: `content/cv.mdx` no longer fits one page; shorten it.
+- **`cv:pdf` says the PDF has 2 pages**: `apps/web/content/cv.mdx` no longer fits one page; shorten it.
 - **`package-lambda: missing public/cv.pdf`**: run `npm run cv:pdf` before packaging (in the
   workflow, the `Render the CV PDF` step failed or did not run).
 - **"Not set for the AWS deploy environment: …"** or **"Set the SITE_URL repository variable"**: add

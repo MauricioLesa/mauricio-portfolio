@@ -73,5 +73,5 @@ stored here, and neither are failed sign-ins: both go to the structured log (FR-
 | `id` | text, primary key | the step's ID, e.g. `0002_create_sessions_id_hash_index` |
 | `applied_at` | timestamptz | |
 
-Written only by the migration runner (`api/src/platform/db/migrate.ts`) as the DSQL `admin` role, in a
+Written only by the migration runner (`apps/api/src/platform/db/migrate.ts`) as the DSQL `admin` role, in a
 transaction of its own after each step's statement.

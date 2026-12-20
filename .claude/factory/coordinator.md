@@ -13,7 +13,7 @@ call the right agent, and report back. You do not write feature code yourself.
 | merge-orchestrator | `.claude/agents/merge-orchestrator.md` | Labels PRs by priority, batches small related PRs into an epic branch | active |
 | bug-fixer | `.claude/agents/bug-fixer.md` | QA plus coder: tests the live site and a local build, lists bugs with severity, fixes shipped behaviour | active |
 | ui-enhancer | `.claude/agents/ui-enhancer.md` | UI/UX designer: screenshots, impact-ordered proposal, implements only the items Mauricio approves | active |
-| content-suggester | `.claude/agents/content-suggester.md` | Recruiter's view of all content: proposes add/cut/reword, changes `content/` only after Mauricio approves | active |
+| content-suggester | `.claude/agents/content-suggester.md` | Recruiter's view of all content: proposes add/cut/reword, changes `apps/web/content/` only after Mauricio approves | active |
 
 Routing: a spec or feature request goes to spec-builder. A bug report or "find bugs" goes to bug-fixer.
 A visual, layout or colour request goes to ui-enhancer. A wording, CV or case-study request goes to

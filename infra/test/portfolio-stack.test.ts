@@ -380,7 +380,7 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
   });
 
   it('forwards exactly the viewer headers the API reads, and never X-Forwarded-For', () => {
-    const reader = readFileSync(join(__dirname, '..', '..', 'api', 'src', 'auth', 'adapters', 'inbound', 'http', 'client-location-headers.ts'), 'utf8');
+    const reader = readFileSync(join(__dirname, '..', '..', 'apps', 'api', 'src', 'auth', 'adapters', 'inbound', 'http', 'client-location-headers.ts'), 'utf8');
     const read = [...reader.matchAll(/'(cloudfront-viewer-[a-z-]+)'/g)].map((match) => match[1]).sort();
     expect(API_VIEWER_HEADERS.map((name) => name.toLowerCase()).sort()).toStrictEqual(read);
     expect(JSON.stringify(withApi.findResources('AWS::CloudFront::OriginRequestPolicy'))).not.toMatch(/forwarded|real-ip/i);

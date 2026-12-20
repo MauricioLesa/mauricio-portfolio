@@ -35,9 +35,9 @@ Built differently from the text below, and kept:
 - T007: `api-ci.yml` runs on every pull request and on manual start (no path filter, no `workflow_call`
   yet; T022 adds `workflow_call` when `deploy-api.yml` needs it). The store's tests use PGlite
   (PostgreSQL compiled to WebAssembly, in the test process) instead of a PostgreSQL service container.
-- T051: the route check is the test `api/test/auth/adapters/inbound/undeclared-routes.test.ts` over
+- T051: the route check is the test `apps/api/test/auth/adapters/inbound/undeclared-routes.test.ts` over
   `auth/adapters/inbound/http/undeclared-routes.ts`, not a script. It runs in every `npm test`, so in
-  `api-ci.yml` once #41 is in the branch below a PR; `npm run --workspace api test:routes` runs it alone.
+  `api-ci.yml` once #41 is in the branch below a PR; `npm run --workspace apps/api test:routes` runs it alone.
 - T032: the bounded `40001` retry is in `auth/application/conflict-retry.ts` (3 attempts), used by sign-in and
   sign-out, rather than the connection; a conflicting last-seen write is ignored.
   The connection is one per instance, replaced after 50 minutes, and logs only the error code of a
@@ -75,8 +75,8 @@ yet.
 A bare server only: no input handling, header checks or security behaviour, which come in PR 1.8 and stage 2.
 
 - [x] T001 Amend the constitution's technology section to add "NestJS for the private API in `api/`" (version bump, sync report); add `api` to the root `workspaces` (constitution VIII) → review
-- [x] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace api lint` and `typecheck` pass
-- [x] T003 `api/src/main.ts` and `app.module.ts`: Express platform, `/api` prefix, port from `PORT`, graceful shutdown (FR-001) → a unit test boots the app
+- [x] T002 Create `api/` with `package.json`, strict `tsconfig.json`, ESLint config, Vitest config and `apps/api/.env.example` (`PORT`, `COMMIT`) (FR-001) → `npm run --workspace apps/api lint` and `typecheck` pass
+- [x] T003 `apps/api/src/main.ts` and `app.module.ts`: Express platform, `/api` prefix, port from `PORT`, graceful shutdown (FR-001) → a unit test boots the app
 - [x] T004 [P] `GET /api/health` returning only the status and a 7-character commit (FR-005) → a unit test asserts the exact body keys
 - [x] T005 [P] `GET /api/v1/placeholder` and `POST /api/mcp/placeholder` answering `{ "message": "placeholder" }` → unit tests: each route's status and body; an unknown route → 404
 - T006 moved: the response headers are T070 (PR 2.7).
@@ -95,7 +95,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
 
 ### PR 1.3: Lambda packaging
 
-- [x] T009 `scripts/package-api-lambda.ts`, `npm run package:api-lambda` (FR-001):
+- [x] T009 `apps/api/scripts/package-lambda.ts`, `npm run package:api-lambda` (FR-001):
   - runs the workspace build (`tsc -p tsconfig.build.json`);
   - stages `dist/` with production dependencies only, resolved from the root `package-lock.json`;
   - adds `run.sh` for the Lambda Web Adapter (`AWS_LWA_PORT`), executable inside the zip;
@@ -213,7 +213,7 @@ Open question H was decided for (b) before the first deploy (research R14), so t
 
 ## Stage 2: Cognito and the security layer
 
-File paths follow the layout in research R13 and plan.md; paths without a folder prefix are under `api/src/`.
+File paths follow the layout in research R13 and plan.md; paths without a folder prefix are under `apps/api/src/`.
 
 ### Order of the API code: five stacked PRs
 
@@ -246,15 +246,15 @@ in-scope security requirement passes locally and on the deployed stack. Then sto
   - `GithubApiDeployStack`: when context `apiClusterArn` is set, add a migration role trusted only by environment `AWS migrate API` and allowed `dsql:DbConnectAdmin` on that ARN only; output `ApiMigrateRoleArn`.
 
   → CDK assertions: the API role has no `DbConnectAdmin`; the migration role has nothing else
-- [x] T071 ESLint import boundaries for the layout in research R13 (`api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
-- [x] T072 `api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `api/.env.example` → unit tests: a missing value stops startup; the message has no value
-- [x] T032 `api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
+- [x] T071 ESLint import boundaries for the layout in research R13 (`apps/api/eslint.config.mjs`): rules 1 to 3 of R13 as allow-lists for `domain/` and `application/`, and no module importing another module's internals → a fixture file breaking each rule makes lint fail
+- [x] T072 `apps/api/src/config/config.ts`: read every setting once at startup with a zod schema and stop with the setting's name (never its value) if one is missing or invalid; list each in `apps/api/.env.example` → unit tests: a missing value stops startup; the message has no value
+- [x] T032 `apps/api/src/platform/db/dsql-connection.ts`: a connection with `DsqlSigner`, TLS with certificate verification, one connection per instance replaced before 55 minutes, and a bounded retry on `40001` (FR-051, FR-054) → unit tests with a fake driver: the token is renewed; the retry stops after the bound
 - [x] T033 Migration runner (FR-015, SR-09):
   - each step's single DDL statement written with `IF NOT EXISTS`, in its own transaction;
   - the `schema_migrations` record in a separate transaction;
   - bundled by the build job.
 
-  Runner in `api/src/platform/db/migrate.ts` (entry `migrate-cli.ts`), steps in `api/src/platform/db/migrations/steps.ts`, packaged in `api.zip`. Add an ESLint rule that bans raw SQL helpers outside that folder. → integration test on PostgreSQL: a rerun applies nothing; a lint fixture with `sql.raw` in a service fails
+  Runner in `apps/api/src/platform/db/migrate.ts` (entry `migrate-cli.ts`), steps in `apps/api/src/platform/db/migrations/steps.ts`, packaged in `api.zip`. Add an ESLint rule that bans raw SQL helpers outside that folder. → integration test on PostgreSQL: a rerun applies nothing; a lint fixture with `sql.raw` in a service fails
 - [x] T034 `deploy-api.yml`: a migration job after the stack deploy, in environment `AWS migrate API`, assuming the migration role and running only the bundled runner, with no `npm install` (FR-015) → workflow lint; **Owner** redeploys `GithubApiDeployStack` with `-c apiClusterArn` and creates the environment, its secret and variables (docs/deploy-api.md)
 
 ### PR 2.2: Schema and grants
@@ -318,7 +318,7 @@ code was removed. The tasks keep their IDs.
 
 - [x] T049 `auth/domain/credential-kind.ts`: the credential classifier (cookie, bearer or none) and the per-route-group rules (FR-036) → tests (SR-21, partial): a cookie on `/api/mcp/*` → 400; a bearer on `/api/v1/*` → 400; both → 400
 - [x] T050 `auth/adapters/inbound/http/session.guard.ts` (global, denies by default, registered as the app guard in `auth/auth.module.ts`), `permission.decorators.ts` (`@Public()`, `@RequirePermission()`) and `auth/domain/permissions.ts` (the role-to-permission table) (FR-030, FR-033, FR-034) → unit tests
-- [x] T051 The route check (built as a test, see Progress), also run alone as `npm run --workspace api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
+- [x] T051 The route check (built as a test, see Progress), also run alone as `npm run --workspace apps/api test:routes`: enumerate every registered route and fail if one has neither a permission nor the public marker; run it in `api-ci.yml` (FR-033, SC-001) → a fixture route without a marker makes it fail
 - [x] T052 `auth/adapters/inbound/http/csrf.ts`, called by the guard: the CSRF and `Origin` check on cookie-authenticated writes (FR-036) → tests (SR-02): no header → 403 with no session lookup; a wrong value → 403 with no Cognito call and no session write; a wrong `Origin` → 403; valid → 200
 - [x] T053 Placeholder routes declare `placeholder:read` and `placeholder:write`; `/api/mcp/placeholder` answers 401 to any bearer until tokens exist → tests
 - [x] T054 The access-control matrix over every route (FR-030, SR-05, SR-23) → test:
@@ -377,7 +377,7 @@ code was removed. The tasks keep their IDs.
 | SR-06 | yes | `auth/adapters/outbound/cognito/jose-token-verifier.ts` | T043 tests |
 | SR-07 | deferred | personal access tokens are not planned yet |  |
 | SR-08 | yes | `infra/` stacks and bootstrap templates | T014 (with cdk-nag), T015, T016 and T031 assertions; T018 negative checks |
-| SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
+| SR-09 | yes | `platform/http/zod-body.pipe.ts`; Drizzle queries in `drizzle-session-store.ts`; `apps/api/eslint.config.mjs` | T069 strict schemas; T032–T036 parameterised queries; T033 lint rule |
 | SR-10 | partly | `infra/lib/auth-stack.ts` (MFA), `infra/lib/api-stack.ts` (concurrency) | T041 MFA, T066 concurrency; the malformed-token fast path comes with tokens |
 | SR-11 | yes | `.github/workflows/`; `infra/lib/github-deploy-stack.ts` | T007, T022 and T029 SHA pins; T016, T017 and T031 trust subjects; T073 daily vulnerability check |
 | SR-12 | yes | `.github/workflows/secret-scan.yml`; `config/config.ts` (never prints values) | T029 gitleaks on every PR; T072 test; **Owner** confirms secret scanning and push protection are on |

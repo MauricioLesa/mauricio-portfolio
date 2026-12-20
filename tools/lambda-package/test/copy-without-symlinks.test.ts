@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyWithoutSymlinks } from '../../../scripts/copy-without-symlinks';
+import { copyWithoutSymlinks } from '../copy-without-symlinks';
 
 const tempDirs: string[] = [];
 

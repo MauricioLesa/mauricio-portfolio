@@ -1,9 +1,17 @@
 // package-lambda refuses a package that holds any of these: secrets, local drafts, tests, sources, the API or agent files.
 
-/** A `.env` or `.env.*` file anywhere in a package path. */
-export const ENV_FILE_PATTERN = /(^|\/)\.env(\.|$)/;
-// The API workspace, as a folder or as the workspace link npm puts in node_modules.
-const FORBIDDEN_TOP_LEVEL_DIRS = ['drafts-later/', 'tests/', 'src/', 'api/', 'node_modules/mauricio-portfolio-api/', '.claude/'];
+import { ENV_FILE_PATTERN } from '../../../tools/lambda-package/env-files';
+
+// The API workspace, as a folder or as the link npm puts in node_modules, and the site's own link.
+const FORBIDDEN_TOP_LEVEL_DIRS = [
+  'drafts-later/',
+  'tests/',
+  'src/',
+  '.claude/',
+  'apps/api/',
+  'node_modules/mauricio-portfolio-api/',
+  'node_modules/mauricio-portfolio-web/',
+];
 
 /** Lists the package paths (relative, forward slashes) that must never be deployed. */
 export function findForbiddenPackagePaths(packagePaths: string[]): string[] {

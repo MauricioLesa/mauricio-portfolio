@@ -1,18 +1,18 @@
 /**
- * T009: package the API (api/) for Lambda + the Lambda Web Adapter, as the site is packaged.
+ * T009: package the API (apps/api/) for Lambda + the Lambda Web Adapter, as the site is packaged.
  *
- *   npm run package:api-lambda
+ *   npm run package:api-lambda          (from the repository root, or `npm run package:lambda` here)
  *
- * Output:
+ * Output, in infra/ at the repository root:
  *   infra/.build/api/       the unpacked function:
  *     run.sh                the handler the Web Adapter runs; it starts dist/main.js
  *     package.json          `"type": "module"`, so Node loads the compiled ES modules
- *     dist/                 the compiled API (api/tsconfig.build.json)
+ *     dist/                 the compiled API (apps/api/tsconfig.build.json)
  *     node_modules/         the API's production dependencies, from the root package-lock.json
  *   infra/.build/api.zip    the same tree, zipped with run.sh executable; this is what CDK deploys
  *
  * Fails when any other path, a `.env` file, a missing dependency or a package with an install
- * script shows up (scripts/api-package-paths.ts), or when the packaged server can't load.
+ * script shows up (scripts/package-paths.ts), or when the packaged server can't load.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -23,13 +23,14 @@ import {
   packagePathOf,
   productionDependencyPaths,
   type LockEntry,
-} from './api-package-paths';
-import { copyWithoutSymlinks } from './copy-without-symlinks';
-import { listRegularFiles } from './list-files';
-import { writeZipWithModes } from './zip-with-modes';
+} from './package-paths.js';
+import { copyWithoutSymlinks } from '../../../tools/lambda-package/copy-without-symlinks.js';
+import { listRegularFiles } from '../../../tools/lambda-package/list-files.js';
+import { writeZipWithModes } from '../../../tools/lambda-package/zip-with-modes.js';
 
-const WORKSPACE = 'api';
-const root = resolve(__dirname, '..');
+/** The workspace path, as npm and the lockfile name it. */
+const WORKSPACE = 'apps/api';
+const root = resolve(import.meta.dirname, '..', '..', '..');
 const apiDir = join(root, WORKSPACE);
 const outDir = join(root, 'infra', '.build', 'api');
 const zipPath = join(root, 'infra', '.build', 'api.zip');
@@ -47,7 +48,7 @@ const build = spawnSync('npm', ['run', 'build', '--workspace', WORKSPACE], {
   stdio: 'inherit',
   shell: process.platform === 'win32',
 });
-if (build.status !== 0) fail('npm run build --workspace api failed');
+if (build.status !== 0) fail(`npm run build --workspace ${WORKSPACE} failed`);
 
 // --- 2. Stage dist/ and the production dependencies -----------------------------------------------
 rmSync(outDir, { recursive: true, force: true });

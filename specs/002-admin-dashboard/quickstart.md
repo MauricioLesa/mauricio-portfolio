@@ -1,7 +1,7 @@
 # Quickstart: running and verifying stages 1 and 2
 
 Commands run from the repository root unless stated. Nothing here prints or reads `.env` files;
-the API's local settings are listed in `api/.env.example`. `--profile dev` is the AWS CLI profile
+the API's local settings are listed in `apps/api/.env.example`. `--profile dev` is the AWS CLI profile
 used for the site today.
 
 ## Stage 1
@@ -10,10 +10,10 @@ used for the site today.
 
 ```sh
 npm ci
-npm run --workspace api lint
-npm run --workspace api typecheck
-npm run --workspace api test
-npm run --workspace api start:dev      # http://localhost:4000/api/health
+npm run --workspace apps/api lint
+npm run --workspace apps/api typecheck
+npm run --workspace apps/api test
+npm run --workspace apps/api start:dev      # http://localhost:4000/api/health
 npm run package:api-lambda            # writes infra/.build/api.zip (api-ci.yml smoke-tests it)
 cd infra && npx cdk synth --app "npx tsx bin/api.ts" -c siteUrl=https://example.cloudfront.net -c originSecretVersion=1
 ```
@@ -69,15 +69,15 @@ Expected output of step 9: every row is `ok`.
 ### Local
 
 ```sh
-npm run --workspace api test           # unit and integration tests, including the security suite
-npm run --workspace api test:routes    # only the route check: fails if a route lacks a permission or public marker
+npm run --workspace apps/api test           # unit and integration tests, including the security suite
+npm run --workspace apps/api test:routes    # only the route check: fails if a route lacks a permission or public marker
 npm test                               # site unit tests
 npm run test:e2e                       # site e2e, including the /admin shell and headers
 ```
 
 The session store's tests run on PGlite (PostgreSQL in the test process; no database to start), with
 fakes for Cognito (a local JWKS and token endpoint). Without the AWS settings in
-`api/.env.example` the server starts with fail-closed stand-ins: health answers, sign-in and sessions
+`apps/api/.env.example` the server starts with fail-closed stand-ins: health answers, sign-in and sessions
 answer 500. Two behaviours are specific to DSQL and are proven
 only by the deployed check:
 - the IAM role mapping of the database role;
