@@ -39,8 +39,6 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules",
-    "infra",
-    "api"
+    "node_modules"
   ]
 }
