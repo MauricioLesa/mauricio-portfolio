@@ -124,7 +124,7 @@ jobs:
           if [ "$cognito_set" -eq 0 ]; then
             echo "::warning::No COGNITO_* variables: the API deploys with sign-in failing closed (docs/deploy-api.md)."
           fi
-          # Formats (rules shared with the API and infra; infra/test/deploy-api-settings.test.ts keeps them in step).
+          # Formats (rules shared with the API and infra; apps/api/test/scripts/deploy-workflow-settings.test.ts keeps them in step).
           # check_format NAME REGEX RULE: a set value must match REGEX. Messages name the setting and the rule, never the value.
           invalid=()
           check_format() {
@@ -137,15 +137,15 @@ jobs:
           }
           # IAM role ARN; + rather than {1,512}, which some bash regex engines refuse.
           role_arn='^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$'
-          https_url='^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%!$&()*+,;=:@/-]*[A-Za-z0-9._~%!$&()*+,;=:@-])?$'
+          https_url='^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*(/[A-Za-z0-9._~%!$&()*+,;=:@/-]*[A-Za-z0-9._~%!$&()*+,;=:@-])?$'
           # ApiStack and its bootstrap are fixed to us-east-2.
           check_format AWS_REGION '^us-east-2$' 'us-east-2'
           check_format AWS_API_DEPLOY_ROLE_ARN "$role_arn" "an IAM role ARN (arn:aws:iam::<account>:role/...)"
-          check_format SITE_URL '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$' 'an https origin with no path'
+          check_format SITE_URL '^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*/?$' 'an https origin with no path'
           check_format API_ORIGIN_SECRET_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format API_ORIGIN_SECRET_PREVIOUS_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format API_RESERVED_CONCURRENCY '^[1-9][0-9]{0,3}$' 'a whole number from 1'
-          check_format COGNITO_DOMAIN '^https://[a-z0-9.-]+$' 'an https origin with no path or trailing slash'
+          check_format COGNITO_DOMAIN '^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$' 'an https origin with no path or trailing slash'
           check_format COGNITO_ISSUER "$https_url" "an https URL with no query, fragment or trailing slash"
           check_format COGNITO_CLIENT_ID '^[a-z0-9]{1,128}$' 'lowercase letters and digits only'
           check_format COGNITO_REDIRECT_URI "$https_url" "an https URL with no query, fragment or trailing slash"
@@ -215,7 +215,7 @@ jobs:
             echo "::error::Not set (docs/deploy-api.md): ${missing[*]}"
             exit 1
           fi
-          # Formats (rules shared with the API and infra; infra/test/deploy-api-settings.test.ts keeps them in step).
+          # Formats (rules shared with the API and infra; apps/api/test/scripts/deploy-workflow-settings.test.ts keeps them in step).
           # check_format NAME REGEX RULE: a set value must match REGEX. Messages name the setting and the rule, never the value.
           invalid=()
           check_format() {

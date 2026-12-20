@@ -167,8 +167,8 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 | `API_ROLE_ARN` | variable, environment `AWS migrate API` | `arn:aws:iam::<account>:role/portfolio-api/portfolio-api-server` |
 | `API_ORIGIN_DOMAIN` | repository variable (the site's deploy) | `<id>.lambda-url.us-east-2.on.aws` |
 
-Before anything is deployed, the deploy and migrate jobs check each value in this table against its
-format (the examples show it): no spaces or quotes around it, the Cognito URLs without a trailing `/`,
+Each job checks its values in this table against their format before it does anything: the deploy job
+before the deploy, the migrate job before the migrations (the examples show the formats): no spaces or quotes around it, the Cognito URLs without a trailing `/`,
 the client ID in lowercase. A wrong value stops the job with an error naming the setting and the rule,
 never the value. The rules match the ones the API applies when it starts (a test keeps them in step).
 

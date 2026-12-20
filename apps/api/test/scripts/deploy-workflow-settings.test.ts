@@ -44,9 +44,9 @@ const VALID_MIGRATE = {
   API_ROLE_ARN: 'arn:aws:iam::123456789012:role/portfolio-api/portfolio-api-server',
 };
 
-/** Runs a check step with exactly these settings; returns its exit code and everything it printed. */
+/** Runs a check step as GitHub does (`bash -e`) with exactly these settings; returns its exit code and output. */
 function run(script: string, env: Record<string, string>): { status: number | null; output: string } {
-  const result = spawnSync('bash', ['-c', script], { env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' });
+  const result = spawnSync('bash', ['-e', '-c', script], { env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
@@ -132,33 +132,45 @@ describe('Deploy API settings check', () => {
   });
 
   it('defines its rule helper once, as the same text in both steps', () => {
-    const helper = (script: string) => script.slice(script.indexOf('# Formats'), script.indexOf("role_arn='"));
+    const helper = (script: string) => script.slice(script.indexOf('# Formats'), script.indexOf('\n', script.indexOf("role_arn='")));
     expect(helper(DEPLOY_STEP)).not.toBe('');
     expect(helper(MIGRATE_STEP)).toBe(helper(DEPLOY_STEP));
   });
 });
 
 describe('Deploy API settings check agrees with the API', () => {
-  const cognitoCases = BAD_VALUES.filter(([name]) => name.startsWith('COGNITO_'));
+  // Stricter than the API on purpose: the Cognito domain is an origin, so a path is a copy mistake.
+  const STRICTER_THAN_API = 'https://portfolio-admin.auth.us-east-2.amazoncognito.com/login';
+  const cognitoCases = BAD_VALUES.filter(([name, value]) => name.startsWith('COGNITO_') && value !== STRICTER_THAN_API);
 
   it('the valid Cognito settings pass both', () => {
     expect(apiAccepts({})).toBe(true);
     expect(run(DEPLOY_STEP, VALID_DEPLOY).status).toBe(0);
   });
 
-  it.each(cognitoCases)('a %s the API would refuse at startup is refused before the deploy', (name, value) => {
-    if (!apiAccepts({ [name]: value })) expect(run(DEPLOY_STEP, { ...VALID_DEPLOY, [name]: value }).status).toBe(1);
+  it.each(cognitoCases)('a %s the API refuses at startup is refused before the deploy', (name, value) => {
+    expect(apiAccepts({ [name]: value })).toBe(false);
+    expect(run(DEPLOY_STEP, { ...VALID_DEPLOY, [name]: value }).status).toBe(1);
   });
 
-  it('every Cognito value the check accepts, the API accepts too', () => {
-    const accepted = cognitoCases.filter(([name, value]) => run(DEPLOY_STEP, { ...VALID_DEPLOY, [name]: value }).status === 0);
-    expect(accepted.filter(([name, value]) => !apiAccepts({ [name]: value }))).toEqual([]);
+  // Hosts and ports a loose pattern would accept but URL parsing refuses; the check may refuse more than the API, never less.
+  it.each([
+    'https://cognito-idp.example.com:99999/pool',
+    'https://1.2.3.4.5/pool',
+    'https://0x7g.1/pool',
+    'https://-/pool',
+    'https://localhost/pool',
+    'https://cognito-idp.us-east-2.amazonaws.com/a b',
+  ])('an issuer the check accepts is one the API accepts too (%s)', (issuer) => {
+    const checkAccepts = run(DEPLOY_STEP, { ...VALID_DEPLOY, COGNITO_ISSUER: issuer }).status === 0;
+    if (checkAccepts) expect(apiAccepts({ COGNITO_ISSUER: issuer })).toBe(true);
+    expect(checkAccepts && !apiAccepts({ COGNITO_ISSUER: issuer })).toBe(false);
   });
 
-  it('the role ARN rule matches the one the migration applies', () => {
-    for (const arn of [VALID_MIGRATE.API_ROLE_ARN, 'arn:aws:iam::123456789012:user/someone', 'arn:aws:iam::123:role/x']) {
-      const checkAccepts = run(MIGRATE_STEP, { ...VALID_MIGRATE, API_ROLE_ARN: arn }).status === 0;
-      expect(checkAccepts).toBe(IAM_ROLE_ARN.test(arn));
+  it('the role ARN rule matches the one the migration applies, in both steps', () => {
+    for (const arn of [VALID_MIGRATE.API_ROLE_ARN, VALID_DEPLOY.AWS_API_DEPLOY_ROLE_ARN, 'arn:aws:iam::123456789012:user/someone', 'arn:aws:iam::123:role/x']) {
+      expect(run(MIGRATE_STEP, { ...VALID_MIGRATE, API_ROLE_ARN: arn }).status === 0).toBe(IAM_ROLE_ARN.test(arn));
+      expect(run(DEPLOY_STEP, { ...VALID_DEPLOY, AWS_API_DEPLOY_ROLE_ARN: arn }).status === 0).toBe(IAM_ROLE_ARN.test(arn));
     }
   });
 });
