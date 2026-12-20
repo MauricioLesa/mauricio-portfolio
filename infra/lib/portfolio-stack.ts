@@ -145,7 +145,7 @@ export class PortfolioStack extends Stack {
       path: props.lambdaCodePath ?? path.join(REPO_ROOT, 'infra', '.build', 'lambda.zip'),
     });
     const nextStaticAsset = new s3assets.Asset(this, 'NextStatic', {
-      path: props.nextStaticDir ?? path.join(REPO_ROOT, '.next', 'static'),
+      path: props.nextStaticDir ?? path.join(REPO_ROOT, 'apps', 'web', '.next', 'static'),
     });
 
     this.serverFunction = new lambda.Function(this, 'ServerFunction', {

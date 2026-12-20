@@ -16,6 +16,6 @@ Do not read, print, search, copy or edit `.env`, `.env.local` or any other `.env
 
 - Every pull request is reviewed by a second agent (`.claude/agents/code-reviewer.md`) before it is reported as ready; its blocking findings are fixed and the rest answered.
 - PR descriptions, commit messages, comments, docs and specs never quote the owner or name him as the source of a decision; state the technical reason.
-- Model behaviour is tested only by evals (`evals/cases`). E2e tests cover the UI and the plumbing and never assert on the wording of an assistant answer.
+- Model behaviour is tested only by evals (`apps/web/evals/cases`). E2e tests cover the UI and the plumbing and never assert on the wording of an assistant answer.
 - The fake model provider is not changed to mirror a prompt change.
 - A change is limited to what was asked; extras are proposed, not built.
