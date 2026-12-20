@@ -64,7 +64,7 @@ jobs:
           [[ -n $case_study_title ]]
           cd infra/.build/lambda
           # Checks the built output itself, independent of apps/web/scripts/package-guards.ts.
-          for private_dir in {,apps/web/}{drafts-later,tests,src,.claude} api node_modules/mauricio-portfolio-api; do
+          for private_dir in {,apps/web/}{drafts-later,tests,src,.claude} apps/api node_modules/mauricio-portfolio-{api,web}; do
             [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
           done
           # The site sits in apps/web/ of the package, as in the repository (run.sh starts it there).

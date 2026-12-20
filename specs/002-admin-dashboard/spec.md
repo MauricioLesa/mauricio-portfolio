@@ -19,7 +19,7 @@ a REST API and an MCP endpoint so coding agents can read and update them.
 
 | Topic | Decision |
 |---|---|
-| API | A NestJS application in `api/`, an npm workspace of this repository. It owns all private data and features. |
+| API | A NestJS application in `apps/api/`, an npm workspace of this repository. It owns all private data and features. |
 | Site | The Next.js site keeps its public pages unchanged and gains `/admin`: not in the navigation, the sitemap or any search index. Direction: over time Next.js becomes a front end only. |
 | Hosting | The API runs on AWS Lambda in us-east-2, behind the existing CloudFront distribution, on the same domain. It serves only `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/health`; the public `/api/chat` stays on Next.js. CloudFront never caches `/admin` or any API path. |
 | Deploys | Two separate workflows: one deploys the site, one deploys the API. Each has its own trigger paths, approval and AWS role. |
@@ -180,7 +180,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
 
 **API and site**
 
-- **FR-001**: The API MUST be a NestJS application in `api/`, an npm workspace of this repository,
+- **FR-001**: The API MUST be a NestJS application in `apps/api/`, an npm workspace of this repository,
   with its own build, lint, type check and tests.
 - **FR-002**: The API MUST own all private data and private features. The Next.js app MUST NOT read
   or write the private database directly. `/admin` pages are a static shell that holds no private
@@ -220,7 +220,7 @@ through the UI, the REST API and MCP; a token scoped only to Kanban gets 403 on 
   by hand on `main` (no deploy on merge). The API's may also run on its integration branch
   `feat/api-placeholder-server`, so the API is checked deployed before that branch reaches `main`.
   Each MUST run its own checks first; the API's checks also run on every pull request that changes
-  `api/`. Each MUST run in its own GitHub environment that allows only those branches and needs
+  `apps/api/`. Each MUST run in its own GitHub environment that allows only those branches and needs
   approval, and assume its own AWS role through GitHub OIDC.
 - **FR-014**: The API and its data resources MUST be a separate CDK stack from the site. The site's
   deploy chain MUST NOT be able to modify the API stack or its resources, and the API's deploy chain

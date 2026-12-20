@@ -90,7 +90,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - steps: `npm ci`, lint, type check, test.
 
   (FR-013 checks, SR-11) → the workflow runs on this PR; a docs-only PR doesn't trigger it
-- [ ] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged; the site's `package:lambda` guard test fails if `api/` appears in the site zip
+- [x] T008 Keep the site's lint, type check, Vitest, `package:lambda` and Playwright from picking up `api/` (ignore paths, `tsconfig` excludes) → site CI green and unchanged; the site's `package:lambda` guard test fails if `api/` appears in the site zip → superseded: the site and the API are sibling workspaces (`apps/web`, `apps/api`), so no site tool reaches the API; the site package guard and the CI smoke check still refuse `apps/api/` (PR 50 closed)
 - [ ] T029 `.github/workflows/secret-scan.yml`: gitleaks (SHA-pinned) on every pull request and on pushes to `main`, `contents: read` (SR-12) → the workflow runs on this PR; a test commit with a fake key pattern in a scratch branch fails it
 
 ### PR 1.3: Lambda packaging
@@ -102,7 +102,7 @@ A bare server only: no input handling, header checks or security behaviour, whic
   - writes `infra/.build/api.zip`;
   - allows only `dist/`, `node_modules/`, `run.sh` and `package.json`, and no `.env*`.
 
-  The site's `package:lambda` refuses `api/` and the workspace link `node_modules/mauricio-portfolio-api`.
+  The site's `package:lambda` refuses `apps/api/` and the workspace links `node_modules/mauricio-portfolio-api` and `node_modules/mauricio-portfolio-web`.
 
   → unit tests of both guards and of the dependency walk; the zip lists no forbidden paths
 - [x] T010 Smoke-test the package in `api-ci.yml`: run the staged server, then `curl` health and the placeholder routes → CI step passes
@@ -203,7 +203,7 @@ Open question H was decided for (b) before the first deploy (research R14), so t
 
 ### Stage 1 exit
 
-- [ ] API CI is green and runs only for `api/` changes; the secret scan runs on every PR; site CI is unchanged
+- [ ] API CI is green and runs only for `apps/api/` changes; the secret scan runs on every PR; site CI is unchanged
 - [ ] Both CDK apps synthesise; all CDK assertions, cdk-nag and the bootstrap tests pass
 - [ ] Both negative checks recorded (T018)
 - [ ] T025 check output all `ok`, recorded in its PR (open question H was decided for (b) in spec.md)
@@ -217,7 +217,7 @@ File paths follow the layout in research R13 and plan.md; paths without a folder
 
 ### Order of the API code: five stacked PRs
 
-The `api/` code of stage 2 lands as five stacked PRs, one per layer, instead of the per-feature PRs below.
+The `apps/api/` code of stage 2 lands as five stacked PRs, one per layer, instead of the per-feature PRs below.
 The task IDs, tests and verification list stay as written; each task's files go to the PR of their layer.
 
 1. **Platform and bootstrap**: T069, T070, T055, T057 (the logger and redaction), T071, T072, and
