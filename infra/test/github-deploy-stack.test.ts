@@ -45,8 +45,8 @@ function permissionStatements(template: Template): Statement[] {
   return [...inline, ...standalone];
 }
 
-/** `arn:<partition>:iam::<account>:role/cdk-hnb659fds-<kind>-<account>-us-east-2`, as CloudFormation joins it. */
-const bootstrapRoleArn = (kind: string) => ({
+/** `arn:<partition>:iam::<account>:role/cdk-hnb659fds-<kind>-<account>-<region>`, as CloudFormation joins it. */
+const bootstrapRoleArn = (kind: string, region: string) => ({
   'Fn::Join': [
     '',
     [
@@ -56,7 +56,7 @@ const bootstrapRoleArn = (kind: string) => ({
       { Ref: 'AWS::AccountId' },
       `:role/cdk-hnb659fds-${kind}-`,
       { Ref: 'AWS::AccountId' },
-      '-us-east-2',
+      `-${region}`,
     ],
   ],
 });
@@ -103,12 +103,18 @@ describe('GithubDeployStack', () => {
     expect(props.ManagedPolicyArns).toBeUndefined();
   });
 
-  it('may only assume the four CDK bootstrap roles of us-east-2, nothing else', () => {
+  // us-east-1 holds the optional custom domain's certificate stack (T033).
+  it('may only assume the four CDK bootstrap roles of us-east-2 and two of us-east-1, nothing else', () => {
     expect(permissionStatements(template)).toEqual([
       {
         Effect: 'Allow',
         Action: 'sts:AssumeRole',
-        Resource: ['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'].map(bootstrapRoleArn),
+        Resource: [
+          ...['deploy-role', 'file-publishing-role', 'image-publishing-role', 'lookup-role'].map((kind) =>
+            bootstrapRoleArn(kind, 'us-east-2'),
+          ),
+          ...['deploy-role', 'file-publishing-role'].map((kind) => bootstrapRoleArn(kind, 'us-east-1')),
+        ],
       },
     ]);
   });

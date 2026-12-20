@@ -6,12 +6,15 @@ import {
   RemovalPolicy,
   Stack,
   StackProps,
+  aws_certificatemanager as acm,
   aws_cloudfront as cloudfront,
   aws_cloudfront_origins as origins,
   aws_dynamodb as dynamodb,
   aws_iam as iam,
   aws_lambda as lambda,
   aws_logs as logs,
+  aws_route53 as route53,
+  aws_route53_targets as route53Targets,
   aws_s3 as s3,
   aws_s3_assets as s3assets,
   aws_s3_deployment as s3deploy,
@@ -19,6 +22,13 @@ import {
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { MonthlyBudget } from './budget';
+import { buildCanonicalHostFunctionCode } from './canonical-host-function';
+import type { CustomDomain } from './custom-domain';
+
+/** The custom domain plus its us-east-1 certificate from CertificateStack (T033). */
+export interface CustomDomainWithCertificate extends CustomDomain {
+  readonly certificate: acm.ICertificate;
+}
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -69,6 +79,8 @@ export interface PortfolioStackProps extends StackProps {
    * at least 10 unreserved; at that quota the whole account is capped at 10 anyway.
    */
   readonly reservedConcurrency?: number;
+  /** Optional (T033); unset, the site is served on its *.cloudfront.net address only. */
+  readonly customDomain?: CustomDomainWithCertificate;
   /** Lambda code: a zip written by `npm run package:lambda`. Overridable for tests. */
   readonly lambdaCodePath?: string;
   /** Next.js build output `.next/static`. Overridable for tests. */
@@ -202,7 +214,7 @@ export class PortfolioStack extends Stack {
       }),
     );
 
-    // --- T115: CloudFront on the default *.cloudfront.net domain -------------------------------
+    // --- T115: CloudFront on the default *.cloudfront.net domain (T033: plus the custom one) ----
     const lambdaOrigin = origins.FunctionUrlOrigin.withOriginAccessControl(this.functionUrl);
     const staticOrigin = origins.S3BucketOrigin.withOriginAccessControl(this.staticBucket);
 
@@ -243,8 +255,22 @@ export class PortfolioStack extends Stack {
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
     });
 
+    const { customDomain } = props;
+    const canonicalHostFunction =
+      customDomain &&
+      new cloudfront.Function(this, 'CanonicalHostFunction', {
+        comment: `Redirect www and *.cloudfront.net to ${customDomain.domainName}`,
+        runtime: cloudfront.FunctionRuntime.JS_2_0,
+        code: cloudfront.FunctionCode.fromInline(buildCanonicalHostFunctionCode(customDomain.domainName)),
+      });
+    const canonicalHostAssociations = canonicalHostFunction && [
+      { function: canonicalHostFunction, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
+    ];
+
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: 'Mauricio portfolio',
+      domainNames: customDomain && [customDomain.domainName, `www.${customDomain.domainName}`],
+      certificate: customDomain?.certificate,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
@@ -254,6 +280,7 @@ export class PortfolioStack extends Stack {
         cachePolicy: pagesCachePolicy,
         originRequestPolicy: pagesOriginRequestPolicy,
         compress: true,
+        functionAssociations: canonicalHostAssociations,
       },
       additionalBehaviors: {
         '/_next/static/*': {
@@ -262,6 +289,7 @@ export class PortfolioStack extends Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           compress: true,
+          functionAssociations: canonicalHostAssociations,
         },
         '/api/*': {
           origin: lambdaOrigin,
@@ -270,9 +298,22 @@ export class PortfolioStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: apiOriginRequestPolicy,
           compress: true,
+          functionAssociations: canonicalHostAssociations,
         },
       },
     });
+
+    if (customDomain) {
+      const hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
+        hostedZoneId: customDomain.hostedZoneId,
+        zoneName: customDomain.domainName,
+      });
+      const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(this.distribution));
+      new route53.ARecord(this, 'ApexAliasA', { zone: hostedZone, target });
+      new route53.AaaaRecord(this, 'ApexAliasAaaa', { zone: hostedZone, target });
+      new route53.ARecord(this, 'WwwAliasA', { zone: hostedZone, recordName: 'www', target });
+      new route53.AaaaRecord(this, 'WwwAliasAaaa', { zone: hostedZone, recordName: 'www', target });
+    }
 
     // --- T116: upload static assets ------------------------------------------------------------
     // Only `/_next/static/*` is routed to S3; public/ (cv.pdf, icons) is served by the function from its zip.
@@ -312,10 +353,13 @@ export class PortfolioStack extends Stack {
     });
     invalidation.node.addDependency(nextStaticDeployment, this.serverFunction);
 
-    new CfnOutput(this, 'SiteUrl', {
-      description: 'CloudFront default URL. Pass it back as -c siteUrl=... to set NEXT_PUBLIC_SITE_URL.',
-      value: `https://${this.distribution.distributionDomainName}`,
-    });
+    const siteUrlOutput = customDomain
+      ? { description: 'The site, on the custom domain', value: `https://${customDomain.domainName}` }
+      : {
+          description: 'CloudFront default URL. Pass it back as -c siteUrl=... to set NEXT_PUBLIC_SITE_URL.',
+          value: `https://${this.distribution.distributionDomainName}`,
+        };
+    new CfnOutput(this, 'SiteUrl', siteUrlOutput);
     new CfnOutput(this, 'ServerFunctionName', { value: this.serverFunction.functionName });
 
     // --- T032: budget alerts -------------------------------------------------------------------
