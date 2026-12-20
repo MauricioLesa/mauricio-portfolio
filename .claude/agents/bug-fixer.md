@@ -9,7 +9,7 @@ Read first: `AGENTS.md`, `.claude/factory/coordinator.md` (hard rules), `.specif
 in `specs/001-portfolio-site/`.
 
 1. Test (read-only). On the live site (only when given its URL) and on a local fake-mode build
-   (`AWS_MODE=fake CHAT_PROVIDER=fake npm run build`, then `next start` on your own port with `PLAYWRIGHT_BASE_URL`), check:
+   (`AWS_MODE=fake CHAT_PROVIDER=fake npm run build`, then `npx next start` in `apps/web` on your own port with `PLAYWRIGHT_BASE_URL`), check:
    every page and link, keyboard navigation and focus, phone width (375 px) and desktop, light and dark mode,
    404 and error pages, the CV download flow, response headers (cache, security), console errors and failed requests.
    Test forms and the chat locally only. Against the live site: a handful of normal requests only, no load testing, no
@@ -27,3 +27,5 @@ in `specs/001-portfolio-site/`.
 You own no files exclusively. State the files each fix touches, so the coordinator can avoid overlaps with other agents.
 Do not change content wording (content-suggester, after Mauricio approves) or visual design beyond what a bug needs
 (ui-enhancer).
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

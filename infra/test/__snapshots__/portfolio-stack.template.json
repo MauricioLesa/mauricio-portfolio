@@ -65,10 +65,6 @@
           {
             "Key": "aws-cdk:cr-owned:_next/static/:f91af471",
             "Value": "true"
-          },
-          {
-            "Key": "aws-cdk:cr-owned:479ae888",
-            "Value": "true"
           }
         ]
       },
@@ -824,48 +820,6 @@
         "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265"
       ]
     },
-    "DeployPublicAwsCliLayerC97BB9C1": {
-      "Type": "AWS::Lambda::LayerVersion",
-      "Properties": {
-        "Content": {
-          "S3Bucket": {
-            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-us-east-2"
-          },
-          "S3Key": "<asset-hash>.zip"
-        },
-        "Description": "/opt/awscli/aws"
-      }
-    },
-    "DeployPublicCustomResource63B451B9": {
-      "Type": "Custom::CDKBucketDeployment",
-      "Properties": {
-        "ServiceToken": {
-          "Fn::GetAtt": [
-            "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536",
-            "Arn"
-          ]
-        },
-        "SourceBucketNames": [
-          {
-            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-us-east-2"
-          }
-        ],
-        "SourceObjectKeys": [
-          "<asset-hash>.zip"
-        ],
-        "DestinationBucketName": {
-          "Ref": "StaticBucket92253581"
-        },
-        "WaitForDistributionInvalidation": true,
-        "Prune": false,
-        "SystemMetadata": {
-          "cache-control": "public, max-age=3600"
-        },
-        "OutputObjectKeys": true
-      },
-      "UpdateReplacePolicy": "Delete",
-      "DeletionPolicy": "Delete"
-    },
     "InvalidateDistribution4415A6D4": {
       "Type": "Custom::AWS",
       "Properties": {
@@ -904,8 +858,6 @@
       "DependsOn": [
         "DeployNextStaticAwsCliLayer5AC88BED",
         "DeployNextStaticCustomResource51B42E04",
-        "DeployPublicAwsCliLayerC97BB9C1",
-        "DeployPublicCustomResource63B451B9",
         "InvalidateDistributionCustomResourcePolicy76CF7D8A",
         "ServerFunctionFunctionUrl18FC3668",
         "ServerFunction6F3D7051",
@@ -956,8 +908,6 @@
       "DependsOn": [
         "DeployNextStaticAwsCliLayer5AC88BED",
         "DeployNextStaticCustomResource51B42E04",
-        "DeployPublicAwsCliLayerC97BB9C1",
-        "DeployPublicCustomResource63B451B9",
         "ServerFunctionFunctionUrl18FC3668",
         "ServerFunction6F3D7051",
         "ServerFunctionServiceRoleDefaultPolicyED27DB23",

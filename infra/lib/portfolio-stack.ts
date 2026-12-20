@@ -65,7 +65,7 @@ export interface AssistantSettings {
 
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
-  /** Recipient of the $5 and $8 budget alerts (FR-033). */
+  /** Recipient of the monthly budget alerts (FR-033). */
   readonly budgetAlertEmail: string;
   /**
    * Canonical site URL, set as NEXT_PUBLIC_SITE_URL on the function. It can't be read from the
@@ -85,8 +85,6 @@ export interface PortfolioStackProps extends StackProps {
   readonly lambdaCodePath?: string;
   /** Next.js build output `.next/static`. Overridable for tests. */
   readonly nextStaticDir?: string;
-  /** The app's `public/` directory. Overridable for tests. */
-  readonly publicDir?: string;
 }
 
 export class PortfolioStack extends Stack {
@@ -124,7 +122,7 @@ export class PortfolioStack extends Stack {
     // RETAIN, so it may still exist in the account until deleted by hand (docs/deploy.md, "The CV PDF").
 
     // --- T114: Lambda function + URL -----------------------------------------------------------
-    // Analysis G3 (owner decision, 2026-11-14): 30-day retention, matching the spec's 30-day log promise.
+    // Analysis G3 (2026-11-14): 30-day retention, matching the spec's 30-day log promise.
     const logGroup = new logs.LogGroup(this, 'ServerLogs', {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy: RemovalPolicy.DESTROY,
@@ -159,7 +157,7 @@ export class PortfolioStack extends Stack {
       path: props.lambdaCodePath ?? path.join(REPO_ROOT, 'infra', '.build', 'lambda.zip'),
     });
     const nextStaticAsset = new s3assets.Asset(this, 'NextStatic', {
-      path: props.nextStaticDir ?? path.join(REPO_ROOT, '.next', 'static'),
+      path: props.nextStaticDir ?? path.join(REPO_ROOT, 'apps', 'web', '.next', 'static'),
     });
 
     this.serverFunction = new lambda.Function(this, 'ServerFunction', {
@@ -318,7 +316,8 @@ export class PortfolioStack extends Stack {
     }
 
     // --- T116: upload static assets ------------------------------------------------------------
-    // Two deployments write different prefixes of the same bucket, so neither may prune the other's files.
+    // Only `/_next/static/*` is routed to S3; public/ (cv.pdf, icons) is served by the function from its zip.
+    // prune: false keeps the previous build's hashed files for pages still open in a browser.
     const nextStaticDeployment = new s3deploy.BucketDeployment(this, 'DeployNextStatic', {
       sources: [s3deploy.Source.bucket(nextStaticAsset.bucket, nextStaticAsset.s3ObjectKey)],
       destinationBucket: this.staticBucket,
@@ -327,18 +326,8 @@ export class PortfolioStack extends Stack {
       prune: false,
     });
 
-    const publicDeployment = new s3deploy.BucketDeployment(this, 'DeployPublic', {
-      // cv.pdf is served by the function (it is in the Lambda zip); a copy here would never be
-      // reached through CloudFront and, with prune off, old CVs would pile up in the bucket.
-      sources: [s3deploy.Source.asset(props.publicDir ?? path.join(REPO_ROOT, 'public'), { exclude: ['cv.pdf'] })],
-      destinationBucket: this.staticBucket,
-      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=3600')],
-      prune: false,
-    });
-
     // Invalidate '/*' once per new build, after the function code and the hashed assets are in place.
-    // public/ is packaged into the function code too, so a changed public/cv.pdf is a new build and
-    // CloudFront never serves the old PDF after a deploy.
+    // A changed public/cv.pdf is a new function build, so CloudFront never serves the old PDF after a deploy.
     // Not BucketDeployment's `distribution` option: that grants cloudfront:CreateInvalidation on
     // Resource "*". This call is scoped to this distribution only.
     const buildHash = `${lambdaAsset.assetHash.slice(0, 16)}-${nextStaticAsset.assetHash.slice(0, 16)}`;
@@ -362,7 +351,7 @@ export class PortfolioStack extends Stack {
         }),
       ]),
     });
-    invalidation.node.addDependency(nextStaticDeployment, publicDeployment, this.serverFunction);
+    invalidation.node.addDependency(nextStaticDeployment, this.serverFunction);
 
     const siteUrlOutput = customDomain
       ? { description: 'The site, on the custom domain', value: `https://${customDomain.domainName}` }

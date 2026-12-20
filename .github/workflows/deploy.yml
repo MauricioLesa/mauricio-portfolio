@@ -2,7 +2,7 @@ name: Deploy
 
 # T124: deploys `main` to AWS with `cdk deploy`, the same steps as a manual deploy
 # (specs/001-portfolio-site/checklists/deploy-handoff-mvp.md). Setup and rollback: docs/deploy.md.
-# It runs only when the owner starts it (owner decision 2026-12-08): Actions → Deploy → Run workflow,
+# It runs only when started by hand, so a merge never deploys by accident. Start it from Actions → Deploy → Run workflow,
 # or `gh workflow run deploy.yml --ref main`. To deploy on every merge instead, add under `on:`
 #   push:
 #     branches: [main]
@@ -89,7 +89,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # public/cv.pdf is rendered from content/cv.mdx of this commit (T127) before the build, so
+      # apps/web/public/cv.pdf is rendered from apps/web/content/cv.mdx of this commit (T127) before the build, so
       # package:lambda puts it in the Lambda zip, which serves /cv.pdf. package:lambda fails without it.
       - run: npx playwright install --with-deps chromium
       - name: Render the CV PDF
@@ -97,14 +97,13 @@ jobs:
       - run: npm run build
       - run: npm run package:lambda
       # Exactly what PortfolioStack reads from the build, at the same paths (lambdaCodePath and
-      # nextStaticDir defaults). The deploy job's own checkout supplies public/ for the static bucket
-      # upload (DeployPublic), which has no cv.pdf; /cv.pdf is served from the zip, not from S3.
+      # nextStaticDir defaults). Only .next/static goes to S3; public/ (with cv.pdf) ships inside lambda.zip.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deploy-build
           path: |
             infra/.build/lambda.zip
-            .next/static/
+            apps/web/.next/static/
           include-hidden-files: true
           if-no-files-found: error
           # A re-run (e.g. to redeploy an older run's commit) uploads again under the same name.

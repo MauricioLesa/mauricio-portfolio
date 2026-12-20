@@ -35,7 +35,7 @@ in that order (FR-004). The build fails if any is missing.
 | Field | Type | Rules |
 |---|---|---|
 | `name`, `headline`, `location` | string | |
-| `publicEmail` | email | **The only contact detail allowed anywhere** (FR-005, FR-018) |
+| `publicEmail` | email | **The only contact channel and the only email allowed anywhere** (FR-005, FR-018) |
 | `experience` | `{ company, role, start, end \| null, highlights[] }[]` | Source of truth for "jobs held" (FR-019) |
 | `skills` | `{ group, items[] }[]` | Source of truth for "skills claimed" (FR-019) |
 | `education` | `{ institution, degree, year }[]` | |
@@ -44,13 +44,13 @@ in that order (FR-004). The build fails if any is missing.
 ### Page content (`content/pages/<name>.mdx`)
 
 The names are `home`, `about`, `architecture` and `guardrails` (`how-i-work-with-ai` was removed
-on 2026-12-02 by owner decision, with its page). Each page's frontmatter has page-specific
+on 2026-12-02, with its page). Each page's frontmatter has page-specific
 fields, all validated:
 
 - `home`: `oneLiner` (≤ 160 characters).
 - `about`: `stack[]` must include Node.js, TypeScript, React, Next.js, Docker, Redis, RabbitMQ and
   AWS (FR-003), plus `learningNow[]` (at least 1 entry).
-- ~~`how-i-work-with-ai`: `steps[]` in order (FR-023).~~ Removed 2026-12-02 (owner decision).
+- ~~`how-i-work-with-ai`: `steps[]` in order (FR-023).~~ Removed 2026-12-02.
 - `architecture`: `practices[]` with `{ name, where }`. It must cover the 8 practices listed in
   FR-024.
 - `guardrails`: `categories[]` with `{ id, reason, examples[{ prompt, response }] }`. It must cover
@@ -84,7 +84,7 @@ One generic atomic counter serves the rate limits and the spend caps.
 | **Rate-limit window** | `RATE#<kind>#<visitorHash>` (`kind` is `chat`; `cv` removed 2026-12-11) | `W#<yyyy-mm-ddThh>` | `value` (number: the request count) | 2 h after the window starts |
 | **Spend counter, day** | `SPEND#DAY` | `<yyyy-mm-dd>` | `value` (number: micro-USD) | 40 days |
 | **Spend counter, month** | `SPEND#MONTH` | `<yyyy-mm>` | `value` (number: micro-USD) | 400 days |
-| **CV grant** *(Removed 2026-12-11, owner decision: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* | `CVGRANT#<grantId>` | `GRANT` | `issuedAt`, `expiresAt` (ISO), `visitorHash` (kept on purpose for possible future CV-download logging; owner decision 2026-11-09, analysis I4. It is not read today, rotates daily and is never sent to the browser.) | `expiresAt` + 1 h |
+| **CV grant** *(Removed 2026-12-11: the CV PDF is the public file `/cv.pdf`; spec.md amendment, T127.)* | `CVGRANT#<grantId>` | `GRANT` | `issuedAt`, `expiresAt` (ISO), `visitorHash` (kept on purpose for possible future CV-download logging; 2026-11-09, analysis I4. It is not read today, rotates daily and is never sent to the browser.) | `expiresAt` + 1 h |
 | **Conversation** | `CONV#<conversationId>` | `STATE` | `userMessageCount` (0–10), `turns[]` (`{ role, text }`, server-side only), `createdAt`, `closed` (bool) | 2 h |
 | **Conversation turn (trace log)** | `TRACE#<yyyy-mm-dd>` | `<isoTimestamp>#<turnId>` | see below | 30 days |
 | **Eval run** | `EVALRUN` | `<startedAt>#<runId>` | see below | none |

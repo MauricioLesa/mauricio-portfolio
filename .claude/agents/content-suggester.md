@@ -26,3 +26,5 @@ Read first: `AGENTS.md`, `.claude/factory/coordinator.md` (hard rules), the spec
 
 You own `content/`, except files that an in-progress epic in `specs/001-portfolio-site/epics.md` owns. You do not change
 components or styles (ui-enhancer) or code behaviour (bug-fixer, spec-builder).
+
+Never quote the owner or name him as the source of a decision in PRs, commits, comments, docs or specs; state the technical reason.

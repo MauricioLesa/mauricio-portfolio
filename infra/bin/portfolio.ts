@@ -25,7 +25,7 @@ const reservedConcurrencySetting: unknown = app.node.tryGetContext('reservedConc
 const reservedConcurrency =
   reservedConcurrencySetting === undefined ? undefined : Number(reservedConcurrencySetting);
 
-// Assistant settings: deploy-time only, so they stay out of the public repo (owner decision 2026-11-23).
+// Assistant settings: deploy-time only, so they stay out of the public repo (2026-11-23).
 const assistantKeys = {
   provider: 'CHAT_PROVIDER',
   modelId: 'CHAT_MODEL_ID',
