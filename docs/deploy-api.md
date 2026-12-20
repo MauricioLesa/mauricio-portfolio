@@ -51,66 +51,112 @@ Never edit `base.json` by hand: the test checks it only through its `GeneratedBy
 
 ## One-time setup (you, in order)
 
-From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your AWS account ID.
+Every command works in PowerShell. Run them from `infra/`, signed in with
+`aws sso login --profile dev`, unless a step says otherwise. Replace each `<…>` placeholder:
+`<account>` is your AWS account ID, `<site>` the site's host (the `SITE_URL` variable without
+`https://`).
 
 1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
    an increase, for example to 100. The API reserves its own executions (FR-067), and AWS keeps 10
    unreserved, so the first API deploy waits for this.
-2. **Site bootstrap limits.** This creates the site boundary and the guardrail.
-   ```sh
+2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
+   screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a
+   known key format and alerts on any already in the history. Nothing in the repository runs it.
+3. **Site bootstrap limits.** This creates the site boundary and the guardrail.
+   ```powershell
    npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2
    ```
    Then run the site's Deploy once; it must still succeed. The site code puts the boundary on every
    role only once `feat/api-placeholder-server` is in `main`: until then, a site deploy that adds or
    changes an IAM role is refused (code and content deploys are not affected). Then redeploy the
-   site's GitHub role stack once, with your own credentials, so its role gets the boundary too:
-   `npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev` (with the same
-   `-c existingOidcProviderArn=…` if you used it the first time).
-3. **API bootstrap.** A second toolkit stack; the default one is left alone. Leave out
-   `--bootstrap-customer-key`: the execution role reads the asset bucket with the AWS-managed key.
-   ```sh
-   npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi \
-     --profile dev aws://<account>/us-east-2
+   site's GitHub role stack once, with your own credentials, so its role gets the boundary too
+   (with the same `-c existingOidcProviderArn=…` if you used it the first time):
+   ```powershell
+   npx cdk deploy --app "npx tsx bin/github-deploy.ts" --profile dev
    ```
-4. **API deploy role.** It uses the GitHub OIDC provider `GithubDeployStack` made ([deploy.md](deploy.md)).
+4. **API bootstrap.** A second toolkit stack; the default one is left alone. Leave out
+   `--bootstrap-customer-key`: the execution role reads the asset bucket with the AWS-managed key.
+   ```powershell
+   npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2
+   ```
+5. **API deploy role.** It uses the GitHub OIDC provider `GithubDeployStack` made ([deploy.md](deploy.md)).
    Copy the `ApiDeployRoleArn` output.
-   ```sh
+   ```powershell
    npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev
    ```
-5. **Origin secret** (research R14). Made and stored in one step, so the value is never shown; the
-   command prints only the parameter's version.
-   ```sh
-   aws ssm put-parameter --name /portfolio/api-origin-secret --type String \
-     --value "$(openssl rand -base64 48 | tr -d '\n')" --profile dev --region us-east-2
+6. **Origin secret** (research R14). Made and stored in one step, so the value is never shown; the
+   command prints only the parameter's version. Works in Windows PowerShell 5.1 and PowerShell 7:
+   ```powershell
+   $bytes = [byte[]]::new(48); [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   aws ssm put-parameter --name /portfolio/api-origin-secret --type String --value ([Convert]::ToBase64String($bytes)) --profile dev --region us-east-2
+   Remove-Variable bytes
    ```
-6. **GitHub** (Settings → Environments, and Secrets and variables → Actions):
+7. **Cognito** (research R6). The user pool is a stack of its own, deployed only with your own
+   credentials. The prefix makes the sign-in domain `<prefix>.auth.us-east-2.amazoncognito.com`: it
+   must be unique in the region and may not contain `aws`, `amazon` or `cognito`.
+   ```powershell
+   npx cdk deploy --app "npx tsx bin/auth.ts" -c siteUrl=https://<site> -c cognitoDomainPrefix=<prefix> --profile dev
+   ```
+   Copy its outputs: `UserPoolId`, `CognitoDomain`, `CognitoIssuer`, `CognitoClientId` and
+   `CognitoRedirectUri`. Then create the admin user, who gets a temporary password by email (valid
+   for 3 days), and put it in the `admin` group:
+   ```powershell
+   aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <email> --user-attributes Name=email,Value=<email> Name=email_verified,Value=true --desired-delivery-mediums EMAIL --profile dev --region us-east-2
+   aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <email> --group-name admin --profile dev --region us-east-2
+   ```
+8. **GitHub** (Settings → Environments, and Secrets and variables → Actions); the table below lists
+   every name:
    - environment `AWS deploy API`: deployment branches `main` and `feat/api-placeholder-server`,
      yourself as required reviewer (give `feat/api-placeholder-server` the same branch protection
-     as `main`: anything merged there can be deployed), secret `AWS_API_DEPLOY_ROLE_ARN` (step 4), variable
-     `AWS_REGION=us-east-2`;
-   - repository variables `API_ORIGIN_SECRET_VERSION` (step 5's version) and
+     as `main`: anything merged there can be deployed), secret `AWS_API_DEPLOY_ROLE_ARN` (step 5),
+     variables `AWS_REGION=us-east-2` and the four Cognito outputs of step 7: `COGNITO_DOMAIN`,
+     `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` and `COGNITO_REDIRECT_URI`;
+   - repository variables `API_ORIGIN_SECRET_VERSION` (step 6's version) and
      `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
-7. **Deploy.** Actions → Deploy API → Run workflow, or `gh workflow run deploy-api.yml --ref main`.
-   Copy the `ApiOriginDomain` output.
-   The migrate job then stops at its check ("Not set"): that is expected on the first run. Until the
-   migrations have run (step 8), the API answers sign-ins with the failure page: it has no tables yet.
-8. **Migration role.** Create the GitHub environment `AWS migrate API` first (deployment branches
-   `main` and `feat/api-placeholder-server`, yourself as required reviewer), then add the role with
-   the `ClusterArn` output of step 7. Copy the `ApiMigrateRoleArn` output.
-   ```sh
-   npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev -c apiClusterArn=<ClusterArn>
-   ```
-   In the `AWS migrate API` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
-   `AWS_REGION=us-east-2`, `DSQL_ENDPOINT` (the `ClusterEndpoint` output) and `API_ROLE_ARN` (the
-   `ServerRoleArn` output). Then re-run the failed migrate job (Re-run failed jobs).
-9. **Route the site.** Set the repository variable `API_ORIGIN_DOMAIN` and run the site's Deploy.
-   This also forwards CloudFront's viewer headers to the API (sign-in location, FR-056).
-10. **Negative checks**, once, below. Record the results in the pull request.
+   - environment `AWS migrate API`: deployment branches `main` and `feat/api-placeholder-server`,
+     yourself as required reviewer. Its secret and variables come in step 10.
+9. **Deploy.** Actions → Deploy API → Run workflow on `feat/api-placeholder-server` (or `main`), or
+   `gh workflow run deploy-api.yml --ref feat/api-placeholder-server`. Copy the `ApiOriginDomain`,
+   `ClusterArn`, `ClusterEndpoint` and `ServerRoleArn` outputs (the job's log, or the stack's Outputs
+   tab in CloudFormation). The deploy job refuses a partial set of `COGNITO_*` variables; with none it
+   deploys with a warning and sign-in fails closed. The migrate job then stops at its check ("Not
+   set"): that is expected on the first run. Until the migrations have run (step 10), the API
+   answers sign-ins with the failure page: it has no tables yet.
+10. **Migration role.** Add the role with the `ClusterArn` output of step 9, and copy the
+    `ApiMigrateRoleArn` output.
+    ```powershell
+    npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev -c apiClusterArn=<ClusterArn>
+    ```
+    In the `AWS migrate API` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
+    `AWS_REGION=us-east-2`, `DSQL_ENDPOINT` (the `ClusterEndpoint` output) and `API_ROLE_ARN` (the
+    `ServerRoleArn` output). Then re-run the failed migrate job (Re-run failed jobs).
+11. **Route the site.** Set the repository variable `API_ORIGIN_DOMAIN` (the `ApiOriginDomain`
+    output) and run the site's Deploy. This also forwards CloudFront's viewer headers to the API
+    (sign-in location, FR-056).
+12. **Origin check** (T024), from the repository root. Every row must be `ok`; it prints only
+    status codes.
+    ```powershell
+    npm run check:api-origin -- --site https://<site> --origin https://<ApiOriginDomain>
+    ```
+13. **First sign-in.** Open `https://<site>/admin`: sign in with the temporary password, set your
+    own, and scan the QR code with an authenticator app (MFA is required).
+14. **Security check** (T065), from the repository root. It asks for the `__Host-session` and
+    `__Host-csrf` cookie values at hidden prompts (browser developer tools → Application →
+    Cookies), sends them only to the site, never prints them, and signs that session out at the
+    end. It waits one minute before its last rows.
+    ```powershell
+    npm run check:security -- --site https://<site> --origin https://<ApiOriginDomain>
+    ```
+15. **Negative checks**, once, below. Record the results of steps 12, 14 and 15 in the pull request.
 
 | Name | Where | Example |
 |---|---|---|
 | `AWS_API_DEPLOY_ROLE_ARN` | secret, environment `AWS deploy API` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiDeployRole…` |
 | `AWS_REGION` | variable, environment `AWS deploy API` | `us-east-2` |
+| `COGNITO_DOMAIN` | variable, environment `AWS deploy API` | `https://<prefix>.auth.us-east-2.amazoncognito.com` |
+| `COGNITO_ISSUER` | variable, environment `AWS deploy API` | `https://cognito-idp.us-east-2.amazonaws.com/<UserPoolId>` |
+| `COGNITO_CLIENT_ID` | variable, environment `AWS deploy API` | the `CognitoClientId` output |
+| `COGNITO_REDIRECT_URI` | variable, environment `AWS deploy API` | `https://<site>/api/auth/callback` |
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
 | `API_RESERVED_CONCURRENCY` | repository variable | `5` |
@@ -118,6 +164,9 @@ From `infra/`, signed in with `aws sso login --profile dev`. `<account>` is your
 | `AWS_REGION` | variable, environment `AWS migrate API` | `us-east-2` |
 | `DSQL_ENDPOINT` | variable, environment `AWS migrate API` | `<cluster id>.dsql.us-east-2.on.aws` |
 | `API_ROLE_ARN` | variable, environment `AWS migrate API` | `arn:aws:iam::<account>:role/portfolio-api/portfolio-api-server` |
+| `API_ORIGIN_DOMAIN` | repository variable (the site's deploy) | `<id>.lambda-url.us-east-2.on.aws` |
+
+The Cognito values are public identifiers, not secrets: the sign-in page shows them in its address.
 
 No AWS access key is ever created for GitHub: both deploys sign in through OIDC with one-hour
 sessions. The origin secret's value never leaves SSM and CloudFormation.
@@ -141,16 +190,13 @@ region = us-east-2
 Each command below asks to turn termination protection off, which changes nothing on a stack that
 has it off already. Every one must fail with `AccessDenied`, except the last, which must succeed:
 
-```sh
-for stack in ApiStack CDKToolkitApi GithubDeployStack GithubApiDeployStack PortfolioAuthStack; do
-  aws cloudformation update-termination-protection --no-enable-termination-protection \
-    --stack-name "$stack" --profile site-deploy-check
-done
-aws cloudformation update-termination-protection --no-enable-termination-protection \
-  --stack-name PortfolioStack --profile api-deploy-check
+```powershell
+foreach ($stack in 'ApiStack', 'CDKToolkitApi', 'GithubDeployStack', 'GithubApiDeployStack', 'PortfolioAuthStack') {
+  aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name $stack --profile site-deploy-check
+}
+aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PortfolioStack --profile api-deploy-check
 # Control: the API's own role on its own stack succeeds.
-aws cloudformation update-termination-protection --no-enable-termination-protection \
-  --stack-name ApiStack --profile api-deploy-check
+aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name ApiStack --profile api-deploy-check
 ```
 
 Then remove the two profiles.
@@ -159,8 +205,8 @@ Then remove the two profiles.
 
 Four steps, with no refused request (research R14):
 
-1. `aws ssm put-parameter --name /portfolio/api-origin-secret --type String --overwrite --value "$(openssl rand -base64 48 | tr -d '\n')" --profile dev --region us-east-2`
-   prints the new version, n+1.
+1. Store a new value as in setup step 6, with `--overwrite` added to `aws ssm put-parameter`.
+   It prints the new version, n+1.
 2. Set `API_ORIGIN_SECRET_VERSION=n+1` and `API_ORIGIN_SECRET_PREVIOUS_VERSION=n`, and run Deploy API.
    The API accepts both values.
 3. Once that deploy has succeeded, run the site's Deploy. CloudFront now sends n+1. Until then, run
@@ -172,11 +218,13 @@ Four steps, with no refused request (research R14):
 Revert the change on the branch and run Deploy API again. With the workflow broken, deploy from
 your machine with the same inputs:
 
-```sh
+```powershell
 npm run package:api-lambda
-cd infra && npx cdk deploy ApiStack --app "npx tsx bin/api.ts" --profile dev \
-  -c siteUrl=https://<site> -c originSecretVersion=<n> -c apiReservedConcurrency=<n>
+cd infra
+npx cdk deploy ApiStack --app "npx tsx bin/api.ts" --profile dev -c siteUrl=https://<site> -c originSecretVersion=<n> -c apiReservedConcurrency=<n> -c cognitoDomain=<COGNITO_DOMAIN> -c cognitoIssuer=<COGNITO_ISSUER> -c cognitoClientId=<COGNITO_CLIENT_ID> -c cognitoRedirectUri=<COGNITO_REDIRECT_URI>
 ```
+
+Leave out the four `cognito…` values only to deploy with sign-in failing closed.
 
 ## The database
 

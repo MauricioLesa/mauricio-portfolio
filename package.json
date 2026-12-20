@@ -20,6 +20,8 @@
     "eval": "npm run eval --workspace apps/web --",
     "package:lambda": "npm run package:lambda --workspace apps/web --",
     "package:api-lambda": "npm run package:lambda --workspace apps/api --",
+    "check:api-origin": "tsx tools/deploy-checks/check-api-origin.ts",
+    "check:security": "tsx tools/deploy-checks/check-security.ts",
     "cv:pdf": "npm run cv:pdf --workspace apps/web --"
   }
 }

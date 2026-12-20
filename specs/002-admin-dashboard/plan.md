@@ -148,9 +148,9 @@ infra/
 └── test/
 .github/workflows/
 ├── api-ci.yml             # new: every pull request; typecheck, lint, tests, build
-├── secret-scan.yml        # new: gitleaks on every pull request
 └── deploy-api.yml         # new: separate API deploy (manual start, main or the integration branch)
-scripts/check-api-origin.ts  scripts/check-security.ts   # deployed checks
+tools/deploy-checks/        # deployed checks: check-api-origin.ts, check-security.ts
+# secret scan: GitHub secret scanning with push protection, a repository setting (T029)
 src/app/admin/             # stage 2: the static /admin shell
 ```
 

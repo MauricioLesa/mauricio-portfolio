@@ -353,7 +353,7 @@ library: a small parser in `auth/adapters/inbound/http/auth-cookies.ts` handles 
 ## R12. The deployed checks
 
 - **Usage**:
-  - `scripts/check-api-origin.ts` (stage 1) and `scripts/check-security.ts` (stage 2) take
+  - `tools/deploy-checks/check-api-origin.ts` (stage 1) and `tools/deploy-checks/check-security.ts` (stage 2) take
     `--site` and `--origin`, print a table of check, expected and actual, and exit non-zero on any
     failure.
   - They need no AWS credentials, and they never print response headers or bodies, only pass or

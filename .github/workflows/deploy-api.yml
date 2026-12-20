@@ -84,13 +84,18 @@ jobs:
       contents: read
       id-token: write
     # Not secrets: version numbers and public values. infra/bin/api.ts reads them from the environment
-    # (and the commit from GITHUB_SHA); SITE_URL goes to cdk as context.
+    # (and the commit from GITHUB_SHA); SITE_URL goes to cdk as context. The four COGNITO_* values are
+    # PortfolioAuthStack outputs; without them the deployed API keeps its fail-closed sign-in.
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       SITE_URL: ${{ vars.SITE_URL }}
       API_ORIGIN_SECRET_VERSION: ${{ vars.API_ORIGIN_SECRET_VERSION }}
       API_ORIGIN_SECRET_PREVIOUS_VERSION: ${{ vars.API_ORIGIN_SECRET_PREVIOUS_VERSION }}
       API_RESERVED_CONCURRENCY: ${{ vars.API_RESERVED_CONCURRENCY }}
+      COGNITO_DOMAIN: ${{ vars.COGNITO_DOMAIN }}
+      COGNITO_ISSUER: ${{ vars.COGNITO_ISSUER }}
+      COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID }}
+      COGNITO_REDIRECT_URI: ${{ vars.COGNITO_REDIRECT_URI }}
     steps:
       # Names only, never values.
       - name: Check the deploy environment's secrets and variables
@@ -105,6 +110,19 @@ jobs:
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error::Not set (docs/deploy-api.md): ${missing[*]}"
             exit 1
+          fi
+          # All four Cognito settings or none (infra/bin/api.ts refuses a partial set; none deploys a sign-in that fails closed).
+          cognito_set=0
+          for name in COGNITO_DOMAIN COGNITO_ISSUER COGNITO_CLIENT_ID COGNITO_REDIRECT_URI; do
+            value="${!name}"
+            if [ -n "${value//[[:space:]]/}" ]; then cognito_set=$((cognito_set + 1)); fi
+          done
+          if [ "$cognito_set" -ne 0 ] && [ "$cognito_set" -ne 4 ]; then
+            echo "::error::Set all four COGNITO_* variables or none (docs/deploy-api.md)."
+            exit 1
+          fi
+          if [ "$cognito_set" -eq 0 ]; then
+            echo "::warning::No COGNITO_* variables: the API deploys with sign-in failing closed (docs/deploy-api.md)."
           fi
           # ApiStack and its bootstrap are fixed to us-east-2.
           if [ "$AWS_REGION" != "us-east-2" ]; then
