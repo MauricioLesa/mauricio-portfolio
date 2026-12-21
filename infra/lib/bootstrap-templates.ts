@@ -139,6 +139,15 @@ function apiExecutionStatements(): Statement[] {
       ],
       Resource: roleArns,
     },
+    // While the role does not exist, IAM cannot know its path and checks these calls against the ARN
+    // without it: CloudFormation's GetRole before CreateRole, and DeleteRole when a failed create rolls back.
+    // Role names are unique whatever the path, so this ARN never names a different role of the API's.
+    {
+      Sid: 'LookUpTheServerRoleBeforeItExists',
+      Effect: 'Allow',
+      Action: ['iam:GetRole', 'iam:DeleteRole'],
+      Resource: sub(`${ARN}:iam::\${AWS::AccountId}:role/${API_FUNCTION_NAME}`),
+    },
     { Sid: 'PassApiRolesToLambda', Effect: 'Allow', Action: 'iam:PassRole', Resource: roleArns, Condition: { StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' } } },
     {
       Sid: 'KeepTheBoundary',

@@ -1412,6 +1412,17 @@
                   }
                 },
                 {
+                  "Sid": "LookUpTheServerRoleBeforeItExists",
+                  "Effect": "Allow",
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:DeleteRole"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/portfolio-api-server"
+                  }
+                },
+                {
                   "Sid": "PassApiRolesToLambda",
                   "Effect": "Allow",
                   "Action": "iam:PassRole",
