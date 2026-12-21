@@ -32,10 +32,11 @@ if (missingAuth.length > 0 && missingAuth.length < authValues.length) {
 }
 const auth = missingAuth.length === 0 ? (Object.fromEntries(authValues) as unknown as ApiAuthSettings) : undefined;
 
-// Required (FR-067). Its own key: cdk.json's reservedConcurrency is the site's.
+// Required, so the choice is explicit (FR-067): 0 reserves nothing while the account's quota is 10.
+// Its own key: cdk.json's reservedConcurrency is the site's.
 const reservedConcurrency = contextOrEnv(app, 'apiReservedConcurrency', 'API_RESERVED_CONCURRENCY');
 if (reservedConcurrency === undefined) {
-  throw new Error('Set apiReservedConcurrency (after the Lambda concurrency quota increase, quickstart step 1).');
+  throw new Error('Set apiReservedConcurrency: 0 while the Lambda concurrency quota is 10, else for example 5 (docs/deploy-api.md).');
 }
 
 new ApiStack(app, 'ApiStack', {

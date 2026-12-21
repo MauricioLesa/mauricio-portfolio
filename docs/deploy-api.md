@@ -56,9 +56,14 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 `<account>` is your AWS account ID, `<site>` the site's host (the `SITE_URL` variable without
 `https://`).
 
-1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase, for example to 100. The API reserves its own executions (FR-067), and AWS keeps 10
-   unreserved, so the first API deploy waits for this.
+1. **Concurrency quota.** Check it:
+   `aws lambda get-account-settings --region us-east-2 --profile dev --query AccountLimit.ConcurrentExecutions`.
+   New accounts often have 10, and AWS keeps 10 unreserved, so no function can reserve any. If it is
+   10, request 1000 (Service Quotas → AWS Lambda → Concurrent executions, us-east-2; a lower value is
+   refused, and a Support case for a service limit increase works too). Until it is granted, deploy the API with
+   `API_RESERVED_CONCURRENCY=0` (step 8): it then shares the account's 10 executions with the site,
+   so a flood of API requests can throttle the site's server. When the quota is raised, see
+   "After the quota increase" below.
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
    screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a
    known key format and alerts on any already in the history. Nothing in the repository runs it.
@@ -112,7 +117,8 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
      variables `AWS_REGION=us-east-2` and the four Cognito outputs of step 7: `COGNITO_DOMAIN`,
      `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` and `COGNITO_REDIRECT_URI`;
    - repository variables `API_ORIGIN_SECRET_VERSION` (step 6's version) and
-     `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
+     `API_RESERVED_CONCURRENCY`: 0 while the account's quota is 10 (step 1), else 5. `SITE_URL` is
+     already set for the site.
    - environment `AWS migrate API`: deployment branches `main` and `feat/api-placeholder-server`,
      yourself as required reviewer. Its secret and variables come in step 10.
 9. **Deploy.** Actions → Deploy API → Run workflow on `feat/api-placeholder-server` (or `main`), or
@@ -161,7 +167,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 | `COGNITO_REDIRECT_URI` | variable, environment `AWS deploy API` | `https://<site>/api/auth/callback` |
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
-| `API_RESERVED_CONCURRENCY` | repository variable | `5` |
+| `API_RESERVED_CONCURRENCY` | repository variable | `5` (`0` while the quota is 10) |
 | `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate API` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
 | `AWS_REGION` | variable, environment `AWS migrate API` | `us-east-2` |
 | `DSQL_ENDPOINT` | variable, environment `AWS migrate API` | `<cluster id>.dsql.us-east-2.on.aws` |
@@ -207,6 +213,18 @@ aws cloudformation update-termination-protection --no-enable-termination-protect
 ```
 
 Then remove the two profiles.
+
+## After the quota increase
+
+Once `get-account-settings` (setup step 1) shows more than 10, give each function its own reservation,
+which also caps it:
+
+1. Set the repository variable `API_RESERVED_CONCURRENCY` to 5 and run Deploy API.
+2. Make sure `infra/cdk.json` on `main` sets no `reservedConcurrency`, so the site's stack reserves its
+   default of 10 (a site deploy with that reservation fails while the quota is 10), and run the site's
+   Deploy.
+
+AWS keeps 10 executions unreserved, so the quota must be at least 25 for both.
 
 ## Rotating the origin secret
 

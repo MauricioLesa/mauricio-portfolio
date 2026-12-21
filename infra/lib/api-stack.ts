@@ -59,8 +59,9 @@ export interface ApiStackProps extends StackProps {
   /** The git commit the health route reports. */
   readonly commit?: string;
   /**
-   * Reserved concurrency (FR-067), from 1: the function URL is public, so a flood of refused requests
-   * must not take the site's executions. Needs the account's concurrency quota raised first (AWS keeps 10 unreserved).
+   * Reserved concurrency (FR-067): the function URL is public, so a flood of refused requests must not take
+   * the site's executions. 0 reserves nothing, for an account whose concurrency quota is 10 (AWS keeps 10
+   * unreserved); the API then shares the account's executions with the site.
    */
   readonly reservedConcurrency: number;
   /** Lambda code: a zip written by `npm run package:api-lambda`. Overridable for tests. */
@@ -79,8 +80,8 @@ export class ApiStack extends Stack {
 
     if (!/^https:\/\/[^/]+$/.test(props.siteOrigin)) throw new Error(`siteOrigin must be https://<host> (got ${props.siteOrigin})`);
     const { reservedConcurrency } = props;
-    if (!Number.isInteger(reservedConcurrency) || reservedConcurrency < 1) {
-      throw new Error(`reservedConcurrency must be a whole number from 1 (got ${reservedConcurrency})`);
+    if (!Number.isInteger(reservedConcurrency) || reservedConcurrency < 0) {
+      throw new Error(`reservedConcurrency must be a whole number from 0 (got ${reservedConcurrency})`);
     }
 
     // FR-056: 30-day retention, like the site's logs.
@@ -144,7 +145,7 @@ export class ApiStack extends Stack {
       architecture: lambda.Architecture.ARM_64,
       memorySize: 512,
       timeout: Duration.seconds(30),
-      reservedConcurrentExecutions: reservedConcurrency,
+      reservedConcurrentExecutions: reservedConcurrency > 0 ? reservedConcurrency : undefined,
       handler: 'run.sh',
       code: lambda.Code.fromBucket(code.bucket, code.s3ObjectKey),
       layers: [lambda.LayerVersion.fromLayerVersionArn(this, 'WebAdapterLayer', WEB_ADAPTER_LAYER_ARN)],

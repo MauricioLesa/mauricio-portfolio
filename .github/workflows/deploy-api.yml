@@ -144,7 +144,7 @@ jobs:
           check_format SITE_URL '^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*/?$' 'an https origin with no path'
           check_format API_ORIGIN_SECRET_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format API_ORIGIN_SECRET_PREVIOUS_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
-          check_format API_RESERVED_CONCURRENCY '^[1-9][0-9]{0,3}$' 'a whole number from 1'
+          check_format API_RESERVED_CONCURRENCY '^(0|[1-9][0-9]{0,3})$' 'a whole number from 0 (0 reserves nothing)'
           check_format COGNITO_DOMAIN '^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$' 'an https origin with no path or trailing slash'
           check_format COGNITO_ISSUER "$https_url" "an https URL with no query, fragment or trailing slash"
           check_format COGNITO_CLIENT_ID '^[a-z0-9]{1,128}$' 'lowercase letters and digits only'

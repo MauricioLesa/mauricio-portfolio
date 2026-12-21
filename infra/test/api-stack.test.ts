@@ -128,7 +128,11 @@ describe('ApiStack', () => {
     expect(resourcesOf(template, 'AWS::Lambda::Function')[0]!.Properties.ReservedConcurrentExecutions).toBe(5);
   });
 
-  it.each([0, -1, 2.5, Number.NaN])('refuses reservedConcurrency %s: 0 would throttle every request, and none is not allowed', (value) => {
+  it('reserves nothing when reservedConcurrency is 0 (account quota of 10)', () => {
+    expect(resourcesOf(synth({ reservedConcurrency: 0 }), 'AWS::Lambda::Function')[0]!.Properties).not.toHaveProperty('ReservedConcurrentExecutions');
+  });
+
+  it.each([-1, 2.5, Number.NaN])('refuses reservedConcurrency %s', (value) => {
     expect(() => synth({ reservedConcurrency: value })).toThrow(/reservedConcurrency/);
   });
 

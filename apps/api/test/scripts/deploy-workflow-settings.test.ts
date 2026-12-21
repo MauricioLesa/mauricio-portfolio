@@ -86,7 +86,7 @@ const BAD_VALUES: Array<[keyof typeof VALID_DEPLOY, string]> = [
   ['API_ORIGIN_SECRET_VERSION', '0'],
   ['API_ORIGIN_SECRET_VERSION', 'v3'],
   ['API_ORIGIN_SECRET_PREVIOUS_VERSION', '2.5'],
-  ['API_RESERVED_CONCURRENCY', '0'],
+  ['API_RESERVED_CONCURRENCY', '05'],
   ['API_RESERVED_CONCURRENCY', 'five'],
   ['AWS_API_DEPLOY_ROLE_ARN', 'arn:aws:iam::12345:role/too-short-account'],
   ['AWS_REGION', 'us-east-1'],
@@ -111,6 +111,10 @@ describe('Deploy API settings check', () => {
     const { status, output } = run(DEPLOY_STEP, { ...VALID_DEPLOY, API_RESERVED_CONCURRENCY: value });
     expect(status).toBe(1);
     expect(output).toContain('::error::API_RESERVED_CONCURRENCY has spaces or quotes around it');
+  });
+
+  it('accepts a reserved concurrency of 0, which reserves nothing', () => {
+    expect(run(DEPLOY_STEP, { ...VALID_DEPLOY, API_RESERVED_CONCURRENCY: '0' })).toMatchObject({ status: 0 });
   });
 
   it('refuses a partial Cognito set', () => {

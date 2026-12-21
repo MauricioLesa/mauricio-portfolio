@@ -22,12 +22,12 @@ function findings(stack: Stack): string[] {
 }
 
 describe('cdk-nag AwsSolutions', () => {
-  it('finds nothing unacknowledged in ApiStack', () => {
+  it.each([5, 0])('finds nothing unacknowledged in ApiStack (reserved concurrency %s)', (reservedConcurrency) => {
     const stack = new ApiStack(new App(), 'ApiStack', {
       env: { region: 'us-east-2' },
       siteOrigin: 'https://site.example',
       originSecretVersions: { current: 1 },
-      reservedConcurrency: 5,
+      reservedConcurrency,
       lambdaCodePath: codeDir,
     });
     expect(findings(stack)).toEqual([]);
