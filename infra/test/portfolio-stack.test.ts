@@ -164,7 +164,7 @@ describe('PortfolioStack', () => {
     expect(serverFunction().Properties!.ReservedConcurrentExecutions).toBe(10);
   });
 
-  it('reserves nothing when reservedConcurrency is 0 (account quota of 10)', () => {
+  it('reserves nothing when reservedConcurrency is 0', () => {
     const fns = Object.values(synth({ reservedConcurrency: 0 }).findResources('AWS::Lambda::Function')) as Resource[];
     const fn = fns.find((f) => f.Properties?.Handler === 'run.sh');
     expect(fn?.Properties).toBeDefined();
