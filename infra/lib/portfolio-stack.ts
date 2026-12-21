@@ -18,16 +18,12 @@ import {
   custom_resources as cr,
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
+import { ORIGIN_SECRET_HEADER, originSecretValue } from './api-origin';
 import { MonthlyBudget } from './budget';
+import { applySiteBoundary } from './site-boundary';
+import { WEB_ADAPTER_LAYER_ARN } from './web-adapter';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-
-/**
- * AWS Lambda Web Adapter layer, arm64, published by AWS in account 753240598075.
- * Pinned to layer version 30, the version listed in the aws-lambda-web-adapter README (release 1.1.0)
- * on 2026-11-14. Bump it on purpose, never with `latest`.
- */
-const WEB_ADAPTER_LAYER_ARN = 'arn:aws:lambda:us-east-2:753240598075:layer:LambdaAdapterLayerArm64:30';
 
 /** Option A (2026-11-23): the Anthropic API key, a SecureString created by hand with the AWS CLI. */
 const ANTHROPIC_KEY_PARAM = '/portfolio/anthropic-api-key';
@@ -53,6 +49,32 @@ export interface AssistantSettings {
   readonly spendCapMonthlyUsd: string;
 }
 
+/** Where the API (ApiStack, deployed on its own) is reached; set both after its first deploy. */
+export interface ApiOriginSettings {
+  /** The API function URL host, ApiStack's `ApiOriginDomain` output. */
+  readonly originDomain: string;
+  /** The SSM parameter version of the origin secret CloudFront sends (api-origin.ts). */
+  readonly originSecretVersion: number;
+}
+
+/** CloudFront viewer headers the API reads at sign-in (apps/api/src/auth/adapters/inbound/http/client-location-headers.ts). */
+export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-Viewer-Country', 'CloudFront-Viewer-Country-Region', 'CloudFront-Viewer-City'] as const;
+
+/** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
+export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
+
+/** The admin shell's path pattern, never cached (FR-012, SR-04). */
+export const ADMIN_PATH_PATTERN = '/admin*';
+
+/** Next.js's RSC query parameter, a hash of the router headers; the page cache key holds it. */
+const NEXT_RSC_QUERY_PARAM = '_rsc';
+
+/** Next.js router headers that select the response variant; the page cache key holds them. */
+const NEXT_ROUTER_CACHE_KEY_HEADERS = ['rsc', 'next-router-prefetch'] as const;
+
+/** Next.js router headers that only shape an RSC response, so they reach the origin outside the page cache key. */
+const NEXT_ROUTER_UNKEYED_HEADERS = ['next-router-state-tree', 'next-router-segment-prefetch', 'next-url'] as const;
+
 export interface PortfolioStackProps extends StackProps {
   readonly assistant: AssistantSettings;
   /** Recipient of the monthly budget alerts (FR-033). */
@@ -69,6 +91,8 @@ export interface PortfolioStackProps extends StackProps {
    * reserve any because AWS keeps 10 unreserved (the whole account is then capped at 10 anyway).
    */
   readonly reservedConcurrency?: number;
+  /** Absent until the API is deployed: the distribution then has no API routes. */
+  readonly api?: ApiOriginSettings;
   /** Lambda code: a zip written by `npm run package:lambda`. Overridable for tests. */
   readonly lambdaCodePath?: string;
   /** Next.js build output `.next/static`. Overridable for tests. */
@@ -84,6 +108,7 @@ export class PortfolioStack extends Stack {
 
   constructor(scope: Construct, id: string, props: PortfolioStackProps) {
     super(scope, id, props);
+    applySiteBoundary(this);
 
     // --- T031: DynamoDB table (data-model.md) --------------------------------------------------
     this.table = new dynamodb.Table(this, 'Table', {
@@ -216,8 +241,8 @@ export class PortfolioStack extends Stack {
       defaultTtl: Duration.seconds(0),
       minTtl: Duration.seconds(0),
       maxTtl: Duration.days(365),
-      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('_rsc'),
-      headerBehavior: cloudfront.CacheHeaderBehavior.allowList('rsc', 'next-router-prefetch'),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList(NEXT_RSC_QUERY_PARAM),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList(...NEXT_ROUTER_CACHE_KEY_HEADERS),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
       enableAcceptEncodingGzip: true,
       enableAcceptEncodingBrotli: true,
@@ -228,9 +253,7 @@ export class PortfolioStack extends Stack {
       comment: 'Pages: viewer address and Next router headers (not part of the cache key)',
       headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
         'CloudFront-Viewer-Address',
-        'next-router-state-tree',
-        'next-router-segment-prefetch',
-        'next-url',
+        ...NEXT_ROUTER_UNKEYED_HEADERS,
       ),
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.none(),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
@@ -242,6 +265,20 @@ export class PortfolioStack extends Stack {
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
     });
+
+    // T063: the /admin shell is static and reads its data from the API in the browser, so the Next.js
+    // origin needs no cookie. CachingDisabled forwards nothing itself, hence the router headers here.
+    const adminOriginRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'AdminOriginRequestPolicy', {
+      comment: 'Admin shell: Next router headers and _rsc only, no cookies',
+      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
+        ...NEXT_ROUTER_CACHE_KEY_HEADERS,
+        ...NEXT_ROUTER_UNKEYED_HEADERS,
+      ),
+      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.allowList(NEXT_RSC_QUERY_PARAM),
+      cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
+    });
+
+    const apiBehaviors = props.api ? this.apiBehaviors(props.api) : {};
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: 'Mauricio portfolio',
@@ -263,6 +300,17 @@ export class PortfolioStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           compress: true,
         },
+        // The page also answers `private, no-store` (next.config.ts).
+        [ADMIN_PATH_PATTERN]: {
+          origin: lambdaOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: adminOriginRequestPolicy,
+          compress: true,
+        },
+        // Ahead of /api/*: CloudFront matches behaviors in this order.
+        ...apiBehaviors,
         '/api/*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -320,5 +368,56 @@ export class PortfolioStack extends Stack {
 
     // --- T032: budget alerts -------------------------------------------------------------------
     new MonthlyBudget(this, 'MonthlyBudget', { alertEmail: props.budgetAlertEmail });
+  }
+
+  /** T019, T020: the API behaviors, never cached, all methods, forwarding only what the API reads (FR-012, SR-04). */
+  private apiBehaviors(api: ApiOriginSettings): Record<string, cloudfront.BehaviorOptions> {
+    if (!/^[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws$/.test(api.originDomain)) {
+      throw new Error(`apiOriginDomain must be a Lambda function URL host (got ${api.originDomain})`);
+    }
+    // No origin access control: CloudFront's secret header is the API's proof of origin (open question H(b)).
+    const origin = new origins.HttpOrigin(api.originDomain, {
+      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+      customHeaders: { [ORIGIN_SECRET_HEADER]: originSecretValue(api.originSecretVersion) },
+    });
+
+    // CloudFront refuses a header in the key of a policy whose TTLs are all 0, so the maximum is 1 s;
+    // the API answers `no-store`, which CloudFront honours with a minimum TTL of 0 (research R2).
+    // Authorization is in the key because that is the only way CloudFront passes it on GET and HEAD.
+    const cachePolicy = new cloudfront.CachePolicy(this, 'ApiServerCachePolicy', {
+      comment: 'API: never cached; Authorization in the key so it reaches the API on every method',
+      minTtl: Duration.seconds(0),
+      defaultTtl: Duration.seconds(0),
+      maxTtl: Duration.seconds(1),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList('Authorization'),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+    });
+    // Never Host: the function URL answers only to its own host name. The viewer headers are set by
+    // CloudFront; the API stores them on admin sign-ins only and never logs them (FR-056).
+    const originRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'ApiServerOriginRequestPolicy', {
+      comment: 'API: session cookies, query strings and the headers the API reads',
+      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
+        'Origin',
+        'Content-Type',
+        'Accept',
+        'X-CSRF-Token',
+        'Mcp-Protocol-Version',
+        ...API_VIEWER_HEADERS,
+      ),
+      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
+      cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
+    });
+
+    const behavior: cloudfront.BehaviorOptions = {
+      origin,
+      // No redirect: a redirected POST loses its body, so plain http is refused instead.
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+      cachePolicy,
+      originRequestPolicy,
+      compress: true,
+    };
+    return Object.fromEntries(API_PATH_PATTERNS.map((pattern) => [pattern, behavior]));
   }
 }

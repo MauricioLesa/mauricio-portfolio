@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyWithoutSymlinks } from '../../../scripts/copy-without-symlinks';
+import { copyWithoutSymlinks } from '../copy-without-symlinks';
 
 const tempDirs: string[] = [];
 
@@ -70,6 +70,12 @@ describe('copyWithoutSymlinks', () => {
     expect(listEntriesExpectingNoLinks(dest).sort()).toEqual(
       ['.next/', '.next/node_modules/', 'node_modules/', 'node_modules/pkg/', 'node_modules/pkg/index.js', 'node_modules/pkg/package.json'].sort(),
     );
+  });
+
+  it('leaves out the paths skip returns true for', () => {
+    const { root, src, dest } = createProjectFixture();
+    copyWithoutSymlinks(src, dest, root, (source) => source === path.join(src, 'node_modules'));
+    expect(listEntriesExpectingNoLinks(dest).sort()).toEqual(['.next/', '.next/node_modules/']);
   });
 
   it('replaces a relative directory link so .next/server loads the package by its hashed name', () => {

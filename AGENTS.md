@@ -19,3 +19,4 @@ Do not read, print, search, copy or edit `.env`, `.env.local` or any other `.env
 - Model behaviour is tested only by evals (`apps/web/evals/cases`). E2e tests cover the UI and the plumbing and never assert on the wording of an assistant answer.
 - The fake model provider is not changed to mirror a prompt change.
 - A change is limited to what was asked; extras are proposed, not built.
+- A unit test exists only for code with logic of its own: a condition, boolean logic, arithmetic or time, a string operation or another transformation of data. Code that only calls through (a wrapper), copies fields (a mapper) or binds a class to a port gets no test of its own; security behaviour still gets a test at the request level.

@@ -1,0 +1,23 @@
+import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { ZodQueryPipe } from '../../../src/platform/http/zod-query.pipe.js';
+
+const pipe = new ZodQueryPipe(z.strictObject({ returnTo: z.string().max(5).optional() }));
+
+describe('ZodQueryPipe', () => {
+  it('returns the parsed query when it matches', () => {
+    expect(pipe.transform({ returnTo: '/a' })).toStrictEqual({ returnTo: '/a' });
+    expect(pipe.transform({})).toStrictEqual({});
+  });
+
+  it('rejects a query that does not match with invalid_query and no detail', () => {
+    try {
+      pipe.transform({ returnTo: '/a', extra: 'x' });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toStrictEqual({ error: 'invalid_query' });
+    }
+  });
+});

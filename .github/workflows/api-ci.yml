@@ -1,0 +1,76 @@
+name: API CI
+
+# The API workspace (apps/api/) has its own checks; the site's ci.yml covers apps/web. No secrets, no AWS.
+on:
+  pull_request:
+  workflow_dispatch:
+  # Deploy API (deploy-api.yml) runs these checks before it builds.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run it supersedes. The workflow name keeps a
+# Deploy API run (which calls this one) apart from a manual API CI run on the same branch.
+concurrency:
+  group: api-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: "API: lint, types, tests, build"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run --workspace apps/api typecheck
+      - run: npm run --workspace apps/api lint
+      # T057 (SR-03): the tests' log lines also go to a file. It must hold lines from the leak test's own logger
+      # and from the test app (so the search cannot pass on an empty log), and neither it nor the run's output
+      # may hold a sentinel value. The sentinels and markers are in apps/api/test/platform/logging/log-leak.test.ts.
+      - name: Test, then search the test logs for leaked secrets
+        shell: bash
+        env:
+          API_TEST_LOG_FILE: ${{ runner.temp }}/api-test-log.jsonl
+          API_TEST_OUTPUT: ${{ runner.temp }}/api-test-output.txt
+        run: |
+          npm run --workspace apps/api test 2>&1 | tee "$API_TEST_OUTPUT"
+          for marker in log_leak_check sign_in_failed; do
+            grep -q "\"msg\":\"$marker\"" "$API_TEST_LOG_FILE" || { echo "log search: no $marker line in the log file"; exit 1; }
+          done
+          if grep -l 'leak-sentinel-' "$API_TEST_LOG_FILE" "$API_TEST_OUTPUT"; then
+            echo "log search: a test secret (leak-sentinel-*) reached the log output"
+            exit 1
+          fi
+      - run: npm run --workspace apps/api build
+      # T010: the zip CDK deploys, run as Lambda would (minus the Web Adapter), from its own folder only.
+      # Not a real secret: a fixed test value, with AWS_LAMBDA_FUNCTION_NAME set so the check is on.
+      - name: Package for Lambda and smoke-test the package
+        timeout-minutes: 5
+        env:
+          SMOKE_PORT: 4100
+          SMOKE_SECRET: smoke-test-origin-secret-not-used-anywhere-else
+        run: |
+          npm run package:api-lambda
+          cd infra/.build/api
+          for private_dir in src test scripts; do
+            [[ ! -e $private_dir ]] || { echo "smoke: $private_dir/ must not be in the package"; exit 1; }
+          done
+          [[ -z $(find . -name '.env*' -print -quit) ]] || { echo "smoke: a .env file is in the package"; exit 1; }
+          [[ -x run.sh ]] || { echo "smoke: run.sh is not executable"; exit 1; }
+          PORT=$SMOKE_PORT SITE_ORIGIN=https://site.example AWS_LAMBDA_FUNCTION_NAME=smoke ORIGIN_SECRET=$SMOKE_SECRET ./run.sh &
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          status_of() { curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --retry 30 --retry-connrefused --retry-delay 1 "$@"; }
+          [[ $(status_of "http://127.0.0.1:$SMOKE_PORT/api/health") == 403 ]] || { echo "smoke: health without the origin secret must be 403"; exit 1; }
+          [[ $(status_of -H "x-origin-secret: $SMOKE_SECRET" "http://127.0.0.1:$SMOKE_PORT/api/health") == 200 ]] || { echo "smoke: health with the origin secret must be 200"; exit 1; }
+          [[ $(status_of -H "x-origin-secret: $SMOKE_SECRET" "http://127.0.0.1:$SMOKE_PORT/api/v1/placeholder") == 401 ]] || { echo "smoke: the placeholder without a credential must be 401"; exit 1; }

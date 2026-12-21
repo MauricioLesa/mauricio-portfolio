@@ -1,0 +1,75 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { CLOCK, type Clock } from '../shared/application/ports/clock.js';
+import { RANDOM_SOURCE, type RandomSource } from '../shared/application/ports/random-source.js';
+import { AuthenticateRequest } from './application/authenticate-request.js';
+import { CleanUpSessions } from './application/clean-up-sessions.js';
+import { CompleteSignIn } from './application/complete-sign-in.js';
+import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
+import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
+import { TOKEN_VERIFIER, type TokenVerifier } from './application/ports/token-verifier.js';
+import { SignOut } from './application/sign-out.js';
+import { StartSignIn } from './application/start-sign-in.js';
+import { AuthController } from './adapters/inbound/http/auth.controller.js';
+import { SessionGuard } from './adapters/inbound/http/session.guard.js';
+import { NotConfiguredIdentityProvider, NotConfiguredSessionStore, NotConfiguredTokenVerifier } from './adapters/outbound/not-configured.js';
+
+/** The adapters behind the auth ports; tests pass fakes. */
+export interface AuthPorts {
+  identityProvider: IdentityProvider;
+  tokenVerifier: TokenVerifier;
+  sessionStore: SessionStore;
+}
+
+/** Until the outbound adapters exist, every port fails closed (see not-configured.ts). */
+export function notConfiguredAuthPorts(): AuthPorts {
+  return {
+    identityProvider: new NotConfiguredIdentityProvider(),
+    tokenVerifier: new NotConfiguredTokenVerifier(),
+    sessionStore: new NotConfiguredSessionStore(),
+  };
+}
+
+/** Binds each auth port to its adapter, builds the use cases from them, and registers the global guard. */
+@Module({})
+export class AuthModule {
+  static forRoot(ports: AuthPorts): DynamicModule {
+    return {
+      module: AuthModule,
+      controllers: [AuthController],
+      providers: [
+        { provide: IDENTITY_PROVIDER, useValue: ports.identityProvider },
+        { provide: TOKEN_VERIFIER, useValue: ports.tokenVerifier },
+        { provide: SESSION_STORE, useValue: ports.sessionStore },
+        {
+          provide: StartSignIn,
+          inject: [IDENTITY_PROVIDER, RANDOM_SOURCE, CLOCK],
+          useFactory: (identity: IdentityProvider, random: RandomSource, clock: Clock) => new StartSignIn(identity, random, clock),
+        },
+        {
+          provide: CompleteSignIn,
+          inject: [IDENTITY_PROVIDER, TOKEN_VERIFIER, SESSION_STORE, RANDOM_SOURCE, CLOCK],
+          useFactory: (identity: IdentityProvider, verifier: TokenVerifier, store: SessionStore, random: RandomSource, clock: Clock) =>
+            new CompleteSignIn(identity, verifier, store, random, clock),
+        },
+        {
+          provide: AuthenticateRequest,
+          inject: [SESSION_STORE, CLOCK],
+          useFactory: (store: SessionStore, clock: Clock) => new AuthenticateRequest(store, clock),
+        },
+        {
+          provide: SignOut,
+          inject: [SESSION_STORE, CLOCK, IDENTITY_PROVIDER],
+          useFactory: (store: SessionStore, clock: Clock, identity: IdentityProvider) => new SignOut(store, clock, identity),
+        },
+        {
+          provide: CleanUpSessions,
+          inject: [SESSION_STORE, CLOCK],
+          useFactory: (store: SessionStore, clock: Clock) => new CleanUpSessions(store, clock),
+        },
+        { provide: APP_GUARD, useClass: SessionGuard },
+      ],
+      exports: [CleanUpSessions],
+    };
+  }
+}

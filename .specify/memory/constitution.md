@@ -1,5 +1,21 @@
 <!--
-Sync Impact Report
+Sync Impact Report (1.1.1, 2026-12-20)
+- Version change: 1.1.0 → 1.1.1
+- Modified sections: Technology Stack & Deployment Constraints (the API's folder is now `apps/api/`,
+  beside the site in `apps/web/`; wording only)
+- Principles: unchanged
+- Templates: no change needed
+- Deferred TODOs: none
+
+Sync Impact Report (1.1.0, 2026-12-16)
+- Version change: 1.0.0 → 1.1.0
+- Modified sections: Technology Stack & Deployment Constraints (adds NestJS for the private API in
+  `api/`, an npm workspace)
+- Principles: unchanged
+- Templates: no change needed
+- Deferred TODOs: none
+
+Sync Impact Report (1.0.0)
 - Version change: (unfilled template) → 1.0.0
 - Modified principles: all template placeholders replaced (initial adoption)
 - Added principles:
@@ -102,7 +118,8 @@ Rationale: every dependency is code to audit, update, and pay for in bundle size
 
 ## Technology Stack & Deployment Constraints
 
-- Framework: Next.js with the App Router.
+- Framework: Next.js with the App Router for the site; NestJS for the private API in `apps/api/`, an
+  npm workspace with its own lint, tests and deploy.
 - Language: TypeScript with `strict` mode enabled; disabling strictness or adding broad
   `any`/`@ts-ignore` escapes MUST be justified.
 - Validation: zod on the server.
@@ -133,4 +150,4 @@ Rationale: every dependency is code to audit, update, and pay for in bundle size
 - Every plan and every pull request review MUST verify compliance with these principles; any
   deviation MUST be written down with its justification and approved by the owner.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-11-09
+**Version**: 1.1.1 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-12-20

@@ -1,0 +1,65 @@
+import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
+import type { SessionStore } from '../../application/ports/session-store.js';
+import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
+import type { Session } from '../../domain/session.js';
+
+// Stand-ins used when the AWS auth settings are absent (local runs without AWS). The app boots, public
+// routes work, and anything needing a real port fails closed with a logged 500, never with access.
+
+/** Thrown by every not-configured port. */
+export class NotConfiguredError extends Error {
+  constructor(port: string) {
+    super(`${port}_not_configured`);
+    this.name = 'NotConfiguredError';
+  }
+}
+
+/** IdentityProvider that refuses everything. */
+export class NotConfiguredIdentityProvider implements IdentityProvider {
+  authorizationUrl(): string {
+    throw new NotConfiguredError('identity_provider');
+  }
+
+  async exchangeCode(): Promise<SignInTokens> {
+    throw new NotConfiguredError('identity_provider');
+  }
+
+  logoutUrl(): string {
+    throw new NotConfiguredError('identity_provider');
+  }
+}
+
+/** TokenVerifier that accepts no token. */
+export class NotConfiguredTokenVerifier implements TokenVerifier {
+  async verifyAccessToken(): Promise<VerifiedAccessToken> {
+    throw new NotConfiguredError('token_verifier');
+  }
+
+  async verifyIdToken(): Promise<VerifiedIdToken> {
+    throw new NotConfiguredError('token_verifier');
+  }
+}
+
+/** SessionStore with no database. */
+export class NotConfiguredSessionStore implements SessionStore {
+  async create(): Promise<void> {
+    throw new NotConfiguredError('session_store');
+  }
+
+  async findByKey(): Promise<Session | undefined> {
+    throw new NotConfiguredError('session_store');
+  }
+
+  async touch(): Promise<void> {
+    throw new NotConfiguredError('session_store');
+  }
+
+  async revoke(): Promise<boolean> {
+    throw new NotConfiguredError('session_store');
+  }
+
+  /** No database, so no history to delete. */
+  async deleteHistory(): Promise<{ sessions: number; auditEntries: number }> {
+    return { sessions: 0, auditEntries: 0 };
+  }
+}

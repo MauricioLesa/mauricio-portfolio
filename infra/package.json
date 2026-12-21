@@ -5,6 +5,8 @@
   "scripts": {
     "synth": "cdk synth",
     "diff": "cdk diff",
+    "bootstrap:site": "cdk bootstrap --app \"\" --template bootstrap/site.json",
+    "bootstrap:api": "cdk bootstrap --app \"\" --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -12,9 +14,10 @@
     "constructs": "10.8.1"
   },
   "devDependencies": {
+    "@types/node": "20.19.43",
     "aws-cdk": "2.1148.1",
+    "cdk-nag": "3.1.0",
     "tsx": "4.23.15",
-    "typescript": "5.9.3",
-    "@types/node": "20.19.43"
+    "typescript": "5.9.3"
   }
 }

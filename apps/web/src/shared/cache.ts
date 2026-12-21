@@ -17,5 +17,8 @@ export const CV_PDF_CACHE_CONTROL = `public, max-age=0, must-revalidate, s-maxag
 /** API responses depend on the request (limits, streaming answers), so they are never cached. */
 export const API_CACHE_CONTROL = 'no-store';
 
+/** The admin pages (T062): per visitor, so neither the CDN nor the browser keeps them. */
+export const ADMIN_CACHE_CONTROL = 'private, no-store';
+
 /** The Evals page (T100) shows the latest recorded run, so the CDN keeps it for 5 minutes only. */
 export const EVALS_CACHE_CONTROL = 'public, s-maxage=300';

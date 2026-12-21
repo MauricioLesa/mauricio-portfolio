@@ -1,8 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
-/apps/web/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -53,6 +52,7 @@ private/
 /apps/web/public/cv.pdf
 infra/cdk.out/
 infra/.build/
+apps/api/dist/
 test-results/
 playwright-report/
 
