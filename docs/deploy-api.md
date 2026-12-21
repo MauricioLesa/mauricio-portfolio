@@ -62,7 +62,8 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
    10, request 1000 (Service Quotas → AWS Lambda → Concurrent executions, us-east-2; a lower value is
    refused, and a Support case for a service limit increase works too). Until it is granted, deploy the API with
    `API_RESERVED_CONCURRENCY=0` (step 8): it then shares the account's 10 executions with the site,
-   so a flood of API requests can throttle the site's server. When the quota is raised, see
+   so a flood of API requests can throttle the site's server. Don't redeploy the site from `main` until
+   then: it reserves 10, and that deploy fails at a quota of 10. When the quota is raised, see
    "After the quota increase" below.
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
    screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a

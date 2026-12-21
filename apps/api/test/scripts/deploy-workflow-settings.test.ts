@@ -87,6 +87,7 @@ const BAD_VALUES: Array<[keyof typeof VALID_DEPLOY, string]> = [
   ['API_ORIGIN_SECRET_VERSION', 'v3'],
   ['API_ORIGIN_SECRET_PREVIOUS_VERSION', '2.5'],
   ['API_RESERVED_CONCURRENCY', '05'],
+  ['API_RESERVED_CONCURRENCY', '-1'],
   ['API_RESERVED_CONCURRENCY', 'five'],
   ['AWS_API_DEPLOY_ROLE_ARN', 'arn:aws:iam::12345:role/too-short-account'],
   ['AWS_REGION', 'us-east-1'],
