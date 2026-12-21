@@ -56,9 +56,12 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 `<account>` is your AWS account ID, `<site>` the site's host (the `SITE_URL` variable without
 `https://`).
 
-1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase, for example to 100. The API reserves its own executions (FR-067), and AWS keeps 10
-   unreserved, so the first API deploy waits for this.
+1. **Concurrency quota.** Check it:
+   `aws lambda get-account-settings --region us-east-2 --profile dev --query AccountLimit.ConcurrentExecutions`.
+   New accounts often have 10. AWS keeps 10 unreserved, so at 10 neither the API (5) nor the site (10)
+   can reserve any, and their deploys fail. Request 1000, the default (Service Quotas → AWS Lambda →
+   Concurrent executions, us-east-2; a lower value is refused, and a Support case for a service limit
+   increase works too). The first API deploy waits for it.
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
    screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a
    known key format and alerts on any already in the history. Nothing in the repository runs it.
@@ -112,7 +115,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
      variables `AWS_REGION=us-east-2` and the four Cognito outputs of step 7: `COGNITO_DOMAIN`,
      `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` and `COGNITO_REDIRECT_URI`;
    - repository variables `API_ORIGIN_SECRET_VERSION` (step 6's version) and
-     `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
+     `API_RESERVED_CONCURRENCY=5`. `SITE_URL` is already set for the site.
    - environment `AWS migrate API`: deployment branches `main` and `feat/api-placeholder-server`,
      yourself as required reviewer. Its secret and variables come in step 10.
 9. **Deploy.** Actions → Deploy API → Run workflow on `feat/api-placeholder-server` (or `main`), or
