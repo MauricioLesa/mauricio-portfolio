@@ -192,7 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     # The migration role trusts only this environment, and may only connect to the cluster as admin.
     # Must match API_MIGRATE_ENVIRONMENT in infra/lib/github-api-deploy-stack.ts (an infra test checks it).
-    environment: "AWS migrate API"
+    environment: "AWS migrate database"
     timeout-minutes: 15
     permissions:
       id-token: write

@@ -79,12 +79,12 @@ describe('GithubApiDeployStack with the cluster ARN (T031)', () => {
     migrateRole = roles.find(([id]) => id.startsWith('ApiMigrateRole'))![1];
   }, 60_000);
 
-  it('adds a migration role trusted only by the "AWS migrate API" environment', () => {
+  it('adds a migration role trusted only by the "AWS migrate database" environment', () => {
     const [statement] = (migrateRole.Properties.AssumeRolePolicyDocument as { Statement: Statement[] }).Statement;
     expect(statement!.Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-        'token.actions.githubusercontent.com:sub': 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS migrate API',
+        'token.actions.githubusercontent.com:sub': 'repo:MauricioLesa@176785820/mauricio-portfolio@1451953721:environment:AWS migrate database',
       },
     });
     expect(migrateRole.Properties.Path).toBe('/github-deploy-api/');

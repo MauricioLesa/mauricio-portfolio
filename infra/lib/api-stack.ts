@@ -176,7 +176,7 @@ export class ApiStack extends Stack {
     new CfnOutput(this, 'ServerFunctionName', { value: this.serverFunction.functionName });
     // The migrate job needs these three (docs/deploy-api.md); none is secret.
     new CfnOutput(this, 'ClusterArn', { value: this.cluster.attrResourceArn, description: 'Pass to GithubApiDeployStack as -c apiClusterArn=...' });
-    new CfnOutput(this, 'ClusterEndpoint', { value: this.cluster.attrEndpoint, description: 'DSQL_ENDPOINT of the "AWS migrate API" environment' });
-    new CfnOutput(this, 'ServerRoleArn', { value: role.roleArn, description: 'API_ROLE_ARN of the "AWS migrate API" environment' });
+    new CfnOutput(this, 'ClusterEndpoint', { value: this.cluster.attrEndpoint, description: 'DSQL_ENDPOINT of the "AWS migrate database" environment' });
+    new CfnOutput(this, 'ServerRoleArn', { value: role.roleArn, description: 'API_ROLE_ARN of the "AWS migrate database" environment' });
   }
 }
