@@ -135,6 +135,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
     In the `AWS migrate database` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
     `AWS_REGION=us-east-2`, `DSQL_ENDPOINT` (the `ClusterEndpoint` output) and `API_ROLE_ARN` (the
     `ServerRoleArn` output). Then re-run the failed migrate job (Re-run failed jobs).
+
 Steps 11 to 15 need this branch merged into `main` first: the site's Deploy runs only on
 `refs/heads/main`, and `main` has neither the API routes in the site's CloudFront nor the `/admin`
 page until then. Steps 1 to 10 run before that merge.
