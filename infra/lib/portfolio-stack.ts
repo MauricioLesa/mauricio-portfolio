@@ -65,8 +65,8 @@ export interface PortfolioStackProps extends StackProps {
   readonly siteUrl?: string;
   /**
    * Reserved concurrency for the server function: the cost brake from research.md R5 (default 10).
-   * 0 reserves nothing. Needed while the account's Lambda concurrency quota is 10, because AWS keeps
-   * at least 10 unreserved; at that quota the whole account is capped at 10 anyway.
+   * 0 reserves nothing: only for an account whose Lambda concurrency quota is 10, where no function can
+   * reserve any because AWS keeps 10 unreserved (the whole account is then capped at 10 anyway).
    */
   readonly reservedConcurrency?: number;
   /** Lambda code: a zip written by `npm run package:lambda`. Overridable for tests. */
