@@ -46,7 +46,7 @@ which can read the whole account.
 The templates are the one `cdk bootstrap --show-template --json` prints for the pinned CLI
 (`infra/bootstrap/base.json`), patched by `infra/lib/bootstrap-templates.ts`. After an `aws-cdk`
 upgrade, run `cd infra && npx tsx scripts/write-bootstrap-templates.ts`, review the diff and
-bootstrap both again (`npm run bootstrap:site` and `npm run bootstrap:api`, setup steps 3 and 4); `infra/test/bootstrap.test.ts` fails until the files match the patches.
+bootstrap both again (`npm run bootstrap:site` and `npm run bootstrap:api` with `-- --profile dev aws://<account>/us-east-2`, setup steps 3 and 4); `infra/test/bootstrap.test.ts` fails until the files match the patches.
 Never edit `base.json` by hand: the test checks it only through its `GeneratedBy` stamp.
 
 ## One-time setup (you, in order)
@@ -58,8 +58,8 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 
 1. **Concurrency quota.** Check it:
    `aws lambda get-account-settings --region us-east-2 --profile dev --query AccountLimit.ConcurrentExecutions`.
-   New accounts often have 10. AWS keeps 10 unreserved, so at 10 neither the API (5) nor the site (10)
-   can reserve any, and their deploys fail. Request 1000, the default (Service Quotas → AWS Lambda →
+   New accounts often have 10. AWS keeps 10 unreserved, so at 10 the API can't reserve its 5 and its
+   deploy fails (the site reserves its 10 only once `infra/cdk.json` sets no `reservedConcurrency`). Request 1000, the default (Service Quotas → AWS Lambda →
    Concurrent executions, us-east-2; a lower value is refused, and a Support case for a service limit
    increase works too). The first API deploy waits for it.
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
