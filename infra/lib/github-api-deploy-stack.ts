@@ -15,7 +15,7 @@ import { bootstrapRoleArns, GITHUB_OIDC_HOST, STS_AUDIENCE, trustedSubject } fro
 export const API_DEPLOY_ENVIRONMENT = 'AWS deploy API';
 
 /** The GitHub environment of the migrate job (required reviewer); deploy-api.yml must name the same one. */
-export const API_MIGRATE_ENVIRONMENT = 'AWS migrate API';
+export const API_MIGRATE_ENVIRONMENT = 'AWS migrate database';
 
 /** The roles' IAM path, which the site bootstrap's guardrail denies. */
 export const API_DEPLOY_ROLE_PATH = '/github-deploy-api/';

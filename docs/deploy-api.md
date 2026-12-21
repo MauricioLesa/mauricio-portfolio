@@ -13,7 +13,7 @@ The site's CloudFront sends `/api/v1/*`, `/api/auth/*`, `/api/mcp/*` and `/api/h
 4. **Approval.** The deploy job runs in the GitHub `AWS deploy API` environment and waits for you.
 5. **Deploy.** It checks its secret and variables (names only), signs in through OIDC and runs
    `cdk deploy ApiStack`.
-6. **Migrate.** A second approval, in the `AWS migrate API` environment. The job unzips the package
+6. **Migrate.** A second approval, in the `AWS migrate database` environment. The job unzips the package
    from step 3 (no checkout, no `npm install`), signs in as the migration role and runs
    `node dist/platform/db/migrate-cli.js`, which applies the steps not yet in `schema_migrations`.
    Migrations run only here: never in the API, never at request time.
@@ -118,7 +118,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
      `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` and `COGNITO_REDIRECT_URI`;
    - repository variables `API_ORIGIN_SECRET_VERSION` (step 6's version) and
      `API_RESERVED_CONCURRENCY=5`. `SITE_URL` is already set for the site.
-   - environment `AWS migrate API`: deployment branches `main` and `feat/api-placeholder-server`,
+   - environment `AWS migrate database`: deployment branches `main` and `feat/api-placeholder-server`,
      yourself as required reviewer. Its secret and variables come in step 10.
 9. **Deploy.** Actions → Deploy API → Run workflow on `feat/api-placeholder-server` (or `main`), or
    `gh workflow run deploy-api.yml --ref feat/api-placeholder-server`. Copy the `ApiOriginDomain`,
@@ -132,9 +132,14 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
     ```powershell
     npx cdk deploy --app "npx tsx bin/github-api-deploy.ts" --profile dev -c apiClusterArn=<ClusterArn>
     ```
-    In the `AWS migrate API` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
+    In the `AWS migrate database` environment add the secret `AWS_API_MIGRATE_ROLE_ARN` and the variables
     `AWS_REGION=us-east-2`, `DSQL_ENDPOINT` (the `ClusterEndpoint` output) and `API_ROLE_ARN` (the
     `ServerRoleArn` output). Then re-run the failed migrate job (Re-run failed jobs).
+
+Steps 11 to 15 need this branch merged into `main` first: the site's Deploy runs only on
+`refs/heads/main`, and `main` has neither the API routes in the site's CloudFront nor the `/admin`
+page until then. Steps 1 to 10 run before that merge.
+
 11. **Route the site.** Set the repository variable `API_ORIGIN_DOMAIN` (the `ApiOriginDomain`
     output) and run the site's Deploy. This also forwards CloudFront's viewer headers to the API
     (sign-in location, FR-056).
@@ -167,10 +172,10 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
 | `API_RESERVED_CONCURRENCY` | repository variable | `5` |
-| `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate API` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
-| `AWS_REGION` | variable, environment `AWS migrate API` | `us-east-2` |
-| `DSQL_ENDPOINT` | variable, environment `AWS migrate API` | `<cluster id>.dsql.us-east-2.on.aws` |
-| `API_ROLE_ARN` | variable, environment `AWS migrate API` | `arn:aws:iam::<account>:role/portfolio-api/portfolio-api-server` |
+| `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate database` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
+| `AWS_REGION` | variable, environment `AWS migrate database` | `us-east-2` |
+| `DSQL_ENDPOINT` | variable, environment `AWS migrate database` | `<cluster id>.dsql.us-east-2.on.aws` |
+| `API_ROLE_ARN` | variable, environment `AWS migrate database` | `arn:aws:iam::<account>:role/portfolio-api/portfolio-api-server` |
 | `API_ORIGIN_DOMAIN` | repository variable (the site's deploy) | `<id>.lambda-url.us-east-2.on.aws` |
 
 Each job checks its values in this table against their format before it does anything: the deploy job
