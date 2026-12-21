@@ -46,7 +46,7 @@ which can read the whole account.
 The templates are the one `cdk bootstrap --show-template --json` prints for the pinned CLI
 (`infra/bootstrap/base.json`), patched by `infra/lib/bootstrap-templates.ts`. After an `aws-cdk`
 upgrade, run `cd infra && npx tsx scripts/write-bootstrap-templates.ts`, review the diff and
-bootstrap both again; `infra/test/bootstrap.test.ts` fails until the files match the patches.
+bootstrap both again (`npm run bootstrap:site` and `npm run bootstrap:api` with `-- --profile dev aws://<account>/us-east-2`, setup steps 3 and 4); `infra/test/bootstrap.test.ts` fails until the files match the patches.
 Never edit `base.json` by hand: the test checks it only through its `GeneratedBy` stamp.
 
 ## One-time setup (you, in order)
@@ -56,15 +56,20 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 `<account>` is your AWS account ID, `<site>` the site's host (the `SITE_URL` variable without
 `https://`).
 
-1. **Concurrency quota.** Service Quotas → AWS Lambda → Concurrent executions (us-east-2): request
-   an increase, for example to 100. The API reserves its own executions (FR-067), and AWS keeps 10
-   unreserved, so the first API deploy waits for this.
+1. **Concurrency quota.** Check it:
+   `aws lambda get-account-settings --region us-east-2 --profile dev --query AccountLimit.ConcurrentExecutions`.
+   New accounts often have 10. AWS keeps 10 unreserved, so at 10 the API can't reserve its 5 and its
+   deploy fails (the site reserves its 10 only once `infra/cdk.json` sets no `reservedConcurrency`). Request 1000, the default (Service Quotas → AWS Lambda →
+   Concurrent executions, us-east-2; a lower value is refused, and a Support case for a service limit
+   increase works too). The first API deploy waits for it.
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
    screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a
    known key format and alerts on any already in the history. Nothing in the repository runs it.
-3. **Site bootstrap limits.** This creates the site boundary and the guardrail.
+3. **Site bootstrap limits.** This creates the site boundary and the guardrail. The two bootstrap
+   scripts tell the CLI to load no app: inside `infra/` it would otherwise build the site's app from
+   `cdk.json`, which needs the deploy settings and a built site, though a bootstrap uses neither.
    ```powershell
-   npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2
+   npm run bootstrap:site -- --profile dev aws://<account>/us-east-2
    ```
    Then run the site's Deploy once; it must still succeed. The site code puts the boundary on every
    role only once `feat/api-placeholder-server` is in `main`: until then, a site deploy that adds or
@@ -77,7 +82,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 4. **API bootstrap.** A second toolkit stack; the default one is left alone. Leave out
    `--bootstrap-customer-key`: the execution role reads the asset bucket with the AWS-managed key.
    ```powershell
-   npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2
+   npm run bootstrap:api -- --profile dev aws://<account>/us-east-2
    ```
 5. **API deploy role.** It uses the GitHub OIDC provider `GithubDeployStack` made ([deploy.md](deploy.md)).
    Copy the `ApiDeployRoleArn` output.
@@ -112,7 +117,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
      variables `AWS_REGION=us-east-2` and the four Cognito outputs of step 7: `COGNITO_DOMAIN`,
      `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` and `COGNITO_REDIRECT_URI`;
    - repository variables `API_ORIGIN_SECRET_VERSION` (step 6's version) and
-     `API_RESERVED_CONCURRENCY` (for example 5). `SITE_URL` is already set for the site.
+     `API_RESERVED_CONCURRENCY=5`. `SITE_URL` is already set for the site.
    - environment `AWS migrate API`: deployment branches `main` and `feat/api-placeholder-server`,
      yourself as required reviewer. Its secret and variables come in step 10.
 9. **Deploy.** Actions → Deploy API → Run workflow on `feat/api-placeholder-server` (or `main`), or

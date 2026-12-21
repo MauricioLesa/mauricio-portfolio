@@ -5,6 +5,8 @@
   "scripts": {
     "synth": "cdk synth",
     "diff": "cdk diff",
+    "bootstrap:site": "cdk bootstrap --app \"\" --template bootstrap/site.json",
+    "bootstrap:api": "cdk bootstrap --app \"\" --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
