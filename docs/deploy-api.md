@@ -46,7 +46,7 @@ which can read the whole account.
 The templates are the one `cdk bootstrap --show-template --json` prints for the pinned CLI
 (`infra/bootstrap/base.json`), patched by `infra/lib/bootstrap-templates.ts`. After an `aws-cdk`
 upgrade, run `cd infra && npx tsx scripts/write-bootstrap-templates.ts`, review the diff and
-bootstrap both again; `infra/test/bootstrap.test.ts` fails until the files match the patches.
+bootstrap both again (`npm run bootstrap:site` and `npm run bootstrap:api`, setup steps 3 and 4); `infra/test/bootstrap.test.ts` fails until the files match the patches.
 Never edit `base.json` by hand: the test checks it only through its `GeneratedBy` stamp.
 
 ## One-time setup (you, in order)
@@ -65,9 +65,11 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 2. **Secret scanning** (SR-12, T029). GitHub → Settings → Advanced Security (Code security on older
    screens): turn on Secret Protection, then push protection. GitHub then refuses a push that holds a
    known key format and alerts on any already in the history. Nothing in the repository runs it.
-3. **Site bootstrap limits.** This creates the site boundary and the guardrail.
+3. **Site bootstrap limits.** This creates the site boundary and the guardrail. The two bootstrap
+   scripts tell the CLI to load no app: inside `infra/` it would otherwise build the site's app from
+   `cdk.json`, which needs the deploy settings and a built site, though a bootstrap uses neither.
    ```powershell
-   npx cdk bootstrap --template bootstrap/site.json --profile dev aws://<account>/us-east-2
+   npm run bootstrap:site -- --profile dev aws://<account>/us-east-2
    ```
    Then run the site's Deploy once; it must still succeed. The site code puts the boundary on every
    role only once `feat/api-placeholder-server` is in `main`: until then, a site deploy that adds or
@@ -80,7 +82,7 @@ Every command works in PowerShell. Run them from `infra/`, signed in with
 4. **API bootstrap.** A second toolkit stack; the default one is left alone. Leave out
    `--bootstrap-customer-key`: the execution role reads the asset bucket with the AWS-managed key.
    ```powershell
-   npx cdk bootstrap --template bootstrap/api.json --qualifier papi --toolkit-stack-name CDKToolkitApi --profile dev aws://<account>/us-east-2
+   npm run bootstrap:api -- --profile dev aws://<account>/us-east-2
    ```
 5. **API deploy role.** It uses the GitHub OIDC provider `GithubDeployStack` made ([deploy.md](deploy.md)).
    Copy the `ApiDeployRoleArn` output.
