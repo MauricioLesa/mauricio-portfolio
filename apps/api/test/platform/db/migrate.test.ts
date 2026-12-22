@@ -79,6 +79,7 @@ describe('the api role (FR-052, SR-14)', () => {
   });
 
   it('cannot change the schema or the migrations record', async () => {
+    await expect(asApi('CREATE TABLE extra (id uuid)')).rejects.toMatchObject({ code: '42501' });
     await expect(asApi('DROP TABLE audit_entries')).rejects.toMatchObject({ code: '42501' });
     await expect(asApi("INSERT INTO schema_migrations VALUES ('x', now())")).rejects.toMatchObject({ code: '42501' });
   });
