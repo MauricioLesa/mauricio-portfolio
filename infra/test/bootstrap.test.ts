@@ -52,10 +52,18 @@ describe('api.json', () => {
     expect(create.Condition).toEqual({
       StringEquals: { 'iam:PermissionsBoundary': { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/boundary-for-portfolio-api' } },
     });
+    const exceptions = ['DatabaseServiceRole', 'LookUpTheServerRoleBeforeItExists'];
     const iamAllows = executionStatements(api).filter(
-      (statement) => statement.Effect === 'Allow' && statement.Sid !== 'DatabaseServiceRole' && actionsOf(statement).some((action) => action.startsWith('iam:')),
+      (statement) => statement.Effect === 'Allow' && !exceptions.includes(statement.Sid as string) && actionsOf(statement).some((action) => action.startsWith('iam:')),
     );
     for (const statement of iamAllows) expect(statement.Resource).toEqual(create.Resource);
+    // Without the path, only the look-up and the rollback's delete, and only for the server role's own name.
+    const pathless = executionStatements(api).find((statement) => statement.Sid === 'LookUpTheServerRoleBeforeItExists')!;
+    expect(pathless).toMatchObject({
+      Action: ['iam:GetRole', 'iam:DeleteRole'],
+      Resource: { 'Fn::Sub': 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/portfolio-api-server' },
+    });
+    expect(pathless.Condition).toBeUndefined();
   });
 
   it('creates and manages only DSQL clusters tagged as the API’s, never deletes one, and only DSQL’s own service role', () => {
