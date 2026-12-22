@@ -156,7 +156,7 @@ export class DrizzleSessionStore implements SessionStore {
           );
     // The API may not delete audit rows itself (SR-14); this function deletes only rows past retention.
     const result = await guarded('delete_history', () =>
-      this.db.execute<{ deleted: number }>(sql`SELECT delete_expired_audit_entries(${endedBefore.toISOString()}::timestamptz, ${MAX_ROWS_PER_DELETE}) AS deleted`),
+      this.db.execute<{ deleted: number }>(sql`SELECT count(*)::integer AS deleted FROM delete_expired_audit_entries(${endedBefore.toISOString()}::timestamptz, ${MAX_ROWS_PER_DELETE})`),
     );
     const deletedAudit = Number((result as unknown as { rows: Array<{ deleted: number }> }).rows[0]?.deleted ?? 0);
     return { sessions: deletedSessions.length, auditEntries: deletedAudit };

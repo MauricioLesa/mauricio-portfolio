@@ -75,7 +75,7 @@ describe('the api role (FR-052, SR-14)', () => {
 
   it('removes audit entries only through the retention function', async () => {
     await asApi(`INSERT INTO audit_entries (id, at, actor, session_id, action, outcome) VALUES ${AUDIT_ROW}`);
-    expect((await asApi("SELECT delete_expired_audit_entries(now(), 1000) AS deleted")).rows).toStrictEqual([{ deleted: 1 }]);
+    expect((await asApi("SELECT count(*)::integer AS deleted FROM delete_expired_audit_entries(now(), 1000)")).rows).toStrictEqual([{ deleted: 1 }]);
   });
 
   it('cannot change the schema or the migrations record', async () => {
@@ -84,27 +84,33 @@ describe('the api role (FR-052, SR-14)', () => {
   });
 });
 
-/** A DSQL stand-in that answers CREATE INDEX ASYNC with a job ID and records every statement. */
-function dsqlStandIn(jobId: unknown): { client: MigrationClient; statements: string[] } {
-  const statements: string[] = [];
+/** A DSQL stand-in that answers CREATE INDEX ASYNC with this job ID (none for an index that exists) and records every query. */
+function dsqlStandIn(jobId?: string): { client: MigrationClient; queries: Array<[string, unknown[] | undefined]> } {
+  const queries: Array<[string, unknown[] | undefined]> = [];
   const client: MigrationClient = {
-    query: async <Row>(text: string) => {
-      statements.push(text);
-      if (text.startsWith('CREATE UNIQUE INDEX ASYNC')) return { rows: [{ job_id: jobId }] as Row[] };
+    query: async <Row>(text: string, params?: unknown[]) => {
+      queries.push([text, params]);
+      if (text.startsWith('CREATE UNIQUE INDEX ASYNC')) return { rows: (jobId === undefined ? [] : [{ job_id: jobId }]) as Row[] };
       if (text.includes('indisvalid')) return { rows: [{ valid: true }] as Row[] };
       return { rows: [] as Row[] };
     },
   };
-  return { client, statements };
+  return { client, queries };
 }
 
 describe('applyMigrations on DSQL', () => {
   const indexStep = { id: '0002_index', sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS i ON t (c)', index: 'i' };
 
   it('waits for an index build with CALL, since sys.wait_for_job is a procedure', async () => {
-    const { client, statements } = dsqlStandIn('jh2gbtx4mzhgfkbimtgwn5j45y');
+    const { client, queries } = dsqlStandIn('jh2gbtx4mzhgfkbimtgwn5j45y');
     expect(await applyMigrations(client, { dialect: 'dsql', context: CONTEXT, steps: [indexStep] })).toStrictEqual(['0002_index']);
-    expect(statements).toContain('CALL sys.wait_for_job($1)');
+    expect(queries).toContainEqual(['CALL sys.wait_for_job($1)', ['jh2gbtx4mzhgfkbimtgwn5j45y']]);
+  });
+
+  it('records an index that already exists without waiting, once it is valid (a rerun)', async () => {
+    const { client, queries } = dsqlStandIn();
+    expect(await applyMigrations(client, { dialect: 'dsql', context: CONTEXT, steps: [indexStep] })).toStrictEqual(['0002_index']);
+    expect(queries.some(([text]) => text.startsWith('CALL'))).toBe(false);
   });
 
   it('names the step a database error stopped at, by its SQLSTATE only', async () => {
@@ -120,7 +126,8 @@ describe('applyMigrations on DSQL', () => {
   });
 
   it('reports our own errors by message, and a driver error outside a step by SQLSTATE', () => {
-    expect(failureMessage(new MigrationStepError('0003_x', new Error('index i is missing or invalid')))).toBe('step 0003_x failed: index i is missing or invalid');
+    expect(failureMessage(new MigrationStepError('0003_x', new Error('index i is missing')))).toBe('step 0003_x failed: index i is missing');
+    expect(failureMessage(new MigrationStepError('0003_x', null))).toBe('step 0003_x failed: unknown error');
     expect(failureMessage(Object.assign(new Error('password authentication failed'), { code: '28P01' }))).toBe('failed with code 28P01');
   });
 });

@@ -34,7 +34,8 @@ export function failureMessage(error: unknown): string {
   const step = error instanceof MigrationStepError ? `step ${error.stepId} ` : '';
   const cause = error instanceof MigrationStepError ? error.cause : error;
   const code = sqlState(cause);
-  return code !== undefined ? `${step}failed with code ${code}` : `${step}failed: ${(cause as Error).message}`;
+  if (code !== undefined) return `${step}failed with code ${code}`;
+  return `${step}failed: ${cause instanceof Error ? cause.message : 'unknown error'}`;
 }
 
 /** A step's statement for this dialect: plain PostgreSQL has no INDEX ASYNC. */
@@ -93,5 +94,7 @@ async function requireValidIndex(client: MigrationClient, name: string): Promise
     'SELECT i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1',
     [name],
   );
-  if (rows[0]?.valid !== true) throw new Error(`index ${name} is missing or invalid: drop it (DROP INDEX ${name}) and run the migrations again`);
+  if (rows[0]?.valid !== true) {
+    throw new Error(`index ${name} is missing, still building or invalid: check sys.jobs, and if its build failed drop it (DROP INDEX ${name}) and run the migrations again`);
+  }
 }
