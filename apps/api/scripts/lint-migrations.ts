@@ -5,7 +5,7 @@
  *   npm run lint:migrations          (in apps/api)
  *
  * The steps are rendered for DSQL with a placeholder role ARN and piped to the linter; nothing is written
- * to disk. It exits with the linter's code (1 when it finds errors). It does not run the SQL, so mistakes
+ * to disk. It exits with the linter's code (1 when it finds errors or warnings). It does not run the SQL, so mistakes
  * that only fail at run time (calling a procedure with SELECT, for example) are left to the tests.
  */
 import { spawnSync } from 'node:child_process';
@@ -19,7 +19,7 @@ const statements = MIGRATION_STEPS.map((step) => (typeof step.sql === 'function'
 
 // The package's own launcher picks the binary for this platform; run it with this Node, as npx would.
 const launcher = join(dirname(createRequire(import.meta.url).resolve('@aws/dsql-lint/package.json')), 'bin', 'dsql-lint');
-const result = spawnSync(process.execPath, [launcher, '-'], { input: `${statements.join(';\n\n')};\n`, stdio: ['pipe', 'inherit', 'inherit'] });
+const result = spawnSync(process.execPath, [launcher, '-'], { input: `${statements.join('\n;\n\n')}\n;\n`, stdio: ['pipe', 'inherit', 'inherit'] });
 
 if (result.error) {
   console.error(`lint-migrations: ${result.error.message}`);
