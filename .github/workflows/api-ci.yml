@@ -34,6 +34,8 @@ jobs:
       - run: npm ci
       - run: npm run --workspace apps/api typecheck
       - run: npm run --workspace apps/api lint
+      # The migration SQL against AWS's Aurora DSQL linter (apps/api/scripts/lint-migrations.ts).
+      - run: npm run --workspace apps/api lint:migrations
       # T057 (SR-03): the tests' log lines also go to a file. It must hold lines from the leak test's own logger
       # and from the test app (so the search cannot pass on an empty log), and neither it nor the run's output
       # may hold a sentinel value. The sentinels and markers are in apps/api/test/platform/logging/log-leak.test.ts.
