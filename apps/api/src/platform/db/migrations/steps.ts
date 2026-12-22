@@ -79,7 +79,8 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
       return `AWS IAM GRANT ${API_DATABASE_ROLE} TO '${apiRoleArn}'`;
     },
   },
-  { id: '0006_grant_schema_usage', sql: `GRANT USAGE ON SCHEMA public TO ${API_DATABASE_ROLE}` },
+  // No 0006: DSQL refuses grants on schema public, a system entity (0A000). Every role already has USAGE on it,
+  // as in PostgreSQL, and only admin may create objects there. The other IDs stay, since they are recorded.
   { id: '0007_grant_sessions', sql: `GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO ${API_DATABASE_ROLE}` },
   // Append-only for the API (SR-14): no UPDATE and no DELETE on audit entries.
   { id: '0008_grant_audit_entries', sql: `GRANT SELECT, INSERT ON audit_entries TO ${API_DATABASE_ROLE}` },
