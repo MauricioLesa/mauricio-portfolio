@@ -84,21 +84,17 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
   // Append-only for the API (SR-14): no UPDATE and no DELETE on audit entries.
   { id: '0008_grant_audit_entries', sql: `GRANT SELECT, INSERT ON audit_entries TO ${API_DATABASE_ROLE}` },
   // The only way the API removes audit entries: past retention by the database's own clock, whatever cutoff it passes.
+  // LANGUAGE sql, which every DSQL source supports (plpgsql is not); it returns the deleted IDs for the caller to count.
   {
     id: '0009_create_delete_expired_audit_entries',
     sql: `CREATE OR REPLACE FUNCTION delete_expired_audit_entries(cutoff timestamptz, max_rows integer)
-RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE
-  deleted integer;
-BEGIN
+RETURNS SETOF uuid LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
   DELETE FROM audit_entries WHERE id IN (
     SELECT id FROM audit_entries
     WHERE at <= LEAST(cutoff, now() - interval '${RETENTION_INTERVAL}')
     LIMIT LEAST(GREATEST(max_rows, 0), ${MAX_ROWS_PER_DELETE})
-  );
-  GET DIAGNOSTICS deleted = ROW_COUNT;
-  RETURN deleted;
-END
+  )
+  RETURNING id
 $$`,
   },
   { id: '0010_revoke_delete_function_from_public', sql: 'REVOKE ALL ON FUNCTION delete_expired_audit_entries(timestamptz, integer) FROM PUBLIC' },
