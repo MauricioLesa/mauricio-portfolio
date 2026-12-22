@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:routes": "vitest run test/auth/adapters/inbound/undeclared-routes.test.ts",
-    "package:lambda": "tsx scripts/package-lambda.ts"
+    "package:lambda": "tsx scripts/package-lambda.ts",
+    "lint:migrations": "tsx scripts/lint-migrations.ts"
   },
   "dependencies": {
     "@aws-sdk/dsql-signer": "3.1166.0",
@@ -28,6 +29,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@aws/dsql-lint": "0.2.22",
     "@electric-sql/pglite": "0.6.3",
     "@types/node": "22.20.8",
     "@types/pg": "8.23.1",
