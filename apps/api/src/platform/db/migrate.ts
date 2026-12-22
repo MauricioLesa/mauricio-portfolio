@@ -17,6 +17,26 @@ function sqlState(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** A step that failed: names the step and keeps the original error as its cause. */
+export class MigrationStepError extends Error {
+  override readonly name = 'MigrationStepError';
+
+  constructor(
+    readonly stepId: string,
+    cause: unknown,
+  ) {
+    super(`step ${stepId} failed`, { cause });
+  }
+}
+
+/** The failed step's ID, then the SQLSTATE or the message of our own errors: a driver message can quote the statement. */
+export function failureMessage(error: unknown): string {
+  const step = error instanceof MigrationStepError ? `step ${error.stepId} ` : '';
+  const cause = error instanceof MigrationStepError ? error.cause : error;
+  const code = sqlState(cause);
+  return code !== undefined ? `${step}failed with code ${code}` : `${step}failed: ${(cause as Error).message}`;
+}
+
 /** A step's statement for this dialect: plain PostgreSQL has no INDEX ASYNC. */
 function statementFor(step: MigrationStep, context: MigrationContext, dialect: MigrationDialect): string {
   const sql = typeof step.sql === 'function' ? step.sql(context) : step.sql;
@@ -38,8 +58,12 @@ export async function applyMigrations(
   const applied: string[] = [];
   for (const step of steps) {
     if (done.has(step.id)) continue;
-    if (!(step.dsqlOnly && options.dialect === 'postgres')) await runStep(client, statementFor(step, options.context, options.dialect), options.dialect);
-    if (step.index !== undefined) await requireValidIndex(client, step.index);
+    try {
+      if (!(step.dsqlOnly && options.dialect === 'postgres')) await runStep(client, statementFor(step, options.context, options.dialect), options.dialect);
+      if (step.index !== undefined) await requireValidIndex(client, step.index);
+    } catch (error) {
+      throw new MigrationStepError(step.id, error);
+    }
     await client.query('INSERT INTO schema_migrations (id, applied_at) VALUES ($1, now())', [step.id]);
     applied.push(step.id);
   }
@@ -55,8 +79,9 @@ async function runStep(client: MigrationClient, statement: string, dialect: Migr
     throw error;
   }
   // CREATE INDEX ASYNC answers with the build job's ID; the next steps may need the index, so wait for it.
+  // sys.wait_for_job is a procedure: SELECT on it fails with 42809. requireValidIndex then checks the result.
   const jobId = rows[0]?.job_id;
-  if (dialect === 'dsql' && typeof jobId === 'string') await client.query('SELECT sys.wait_for_job($1)', [jobId]);
+  if (dialect === 'dsql' && typeof jobId === 'string') await client.query('CALL sys.wait_for_job($1)', [jobId]);
 }
 
 /**

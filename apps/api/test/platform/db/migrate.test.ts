@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyMigrations } from '../../../src/platform/db/migrate.js';
+import { type MigrationClient, MigrationStepError, applyMigrations, failureMessage } from '../../../src/platform/db/migrate.js';
 import { MIGRATION_STEPS, RETENTION_INTERVAL } from '../../../src/platform/db/migrations/steps.js';
 import { HISTORY_RETENTION_MS } from '../../../src/auth/domain/session.js';
 
@@ -44,7 +44,8 @@ describe('applyMigrations', () => {
 
   it('stops, without recording the step, when an index step leaves no valid index', async () => {
     const broken = { id: '9999_broken_index', sql: 'SELECT 1', index: 'no_such_index' };
-    await expect(applyMigrations(client, { dialect: 'postgres', context: CONTEXT, steps: [broken] })).rejects.toThrow(/no_such_index/);
+    const failure = await applyMigrations(client, { dialect: 'postgres', context: CONTEXT, steps: [broken] }).catch((error: unknown) => error);
+    expect(failureMessage(failure)).toMatch(/^step 9999_broken_index failed: index no_such_index is missing/);
     expect((await client.query("SELECT id FROM schema_migrations WHERE id = '9999_broken_index'")).rows).toHaveLength(0);
   });
 
@@ -80,5 +81,46 @@ describe('the api role (FR-052, SR-14)', () => {
   it('cannot change the schema or the migrations record', async () => {
     await expect(asApi('DROP TABLE audit_entries')).rejects.toMatchObject({ code: '42501' });
     await expect(asApi("INSERT INTO schema_migrations VALUES ('x', now())")).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+/** A DSQL stand-in that answers CREATE INDEX ASYNC with a job ID and records every statement. */
+function dsqlStandIn(jobId: unknown): { client: MigrationClient; statements: string[] } {
+  const statements: string[] = [];
+  const client: MigrationClient = {
+    query: async <Row>(text: string) => {
+      statements.push(text);
+      if (text.startsWith('CREATE UNIQUE INDEX ASYNC')) return { rows: [{ job_id: jobId }] as Row[] };
+      if (text.includes('indisvalid')) return { rows: [{ valid: true }] as Row[] };
+      return { rows: [] as Row[] };
+    },
+  };
+  return { client, statements };
+}
+
+describe('applyMigrations on DSQL', () => {
+  const indexStep = { id: '0002_index', sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS i ON t (c)', index: 'i' };
+
+  it('waits for an index build with CALL, since sys.wait_for_job is a procedure', async () => {
+    const { client, statements } = dsqlStandIn('jh2gbtx4mzhgfkbimtgwn5j45y');
+    expect(await applyMigrations(client, { dialect: 'dsql', context: CONTEXT, steps: [indexStep] })).toStrictEqual(['0002_index']);
+    expect(statements).toContain('CALL sys.wait_for_job($1)');
+  });
+
+  it('names the step a database error stopped at, by its SQLSTATE only', async () => {
+    const driverError = Object.assign(new Error('"sys.wait_for_job" is a procedure'), { code: '42809' });
+    const client: MigrationClient = {
+      query: async <Row>(text: string) => {
+        if (text.startsWith('CALL')) throw driverError;
+        return dsqlStandIn('jh2gbtx4mzhgfkbimtgwn5j45y').client.query<Row>(text);
+      },
+    };
+    const failure = await applyMigrations(client, { dialect: 'dsql', context: CONTEXT, steps: [indexStep] }).catch((error: unknown) => error);
+    expect(failureMessage(failure)).toBe('step 0002_index failed with code 42809');
+  });
+
+  it('reports our own errors by message, and a driver error outside a step by SQLSTATE', () => {
+    expect(failureMessage(new MigrationStepError('0003_x', new Error('index i is missing or invalid')))).toBe('step 0003_x failed: index i is missing or invalid');
+    expect(failureMessage(Object.assign(new Error('password authentication failed'), { code: '28P01' }))).toBe('failed with code 28P01');
   });
 });
