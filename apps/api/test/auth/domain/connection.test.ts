@@ -10,6 +10,7 @@ import {
 import type { Uuid } from '../../../src/shared/domain/ids.js';
 
 const START = new Date('2026-12-23T10:00:00.000Z');
+const DAY_MS = 24 * 60 * 60_000;
 const at = (ms: number) => new Date(START.getTime() + ms);
 
 function connection(overrides: Partial<Connection> = {}): Connection {
@@ -24,6 +25,12 @@ describe('connectionState', () => {
   it('stays active until the idle timeout, then ends exactly at 30 days without use', () => {
     expect(connectionState(connection(), at(CONNECTION_IDLE_TIMEOUT_MS - 1))).toBe('active');
     expect(connectionState(connection(), at(CONNECTION_IDLE_TIMEOUT_MS))).toBe('idle_expired');
+  });
+
+  it('counts the idle timeout from the last use, not from approval', () => {
+    const usedAfterADay = connection({ lastUsedAt: at(DAY_MS) });
+    expect(connectionState(usedAfterADay, at(CONNECTION_IDLE_TIMEOUT_MS))).toBe('active');
+    expect(connectionState(usedAfterADay, at(DAY_MS + CONNECTION_IDLE_TIMEOUT_MS))).toBe('idle_expired');
   });
 
   it('ends exactly 90 days after approval, however recently it was used', () => {

@@ -23,7 +23,7 @@ export function roleFromGroups(groups: readonly string[]): Role | undefined {
   return groups.includes(ADMIN_GROUP) ? 'admin' : undefined;
 }
 
-/** The only permissions an approved agent connection may hold; never placeholder, token or salary ones. */
+/** The only permissions an approved agent connection may hold. */
 export const AGENT_PERMISSIONS: readonly Permission[] = ['kanban:read', 'kanban:write'];
 
 /** The requested permissions an agent may be granted: unknown and duplicate ones dropped, write bringing read with it. */
