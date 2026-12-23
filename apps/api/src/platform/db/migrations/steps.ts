@@ -124,7 +124,8 @@ $$`,
     sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS connections_grant_id_unique ON connections (grant_id)',
     index: 'connections_grant_id_unique',
   },
-  // The OAuth server's records (codes, tokens, grants). An ID can be the token itself, so only its hash is kept.
+  // The OAuth server's records (codes, tokens, grants). An ID can be the token itself, so the key holds only its hash
+  // and the adapter must leave the ID out of the stored payload.
   {
     id: '0014_create_oauth_records',
     sql: `CREATE TABLE IF NOT EXISTS oauth_records (
@@ -153,7 +154,7 @@ $$`,
     sql: 'CREATE INDEX ASYNC IF NOT EXISTS oauth_records_expires_at ON oauth_records (expires_at)',
     index: 'oauth_records_expires_at',
   },
-  // DELETE on connections is for the history cleanup only, as for sessions.
+  // DELETE on connections is meant for a history cleanup, as for sessions.
   { id: '0018_grant_connections', sql: `GRANT SELECT, INSERT, UPDATE, DELETE ON connections TO ${API_DATABASE_ROLE}` },
   { id: '0019_grant_oauth_records', sql: `GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_records TO ${API_DATABASE_ROLE}` },
 ];

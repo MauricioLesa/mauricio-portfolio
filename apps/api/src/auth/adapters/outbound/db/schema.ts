@@ -53,7 +53,7 @@ export const connections = pgTable('connections', {
   revokedAt: time('revoked_at'),
 });
 
-/** The OAuth server's records by kind; the ID is kept only as its hash, because it can be the token itself. */
+/** The OAuth server's records by kind, keyed by the hash of the ID, which can be the token itself; the payload must not hold the ID. */
 export const oauthRecords = pgTable(
   'oauth_records',
   {
