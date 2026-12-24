@@ -1,10 +1,11 @@
 import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { Adapter, AdapterPayload } from 'oidc-provider';
+import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
 import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import type { Clock } from '../../../../shared/application/ports/clock.js';
 import { withConflictRetry } from '../../../application/conflict-retry.js';
 import { SessionConflictError } from '../../../application/ports/session-store.js';
-import { type Database, errorCode, hashKey, SERIALIZATION_FAILURE } from './drizzle-session-store.js';
+import { type Database, hashKey } from './drizzle-session-store.js';
 import { oauthRecords } from './schema.js';
 
 /** A store failure that carries only the operation and the SQLSTATE code, never the query or its parameters. */
@@ -23,16 +24,13 @@ export class OAuthRecordRejectedError extends Error {
   }
 }
 
-/** A concurrent insert of the same key, as PostgreSQL reports it. */
-const UNIQUE_VIOLATION = '23505';
-
 /** Runs one query, turning a conflict into SessionConflictError (so withConflictRetry retries it) and anything else into OAuthRecordStoreError. */
 async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     const code = errorCode(error);
-    if (code === SERIALIZATION_FAILURE || code === UNIQUE_VIOLATION) throw new SessionConflictError();
+    if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
     throw new OAuthRecordStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
   }
 }
@@ -62,7 +60,7 @@ export class DrizzleOAuthRecordStore implements Adapter {
       expiresAt: typeof expiresIn === 'number' ? new Date(now.getTime() + expiresIn * 1000) : null,
     };
     // Read, then insert or update, in one transaction rather than INSERT ... ON CONFLICT, whose support in DSQL
-    // isn't established. Two writers of one new ID: DSQL fails the loser with 40001, PostgreSQL with 23505; both retry.
+    // isn't established. Two writers of one new ID: DSQL fails the loser with 40001, which is retried.
     const written = await withConflictRetry(() =>
       guarded('upsert', () =>
         this.db.transaction(async (tx) => {
