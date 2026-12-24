@@ -15,7 +15,7 @@ import { auditEntries, sessions } from './schema.js';
 export type Database = PgDatabase<PgQueryResultHKT>;
 
 /** DSQL's optimistic-concurrency conflict. */
-const SERIALIZATION_FAILURE = '40001';
+export const SERIALIZATION_FAILURE = '40001';
 
 /** A store failure that carries only the operation and the SQLSTATE code: never the query, its parameters or the driver message. */
 export class SessionStoreError extends Error {
@@ -26,7 +26,7 @@ export class SessionStoreError extends Error {
 }
 
 /** The SHA-256 of the cookie's session key, in hex; the key itself is never stored (FR-027). */
-function hashKey(sessionKey: string): string {
+export function hashKey(sessionKey: string): string {
   return createHash('sha256').update(sessionKey, 'utf8').digest('hex');
 }
 
@@ -36,7 +36,7 @@ function locationRow(location: ClientLocation) {
 }
 
 /** The PostgreSQL error code of a driver error, also when Drizzle wrapped it. */
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   for (let current = error; current instanceof Error || (typeof current === 'object' && current !== null); ) {
     const code = (current as { code?: unknown }).code;
     if (typeof code === 'string') return code;
