@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DrizzleOAuthRecordStore } from '../../../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
 import type { Database } from '../../../../src/auth/adapters/outbound/db/drizzle-session-store.js';
 import { applyMigrations } from '../../../../src/platform/db/migrate.js';
+import { MAX_ROWS_PER_DELETE } from '../../../../src/platform/db/migrations/steps.js';
 
 const START = new Date('2026-12-24T10:00:00.000Z');
 const TOKEN = 'plaintext-token-id-0123456789';
@@ -92,6 +93,20 @@ describe('DrizzleOAuthRecordStore', () => {
     expect(await store('AccessToken').find('token-a')).toBeUndefined();
     expect(await store('AccessToken').find('token-b')).toBeDefined();
     expect(await store('RefreshToken').find('token-c')).toBeDefined();
+  });
+
+  it('accepts exactly one of two concurrent replay entries for one new ID', async () => {
+    const entry = () => store('ReplayDetection').upsert('replay-hash', { jti: 'replay-hash' }, 60);
+    const results = await Promise.allSettled([entry(), entry()]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  });
+
+  it('revokes a grant with more records than one delete batch holds', async () => {
+    await client.exec(`INSERT INTO oauth_records (kind, id_hash, payload, grant_id)
+      SELECT 'AccessToken', 'hash-' || n, '{}', 'grant-1' FROM generate_series(1, ${MAX_ROWS_PER_DELETE + 1}) AS n`);
+    await store('AccessToken').upsert('token-b', { jti: 'token-b', grantId: 'grant-2' }, 60);
+    await store('AccessToken').revokeByGrantId('grant-1');
+    expect((await storedRows()).map((row) => row.grant_id)).toStrictEqual(['grant-2']);
   });
 
   it('refuses device-code lookups, which this API does not support', async () => {

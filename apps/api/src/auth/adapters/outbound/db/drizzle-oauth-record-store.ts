@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { Adapter, AdapterPayload } from 'oidc-provider';
 import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import type { Clock } from '../../../../shared/application/ports/clock.js';
@@ -23,13 +23,16 @@ export class OAuthRecordRejectedError extends Error {
   }
 }
 
+/** A concurrent insert of the same key, as PostgreSQL reports it. */
+const UNIQUE_VIOLATION = '23505';
+
 /** Runs one query, turning a conflict into SessionConflictError (so withConflictRetry retries it) and anything else into OAuthRecordStoreError. */
 async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     const code = errorCode(error);
-    if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
+    if (code === SERIALIZATION_FAILURE || code === UNIQUE_VIOLATION) throw new SessionConflictError();
     throw new OAuthRecordStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
   }
 }
@@ -58,19 +61,24 @@ export class DrizzleOAuthRecordStore implements Adapter {
       uid: this.kind === 'Session' ? (payload.uid ?? null) : null,
       expiresAt: typeof expiresIn === 'number' ? new Date(now.getTime() + expiresIn * 1000) : null,
     };
-    const row = { kind: this.kind, idHash: hashKey(id), ...changes };
-    const replaceable = this.kind === 'ReplayDetection' ? this.expired(now) : undefined;
+    // Read, then insert or update, in one transaction rather than INSERT ... ON CONFLICT, whose support in DSQL
+    // isn't established. Two writers of one new ID: DSQL fails the loser with 40001, PostgreSQL with 23505; both retry.
     const written = await withConflictRetry(() =>
       guarded('upsert', () =>
-        this.db
-          .insert(oauthRecords)
-          .values(row)
-          .onConflictDoUpdate({ target: [oauthRecords.kind, oauthRecords.idHash], set: changes, where: replaceable })
-          .returning({ kind: oauthRecords.kind }),
+        this.db.transaction(async (tx) => {
+          const [existing] = await tx.select({ expiresAt: oauthRecords.expiresAt }).from(oauthRecords).where(this.byId(id)).limit(1);
+          if (existing === undefined) {
+            await tx.insert(oauthRecords).values({ kind: this.kind, idHash: hashKey(id), ...changes });
+            return true;
+          }
+          // A replay entry that is still live is the replay itself.
+          if (this.kind === 'ReplayDetection' && (existing.expiresAt === null || existing.expiresAt > now)) return false;
+          await tx.update(oauthRecords).set(changes).where(this.byId(id));
+          return true;
+        }),
       ),
     );
-    // A replay entry that is still live is the replay itself.
-    if (written.length === 0) throw new OAuthRecordRejectedError('replay_detected');
+    if (!written) throw new OAuthRecordRejectedError('replay_detected');
   }
 
   async find(id: string): Promise<AdapterPayload | undefined> {
@@ -137,7 +145,7 @@ export class DrizzleOAuthRecordStore implements Adapter {
     if (this.kind === 'Interaction') {
       // returnTo ends with the Interaction's ID, which is also its cookie; session.cookie is the Session's ID.
       if (typeof rest.returnTo === 'string' && rest.returnTo.endsWith(`/${id}`)) rest.returnTo = rest.returnTo.slice(0, -id.length);
-      if (rest.session !== undefined) delete rest.session.cookie;
+      if (typeof rest.session === 'object' && rest.session !== null) delete rest.session.cookie;
     }
     return rest;
   }
@@ -159,10 +167,6 @@ export class DrizzleOAuthRecordStore implements Adapter {
   /** Not expired by our clock; a record saved without a lifetime never expires. */
   private live(now: Date) {
     return or(isNull(oauthRecords.expiresAt), gt(oauthRecords.expiresAt, now));
-  }
-
-  private expired(now: Date) {
-    return lte(oauthRecords.expiresAt, now);
   }
 }
 
