@@ -2,8 +2,11 @@ name: Claude review
 
 # Not on synchronize: each review has a usage cost, so new pushes don't re-run it.
 on:
+  # Only pull requests into main: a feature's small pull requests go into an epic branch, and the epic's
+  # pull request to main gets one review of the whole feature.
   pull_request:
     types: [opened, ready_for_review, reopened]
+    branches: [main]
   workflow_dispatch:
     inputs:
       pr_number:
