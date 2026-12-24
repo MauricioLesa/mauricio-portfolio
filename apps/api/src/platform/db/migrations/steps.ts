@@ -103,4 +103,58 @@ $$`,
     id: '0011_grant_delete_function',
     sql: `GRANT EXECUTE ON FUNCTION delete_expired_audit_entries(timestamptz, integer) TO ${API_DATABASE_ROLE}`,
   },
+  // Apps the admin approved; permissions is a space-separated list, since DSQL has no array columns.
+  {
+    id: '0012_create_connections',
+    sql: `CREATE TABLE IF NOT EXISTS connections (
+  id uuid PRIMARY KEY,
+  grant_id text NOT NULL,
+  client_id text NOT NULL,
+  client_name text NOT NULL,
+  user_sub text NOT NULL,
+  permissions text NOT NULL,
+  created_at timestamptz NOT NULL,
+  last_used_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz
+)`,
+  },
+  {
+    id: '0013_create_connections_grant_id_index',
+    sql: 'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS connections_grant_id_unique ON connections (grant_id)',
+    index: 'connections_grant_id_unique',
+  },
+  // The OAuth server's records (codes, tokens, grants). An ID can be the token itself, so the key holds only its hash
+  // and the adapter must leave the ID out of the stored payload.
+  {
+    id: '0014_create_oauth_records',
+    sql: `CREATE TABLE IF NOT EXISTS oauth_records (
+  kind text NOT NULL,
+  id_hash text NOT NULL,
+  payload text NOT NULL,
+  grant_id text,
+  uid text,
+  expires_at timestamptz,
+  consumed_at timestamptz,
+  PRIMARY KEY (kind, id_hash)
+)`,
+  },
+  {
+    id: '0015_create_oauth_records_grant_id_index',
+    sql: 'CREATE INDEX ASYNC IF NOT EXISTS oauth_records_grant_id ON oauth_records (grant_id)',
+    index: 'oauth_records_grant_id',
+  },
+  {
+    id: '0016_create_oauth_records_uid_index',
+    sql: 'CREATE INDEX ASYNC IF NOT EXISTS oauth_records_uid ON oauth_records (uid)',
+    index: 'oauth_records_uid',
+  },
+  {
+    id: '0017_create_oauth_records_expires_at_index',
+    sql: 'CREATE INDEX ASYNC IF NOT EXISTS oauth_records_expires_at ON oauth_records (expires_at)',
+    index: 'oauth_records_expires_at',
+  },
+  // DELETE on connections is meant for a history cleanup, as for sessions.
+  { id: '0018_grant_connections', sql: `GRANT SELECT, INSERT, UPDATE, DELETE ON connections TO ${API_DATABASE_ROLE}` },
+  { id: '0019_grant_oauth_records', sql: `GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_records TO ${API_DATABASE_ROLE}` },
 ];

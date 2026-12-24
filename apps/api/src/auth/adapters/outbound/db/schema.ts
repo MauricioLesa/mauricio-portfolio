@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -38,3 +38,37 @@ export const auditEntries = pgTable('audit_entries', {
   outcome: text('outcome').notNull(),
   ...locationColumns(),
 });
+
+/** Apps the admin approved; permissions is a space-separated list. */
+export const connections = pgTable('connections', {
+  id: uuid('id').primaryKey(),
+  grantId: text('grant_id').notNull().unique(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  userSub: text('user_sub').notNull(),
+  permissions: text('permissions').notNull(),
+  createdAt: time('created_at').notNull(),
+  lastUsedAt: time('last_used_at').notNull(),
+  expiresAt: time('expires_at').notNull(),
+  revokedAt: time('revoked_at'),
+});
+
+/** The OAuth server's records by kind, keyed by the hash of the ID, which can be the token itself; the payload must not hold the ID. */
+export const oauthRecords = pgTable(
+  'oauth_records',
+  {
+    kind: text('kind').notNull(),
+    idHash: text('id_hash').notNull(),
+    payload: text('payload').notNull(),
+    grantId: text('grant_id'),
+    uid: text('uid'),
+    expiresAt: time('expires_at'),
+    consumedAt: time('consumed_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.idHash] }),
+    index('oauth_records_grant_id').on(table.grantId),
+    index('oauth_records_uid').on(table.uid),
+    index('oauth_records_expires_at').on(table.expiresAt),
+  ],
+);

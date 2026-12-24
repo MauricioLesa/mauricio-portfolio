@@ -78,6 +78,15 @@ describe('the api role (FR-052, SR-14)', () => {
     expect((await asApi("SELECT count(*)::integer AS deleted FROM delete_expired_audit_entries(now(), 1000)")).rows).toStrictEqual([{ deleted: 1 }]);
   });
 
+  it('reads, writes and deletes connections and OAuth records', async () => {
+    await asApi("INSERT INTO connections VALUES ('00000000-0000-4000-8000-000000000003', 'grant', 'client', 'Claude Code', 'sub', 'kanban:read', now(), now(), now(), NULL)");
+    await asApi("INSERT INTO oauth_records (kind, id_hash, payload, grant_id) VALUES ('AccessToken', 'hash', '{}', 'grant')");
+    await asApi("UPDATE oauth_records SET consumed_at = now() WHERE grant_id = 'grant'");
+    await asApi('UPDATE connections SET revoked_at = now()');
+    await asApi("DELETE FROM oauth_records WHERE grant_id = 'grant'");
+    await asApi('DELETE FROM connections');
+  });
+
   it('cannot change the schema or the migrations record', async () => {
     await expect(asApi('CREATE TABLE extra (id uuid)')).rejects.toMatchObject({ code: '42501' });
     await expect(asApi('DROP TABLE audit_entries')).rejects.toMatchObject({ code: '42501' });
