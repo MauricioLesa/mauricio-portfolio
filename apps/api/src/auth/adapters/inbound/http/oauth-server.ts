@@ -70,6 +70,8 @@ export function createOAuthServer(options: OAuthServerOptions) {
       userinfo: { enabled: false },
       rpInitiatedLogout: { enabled: false },
       revocation: { enabled: true },
+      // On by default, but the API checks no proof of possession, so a bound token would be accepted as a plain bearer.
+      dPoP: { enabled: false },
       clientIdMetadataDocument: {
         enabled: true,
         ack: 'draft-03',

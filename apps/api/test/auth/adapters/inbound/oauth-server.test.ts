@@ -112,6 +112,8 @@ describe('OAuth server', () => {
     expect(metadata.response_types_supported).toStrictEqual(['code']);
     expect(metadata.code_challenge_methods_supported).toStrictEqual(['S256']);
     expect(metadata).toHaveProperty('revocation_endpoint');
+    // Tokens are plain bearers: no proof-of-possession binding is offered, since the API would not check it.
+    expect(metadata).not.toHaveProperty('dpop_signing_alg_values_supported');
     for (const endpoint of ['userinfo_endpoint', 'introspection_endpoint', 'registration_endpoint', 'device_authorization_endpoint']) {
       expect(metadata).not.toHaveProperty(endpoint);
     }
