@@ -9,6 +9,8 @@ import { AGENT_PERMISSIONS } from '../../../domain/permissions.js';
 export const OAUTH_SERVER_PATH = '/api/auth/oauth';
 /** The one resource tokens are issued for: the MCP endpoint. */
 export const MCP_RESOURCE_PATH = '/api/mcp/workspace';
+/** Where the API answers an approval; the signed interaction cookie is scoped here so only this browser can answer. */
+export const CONNECT_PATH = '/api/auth/connect';
 /** The only client ID metadata document the server fetches: Claude Code's. */
 export const CLAUDE_CODE_CLIENT_ID = 'https://claude.ai/oauth/claude-code-client-metadata';
 /** The pre-registered public client for Codex. */
@@ -40,7 +42,8 @@ export function createOAuthServer(options: OAuthServerOptions) {
   const provider = new Provider(`${siteOrigin}${OAUTH_SERVER_PATH}`, {
     adapter: options.adapter,
     jwks: settings.jwks as Configuration['jwks'],
-    cookies: { keys: [...settings.cookieKeys] },
+    // The interaction cookie would otherwise be scoped to the page's path, which the approval routes never receive.
+    cookies: { keys: [...settings.cookieKeys], short: { path: CONNECT_PATH } },
     clients: [
       {
         client_id: CODEX_CLIENT_ID,
