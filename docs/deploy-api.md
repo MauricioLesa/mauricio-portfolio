@@ -172,6 +172,8 @@ page until then. Steps 1 to 10 run before that merge.
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
 | `API_RESERVED_CONCURRENCY` | repository variable | `5` |
+| `OAUTH_JWKS_VERSION` | repository variable, optional ([OAuth keys](#the-oauth-servers-keys)) | `1` |
+| `OAUTH_COOKIE_KEYS_VERSION` | repository variable, optional, with the one above | `1` |
 | `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate database` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
 | `AWS_REGION` | variable, environment `AWS migrate database` | `us-east-2` |
 | `DSQL_ENDPOINT` | variable, environment `AWS migrate database` | `<cluster id>.dsql.us-east-2.on.aws` |
@@ -229,6 +231,43 @@ Four steps, with no refused request (research R14):
 3. Once that deploy has succeeded, run the site's Deploy. CloudFront now sends n+1. Until then, run
    no site deploy: both read the same variable.
 4. Clear `API_ORIGIN_SECRET_PREVIOUS_VERSION` and run Deploy API again.
+
+## The OAuth server's keys
+
+The OAuth server that agents sign in through (`/api/auth/oauth`) stays off until both keys are set,
+and it also needs the Cognito settings and the database. Like the origin secret, each key is a plain
+String parameter, read by the version you set. Each command prints only the parameter's version.
+
+1. **API bootstrap again** (setup step 4), once: its deploy role can now read the two parameters.
+2. **Signing key.** This needs PowerShell 7.3 or later, because Windows PowerShell 5.1 drops the
+   quotes inside the value (check with `$PSVersionTable.PSVersion`). Node makes a P-256 private key,
+   and the value goes straight to SSM:
+   ```powershell
+   $jwks = node -e "const c = require('node:crypto'); const key = c.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }); process.stdout.write(JSON.stringify({ keys: [{ ...key, kid: c.randomUUID(), alg: 'ES256', use: 'sig' }] }))"
+   aws ssm put-parameter --name /portfolio-api/oauth-jwks --type String --value $jwks --profile dev --region us-east-2
+   Remove-Variable jwks
+   ```
+3. **Cookie key.**
+   ```powershell
+   $bytes = [byte[]]::new(48); [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   aws ssm put-parameter --name /portfolio-api/oauth-cookie-keys --type String --value ([Convert]::ToBase64String($bytes)) --profile dev --region us-east-2
+   Remove-Variable bytes
+   ```
+4. Set the repository variables `OAUTH_JWKS_VERSION` and `OAUTH_COOKIE_KEYS_VERSION` to the two
+   versions, and run Deploy API. The deploy job refuses one without the other.
+
+**Rotating.** Each rotation is a new version and a deploy with the new version number:
+- Cookie keys: put the new key first and keep the newest old one, so cookies already set still verify:
+  ```powershell
+  $old = aws ssm get-parameter --name /portfolio-api/oauth-cookie-keys --query Parameter.Value --output text --profile dev --region us-east-2
+  $bytes = [byte[]]::new(48); [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  aws ssm put-parameter --name /portfolio-api/oauth-cookie-keys --type String --overwrite --value ('{0},{1}' -f [Convert]::ToBase64String($bytes), ($old -split ',')[0]) --profile dev --region us-east-2
+  Remove-Variable old, bytes
+  ```
+- Signing key: run step 2 again with `--overwrite`. Tokens are opaque, so no client holds a
+  signature made with the old key.
+
+To turn the server off, clear both variables and run Deploy API.
 
 ## Rollback
 

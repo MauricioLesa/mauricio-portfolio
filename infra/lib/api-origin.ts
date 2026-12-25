@@ -21,10 +21,15 @@ export function parseSecretVersion(name: string, value: string | undefined): num
 }
 
 /**
- * The secret's value at one version, as a CloudFormation dynamic reference that is resolved at deploy
- * time: the template holds only the reference. A pinned version makes a rotation a template change.
+ * An SSM String parameter's value at one version, as a CloudFormation dynamic reference that is resolved
+ * at deploy time: the template holds only the reference. A pinned version makes a rotation a template change.
  */
-export function originSecretValue(version: number): string {
+export function pinnedParameterValue(name: string, version: number): string {
   // Not ssm.StringParameter.valueForStringParameter: it reuses the first version asked for in a stack.
-  return new CfnDynamicReference(CfnDynamicReferenceService.SSM, `${ORIGIN_SECRET_PARAM}:${version}`).toString();
+  return new CfnDynamicReference(CfnDynamicReferenceService.SSM, `${name}:${version}`).toString();
+}
+
+/** The origin secret's value at one version. */
+export function originSecretValue(version: number): string {
+  return pinnedParameterValue(ORIGIN_SECRET_PARAM, version);
 }

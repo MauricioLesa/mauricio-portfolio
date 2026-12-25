@@ -94,6 +94,17 @@ describe('api.json', () => {
     expect(readVersion.Resource).toEqual(expect.arrayContaining(resolve.Resource as unknown[]));
   });
 
+  it('lets both roles read the OAuth keys, and the site neither read nor change them', () => {
+    const keys = ['/portfolio-api/oauth-jwks', '/portfolio-api/oauth-cookie-keys'].map((name) => ({
+      'Fn::Sub': `arn:\${AWS::Partition}:ssm:\${AWS::Region}:\${AWS::AccountId}:parameter${name}`,
+    }));
+    expect(deployStatements(api).find((statement) => statement.Sid === 'ReadVersion')!.Resource).toEqual(expect.arrayContaining(keys));
+    const apiParameters = { 'Fn::Sub': 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/portfolio-api/*' };
+    expect(executionStatements(api).find((statement) => statement.Sid === 'ApiParameters')).toMatchObject({ Effect: 'Allow', Action: 'ssm:*', Resource: apiParameters });
+    expect(executionStatements(site).find((statement) => statement.Sid === 'NoApiParameters')).toMatchObject({ Effect: 'Deny', Action: 'ssm:*', Resource: apiParameters });
+    expect(JSON.stringify(deployStatements(site))).not.toContain('/portfolio-api/');
+  });
+
   it('creates the boundary before the execution role', () => {
     expect(api.Resources.BoundaryForPortfolioApi!.Properties.ManagedPolicyName).toBe('boundary-for-portfolio-api');
     expect((api.Resources.CloudFormationExecutionRole as Record<string, unknown>).DependsOn).toBe('BoundaryForPortfolioApi');
