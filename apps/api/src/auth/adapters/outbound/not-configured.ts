@@ -105,6 +105,14 @@ export class NotConfiguredConnectionStore implements ConnectionStore {
   async touch(): Promise<void> {
     throw new NotConfiguredError('connection_store');
   }
+
+  async list(): Promise<Connection[]> {
+    throw new NotConfiguredError('connection_store');
+  }
+
+  async revoke(): Promise<{ grantId: string } | undefined> {
+    throw new NotConfiguredError('connection_store');
+  }
 }
 
 /** AppTokens while the OAuth server is off: no token exists, so every app is refused with 401. */

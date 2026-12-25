@@ -15,4 +15,11 @@ export interface ConnectionStore {
   findByGrantId(grantId: string): Promise<Connection | undefined>;
   /** Writes last use. */
   touch(connectionId: Uuid, lastUsedAt: Date): Promise<void>;
+  /** Every stored connection, newest first. */
+  list(): Promise<Connection[]>;
+  /**
+   * Marks the connection revoked with its audit row, unless it already was (no second row). Returns its grant id,
+   * so the caller can delete the grant, or undefined when there is no such connection.
+   */
+  revoke(connectionId: Uuid, audit: AuditEntry): Promise<{ grantId: string } | undefined>;
 }

@@ -26,6 +26,21 @@ export class InMemoryConnectionStore implements ConnectionStore {
     return this.connections.get(grantId);
   }
 
+  async list(): Promise<Connection[]> {
+    return [...this.connections.values()].reverse();
+  }
+
+  async revoke(connectionId: Uuid, audit: AuditEntry): Promise<{ grantId: string } | undefined> {
+    const entry = [...this.connections].find(([, connection]) => connection.id === connectionId);
+    if (entry === undefined) return undefined;
+    const [grantId, connection] = entry;
+    if (connection.revokedAt === null) {
+      this.connections.set(grantId, { ...connection, revokedAt: audit.at });
+      this.audit.push(audit);
+    }
+    return { grantId };
+  }
+
   async touch(connectionId: Uuid, lastUsedAt: Date): Promise<void> {
     if (this.conflictOnTouch) throw new SessionConflictError();
     this.touches += 1;

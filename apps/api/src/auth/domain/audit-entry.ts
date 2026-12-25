@@ -3,11 +3,11 @@ import { type ClientLocation, UNKNOWN_LOCATION } from './client-location.js';
 import type { Session } from './session.js';
 
 /** The actions written to the audit log (data-model.md). */
-export type AuditAction = 'sign_in' | 'sign_out' | 'session_revoked' | 'connection_approved' | 'connection_refused';
+export type AuditAction = 'sign_in' | 'sign_out' | 'session_revoked' | 'connection_approved' | 'connection_refused' | 'connection_revoked';
 
 /**
  * How an audited action ended (data-model.md):
- * - `ok`: a sign-in, sign-out, approval or refusal that completed;
+ * - `ok`: a sign-in, sign-out, approval, refusal or revocation that completed;
  * - `replaced`: a session revoked because the same browser signed in again.
  */
 export type AuditOutcome = 'ok' | 'replaced';

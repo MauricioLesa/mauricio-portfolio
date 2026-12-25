@@ -8,6 +8,7 @@ import { AuthenticateRequest } from './application/authenticate-request.js';
 import { CleanUpSessions } from './application/clean-up-sessions.js';
 import { CompleteSignIn } from './application/complete-sign-in.js';
 import { ConnectionApproval } from './application/connection-approval.js';
+import { ManageConnections } from './application/manage-connections.js';
 import { APP_TOKENS, type AppTokens } from './application/ports/app-tokens.js';
 import { APPROVAL_REQUESTS, type ApprovalRequests } from './application/ports/approval-requests.js';
 import { CONNECTION_STORE, type ConnectionStore } from './application/ports/connection-store.js';
@@ -19,6 +20,7 @@ import { SignOut } from './application/sign-out.js';
 import { StartSignIn } from './application/start-sign-in.js';
 import { AuthController } from './adapters/inbound/http/auth.controller.js';
 import { ConnectController } from './adapters/inbound/http/connect.controller.js';
+import { ConnectionsController } from './adapters/inbound/http/connections.controller.js';
 import { MCP_RESOURCE_PATH } from './adapters/inbound/http/oauth-server.js';
 import { SessionGuard } from './adapters/inbound/http/session.guard.js';
 import {
@@ -60,7 +62,7 @@ export class AuthModule {
   static forRoot(ports: AuthPorts): DynamicModule {
     return {
       module: AuthModule,
-      controllers: [AuthController, ConnectController],
+      controllers: [AuthController, ConnectController, ConnectionsController],
       providers: [
         { provide: IDENTITY_PROVIDER, useValue: ports.identityProvider },
         { provide: TOKEN_VERIFIER, useValue: ports.tokenVerifier },
@@ -68,6 +70,11 @@ export class AuthModule {
         { provide: CONNECTION_STORE, useValue: ports.connectionStore },
         { provide: APPROVAL_REQUESTS, useValue: ports.approvalRequests ?? new NoApprovalRequests() },
         { provide: APP_TOKENS, useValue: ports.appTokens ?? new NoAppTokens() },
+        {
+          provide: ManageConnections,
+          inject: [CONNECTION_STORE, APP_TOKENS, CLOCK],
+          useFactory: (connections: ConnectionStore, tokens: AppTokens, clock: Clock) => new ManageConnections(connections, tokens, clock),
+        },
         {
           provide: AuthenticateApp,
           inject: [APP_TOKENS, CONNECTION_STORE, CLOCK, APP_CONFIG],

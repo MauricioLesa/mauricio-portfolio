@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
 import { withConflictRetry } from '../../../application/conflict-retry.js';
 import type { ConnectionStore } from '../../../application/ports/connection-store.js';
@@ -31,6 +31,9 @@ function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
     }
   });
 }
+
+/** The most connections the list shows; one admin approves a handful of apps, and cleanup deletes ended ones. */
+const MAX_LISTED = 200;
 
 /** A stored row as a Connection; a permission the code no longer knows is dropped rather than trusted. */
 function connectionOf(row: typeof connections.$inferSelect): Connection {
@@ -88,5 +91,25 @@ export class DrizzleConnectionStore implements ConnectionStore {
     await guarded('touch', async () => {
       await this.db.update(connections).set({ lastUsedAt }).where(eq(connections.id, connectionId));
     });
+  }
+
+  async list(): Promise<Connection[]> {
+    const rows = await guarded('list', () => this.db.select().from(connections).orderBy(desc(connections.createdAt)).limit(MAX_LISTED));
+    return rows.map(connectionOf);
+  }
+
+  async revoke(connectionId: Uuid, audit: AuditEntry): Promise<{ grantId: string } | undefined> {
+    return guarded('revoke', () =>
+      this.db.transaction(async (tx) => {
+        const [row] = await tx.select({ grantId: connections.grantId, revokedAt: connections.revokedAt }).from(connections).where(eq(connections.id, connectionId)).limit(1);
+        if (row === undefined) return undefined;
+        // Revoking again writes nothing, but still returns the grant so a failed grant deletion can be retried.
+        if (row.revokedAt === null) {
+          await tx.update(connections).set({ revokedAt: audit.at }).where(eq(connections.id, connectionId));
+          await tx.insert(auditEntries).values(auditRow(audit));
+        }
+        return { grantId: row.grantId };
+      }),
+    );
   }
 }

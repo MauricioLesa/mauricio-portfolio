@@ -100,4 +100,23 @@ describe('DrizzleConnectionStore', () => {
     expect((await store.findByGrantId('grant-1'))?.permissions).toStrictEqual(['kanban:read']);
     expect(await store.findByGrantId('grant-2')).toBeUndefined();
   });
+
+  it('revokes once with its audit row, and returns the grant every time', async () => {
+    const store = new DrizzleConnectionStore(db);
+    await store.create(approved());
+    const audit = auditEntry('connection_revoked', SESSION, 'ok', NOW, LOCATION);
+    expect(await store.revoke(connection.id, audit)).toStrictEqual({ grantId: 'grant-1' });
+    expect(await store.revoke(connection.id, { ...audit, at: new Date(NOW.getTime() + 60_000) })).toStrictEqual({ grantId: 'grant-1' });
+    expect(await rows('connections')).toMatchObject([{ revoked_at: NOW }]);
+    expect((await rows('audit_entries')).map((row) => row.action)).toStrictEqual(['connection_approved', 'connection_revoked']);
+    expect(await store.revoke('11111111-1111-4111-8111-111111111111' as Uuid, audit)).toBeUndefined();
+  });
+
+  it('keeps the connection unrevoked when its audit row fails', async () => {
+    const store = new DrizzleConnectionStore(db);
+    await store.create(approved());
+    const audit = { ...auditEntry('connection_revoked', SESSION, 'ok', NOW, LOCATION), actor: null as unknown as string };
+    await expect(store.revoke(connection.id, audit)).rejects.toThrow('connection_store_revoke_failed_23502');
+    expect(await rows('connections')).toMatchObject([{ revoked_at: null }]);
+  });
 });
