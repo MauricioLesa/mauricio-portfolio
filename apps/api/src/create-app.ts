@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { createCleanUpTrigger } from './auth/adapters/inbound/http/clean-up-trigger.middleware.js';
+import { createOAuthDiscovery } from './auth/adapters/inbound/http/oauth-discovery.js';
 import { createOAuthServer, OAUTH_SERVER_PATH } from './auth/adapters/inbound/http/oauth-server.js';
 import { awsAuthPorts } from './auth/adapters/outbound/aws-auth-ports.js';
 import { CleanUpSessions } from './auth/application/clean-up-sessions.js';
@@ -47,6 +48,7 @@ export async function createApp(config: AppConfig, overrides: AppOverrides = {})
     const { siteOrigin, oauthServer: settings } = config;
     const { handler } = createOAuthServer({ siteOrigin, settings, adapter: authPorts.oauthRecords, logger });
     app.use(OAUTH_SERVER_PATH, handler);
+    app.use(createOAuthDiscovery(siteOrigin, handler));
   }
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useGlobalFilters(new ErrorFilter(logger));
