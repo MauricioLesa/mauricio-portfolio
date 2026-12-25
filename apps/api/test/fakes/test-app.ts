@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { OAuthRecordAdapter } from '../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
 import type { AppConfig } from '../../src/config/config.js';
 import { createApp } from '../../src/create-app.js';
 import { JsonLogger } from '../../src/platform/logging/logger.js';
@@ -25,14 +26,14 @@ export function setCookies(response: Response): Map<string, string> {
 }
 
 /** Starts the real app on a free port with fake auth adapters, and offers a full sign-in over HTTP. */
-export async function startTestApp(config: AppConfig = TEST_CONFIG) {
+export async function startTestApp(config: AppConfig = TEST_CONFIG, oauthRecords?: OAuthRecordAdapter) {
   const logLines: string[] = [];
   const identityProvider = new FakeIdentityProvider();
   const tokenVerifier = new FakeTokenVerifier();
   const sessionStore = new InMemorySessionStore();
   const app: NestExpressApplication = await createApp(config, {
     logger: new JsonLogger('info', recordingLineWriter(logLines)),
-    authPorts: { identityProvider, tokenVerifier, sessionStore },
+    authPorts: { identityProvider, tokenVerifier, sessionStore, ...(oauthRecords ? { oauthRecords } : {}) },
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();

@@ -5,6 +5,8 @@ import type { AuthPorts } from '../../auth.module.js';
 import { SIGNED_OUT_PATH } from '../../domain/return-to.js';
 import { CognitoIdentityProvider } from './cognito/cognito-identity-provider.js';
 import { JoseTokenVerifier } from './cognito/jose-token-verifier.js';
+import { SystemClock } from '../../../shared/adapters/system-clock.js';
+import { oauthRecordAdapter } from './db/drizzle-oauth-record-store.js';
 import { DrizzleSessionStore } from './db/drizzle-session-store.js';
 
 /** The real auth adapters: Cognito, jose and DSQL. Builds clients only; nothing connects until first use. */
@@ -22,5 +24,6 @@ export function awsAuthPorts(settings: AwsAuthSettings, logger: JsonLogger): Aut
     }),
     tokenVerifier: new JoseTokenVerifier({ issuer: settings.cognitoIssuer, clientId: settings.cognitoClientId }),
     sessionStore: new DrizzleSessionStore(database.db),
+    oauthRecords: oauthRecordAdapter(database.db, new SystemClock()),
   };
 }

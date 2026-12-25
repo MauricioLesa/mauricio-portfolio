@@ -168,7 +168,10 @@ export class DrizzleOAuthRecordStore implements Adapter {
   }
 }
 
+/** Builds the store for one oidc-provider model, such as RefreshToken. */
+export type OAuthRecordAdapter = (kind: string) => Adapter;
+
 /** The adapter factory oidc-provider takes: one store per record kind, over one database and clock. */
-export function oauthRecordAdapter(db: Database, clock: Clock): (kind: string) => Adapter {
+export function oauthRecordAdapter(db: Database, clock: Clock): OAuthRecordAdapter {
   return (kind) => new DrizzleOAuthRecordStore(db, clock, kind);
 }

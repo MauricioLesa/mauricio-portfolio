@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { createCleanUpTrigger } from './auth/adapters/inbound/http/clean-up-trigger.middleware.js';
+import { createOAuthServer, OAUTH_SERVER_PATH } from './auth/adapters/inbound/http/oauth-server.js';
 import { awsAuthPorts } from './auth/adapters/outbound/aws-auth-ports.js';
 import { CleanUpSessions } from './auth/application/clean-up-sessions.js';
 import { type AuthPorts, notConfiguredAuthPorts } from './auth/auth.module.js';
@@ -29,7 +30,8 @@ export interface AppOverrides {
 /** Builds the Nest app with the settings shared by the server and the tests. No CORS is enabled. */
 export async function createApp(config: AppConfig, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
   const logger = overrides.logger ?? new JsonLogger(config.logLevel);
-  const module = AppModule.forRoot(config, logger, overrides.authPorts ?? defaultAuthPorts(config, logger));
+  const authPorts = overrides.authPorts ?? defaultAuthPorts(config, logger);
+  const module = AppModule.forRoot(config, logger, authPorts);
   // rawBody keeps each JSON body's bytes (at most 100 KB) for the placeholder echo's byte count (T068).
   const app = await NestFactory.create<NestExpressApplication>(module, { bodyParser: false, rawBody: true, logger });
   app.disable('x-powered-by');
@@ -40,6 +42,12 @@ export async function createApp(config: AppConfig, overrides: AppOverrides = {})
   app.use(createOriginSecretCheck(config.originSecrets));
   // Only requests that came through CloudFront start the hourly history cleanup.
   app.use(createCleanUpTrigger(app.get(CleanUpSessions), logger));
+  // Off unless its keys and its storage are both there; its routes then fall through to the 404.
+  if (config.oauthServer && authPorts.oauthRecords) {
+    const { siteOrigin, oauthServer: settings } = config;
+    const { handler } = createOAuthServer({ siteOrigin, settings, adapter: authPorts.oauthRecords, logger });
+    app.use(OAUTH_SERVER_PATH, handler);
+  }
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useGlobalFilters(new ErrorFilter(logger));
   app.setGlobalPrefix('api');
