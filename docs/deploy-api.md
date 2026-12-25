@@ -269,6 +269,37 @@ String parameter, read by the version you set. Each command prints only the para
 
 To turn the server off, clear both variables and run Deploy API.
 
+## Turning app sign-in on
+
+App sign-in is the OAuth server, the approval page `/admin/connect/<id>`, the connected apps list on
+`/admin`, and app tokens on `/api/mcp/*`. Once its code is on `main`, in this order, from `infra/`
+and signed in with `aws sso login --profile dev`:
+
+1. **API bootstrap again**, so the API's deploy role may read the two key parameters:
+   `npm run bootstrap:api -- --profile dev aws://<account>/us-east-2`.
+   Check: `aws cloudformation describe-stacks --stack-name CDKToolkitApi --query "Stacks[0].StackStatus" --profile dev --region us-east-2`
+   prints `UPDATE_COMPLETE`.
+2. **The two keys**, steps 2 and 3 of [the OAuth server's keys](#the-oauth-servers-keys). Each command prints only
+   the parameter's version; write both down.
+   Check, without printing either value:
+   `aws ssm get-parameters --names /portfolio-api/oauth-jwks /portfolio-api/oauth-cookie-keys --query "Parameters[].[Name,Version]" --output text --profile dev --region us-east-2`
+   lists both names with the versions you wrote down.
+3. **The two variables**: set the repository variables `OAUTH_JWKS_VERSION` and `OAUTH_COOKIE_KEYS_VERSION` to
+   those versions. Check: `gh variable list` shows both.
+4. **Deploy API**, and approve its migrate job. No migration step is new: steps `0012` to `0019` (the
+   `connections` and `oauth_records` tables and the API role's rights on them) are already on `main`, so
+   the job applies them if no earlier run has, and otherwise finds nothing to do.
+   Check: `curl.exe -s https://<site>/api/auth/oauth/jwks` answers a key set with `"kty":"EC"`, and
+   `curl.exe -si -X POST https://<site>/api/mcp/placeholder` answers 401 with a `WWW-Authenticate: Bearer resource_metadata=…` header.
+5. **The site's Deploy**, which routes the `/.well-known/` metadata addresses to the API.
+   Check: `curl.exe -s https://<site>/.well-known/oauth-protected-resource/api/mcp/workspace` answers the
+   resource's metadata, `curl.exe -s https://<site>/.well-known/oauth-authorization-server/api/auth/oauth`
+   answers the server's, with `"issuer":"https://<site>/api/auth/oauth"`, and `/admin` shows "Connected apps"
+   with no app connected.
+
+To turn it off again, clear the two variables and run Deploy API: the approval routes then answer 404
+and every app token 401.
+
 ## Rollback
 
 Revert the change on the branch and run Deploy API again. With the workflow broken, deploy from
@@ -289,8 +320,8 @@ Leave out the four `cognito…` values only to deploy with sign-in failing close
   in as the database role `api`, which can't change the schema, update or delete audit entries.
 - **A new migration:** add a step at the end of `apps/api/src/platform/db/migrations/steps.ts`, one
   statement, safe to run twice, and never edit or reorder an applied one. Run Deploy API.
-- **Retention:** ended sessions and audit entries are deleted 30 days after they end (FR-056), by
-  the API itself at most once an hour.
+- **Retention:** ended sessions, ended app connections and audit entries are deleted 30 days after
+  they end (FR-056), and the OAuth server's records once they expire, by the API itself at most once an hour.
 - **Backups** (FR-057): DSQL keeps the data across three Availability Zones; point-in-time recovery
   is off (stage 2 holds only sessions and their audit log). The cluster has deletion protection and
   is retained if `ApiStack` is deleted. To delete it: turn deletion protection off in the console,
