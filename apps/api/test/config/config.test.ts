@@ -115,4 +115,34 @@ describe('loadConfig', () => {
       expect(configError({ ...REQUIRED, ...AWS, [key]: value })).toContain(key);
     });
   });
+
+  describe('OAuth server settings', () => {
+    const KEY = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'private-part-4b1d' };
+    const OAUTH = { OAUTH_JWKS: JSON.stringify({ keys: [KEY] }), OAUTH_COOKIE_KEYS: 'cookie-key-0123456789abcdef0123456789,cookie-key-older-0123456789abcdef01234' };
+
+    it('reads both together, and leaves the server off when neither is set', () => {
+      expect(loadConfig({ ...REQUIRED, ...OAUTH }).oauthServer).toStrictEqual({
+        jwks: { keys: [KEY] },
+        cookieKeys: ['cookie-key-0123456789abcdef0123456789', 'cookie-key-older-0123456789abcdef01234'],
+      });
+      expect(loadConfig(REQUIRED).oauthServer).toBeUndefined();
+    });
+
+    it('names the missing one when only one is set', () => {
+      expect(configError({ ...REQUIRED, OAUTH_JWKS: OAUTH.OAUTH_JWKS })).toContain('OAUTH_COOKIE_KEYS');
+      expect(configError({ ...REQUIRED, OAUTH_COOKIE_KEYS: OAUTH.OAUTH_COOKIE_KEYS })).toContain('OAUTH_JWKS');
+    });
+
+    it.each([
+      ['OAUTH_JWKS', 'not json 4b1d'],
+      ['OAUTH_JWKS', JSON.stringify({ keys: [] })],
+      ['OAUTH_JWKS', JSON.stringify({ keys: [{ ...KEY, d: undefined }] })],
+      ['OAUTH_JWKS', JSON.stringify({ keys: [{ ...KEY, kty: 'RSA' }] })],
+      ['OAUTH_COOKIE_KEYS', 'short-4b1d'],
+    ])('refuses an invalid %s without printing it', (key, value) => {
+      const message = configError({ ...REQUIRED, ...OAUTH, [key]: value });
+      expect(message).toContain(key);
+      expect(message).not.toContain('4b1d');
+    });
+  });
 });
