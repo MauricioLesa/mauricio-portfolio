@@ -22,4 +22,9 @@ export interface ConnectionStore {
    * so the caller can delete the grant, or undefined when there is no such connection.
    */
   revoke(connectionId: Uuid, audit: AuditEntry): Promise<{ grantId: string } | undefined>;
+  /**
+   * Deletes connections revoked or past their absolute end at or before `endedBefore`, or last used at or before
+   * `idleSince`, at most one batch per call. Never an active one. Returns how many were deleted.
+   */
+  deleteHistory(endedBefore: Date, idleSince: Date): Promise<number>;
 }

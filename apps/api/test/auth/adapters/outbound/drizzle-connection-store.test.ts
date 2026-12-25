@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DrizzleConnectionStore } from '../../../../src/auth/adapters/outbound/db/drizzle-connection-store.js';
 import type { Database } from '../../../../src/auth/adapters/outbound/db/drizzle-session-store.js';
 import { auditEntry } from '../../../../src/auth/domain/audit-entry.js';
-import { newConnection } from '../../../../src/auth/domain/connection.js';
+import { connectionHistoryCutoff, newConnection } from '../../../../src/auth/domain/connection.js';
 import type { Uuid } from '../../../../src/shared/domain/ids.js';
 import { applyMigrations } from '../../../../src/platform/db/migrate.js';
 
@@ -110,6 +110,22 @@ describe('DrizzleConnectionStore', () => {
     expect(await rows('connections')).toMatchObject([{ revoked_at: NOW }]);
     expect((await rows('audit_entries')).map((row) => row.action)).toStrictEqual(['connection_approved', 'connection_revoked']);
     expect(await store.revoke('11111111-1111-4111-8111-111111111111' as Uuid, audit)).toBeUndefined();
+  });
+
+  it('deletes connections 30 days after they ended, revoked, past their end or idle, and never an active one', async () => {
+    const store = new DrizzleConnectionStore(db);
+    const DAY = 24 * 60 * 60_000;
+    const at = (days: number) => new Date(NOW.getTime() + days * DAY);
+    const variants = { active: {}, revoked: { revokedAt: at(-31) }, expired: { expiresAt: at(-31) }, idle: { lastUsedAt: at(-61) } };
+    let index = 0;
+    for (const [grantId, changes] of Object.entries(variants)) {
+      index += 1;
+      const id = `00000000-0000-4000-8000-00000000000${index}` as Uuid;
+      await store.create({ connection: { ...connection, id, ...changes }, grantId, audit: approved().audit });
+    }
+    const { endedBefore, idleSince } = connectionHistoryCutoff(NOW);
+    expect(await store.deleteHistory(endedBefore, idleSince)).toBe(3);
+    expect((await rows('connections')).map((row) => row.grant_id)).toStrictEqual(['active']);
   });
 
   it('keeps the connection unrevoked when its audit row fails', async () => {

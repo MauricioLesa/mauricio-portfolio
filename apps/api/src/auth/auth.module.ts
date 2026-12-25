@@ -13,6 +13,7 @@ import { APP_TOKENS, type AppTokens } from './application/ports/app-tokens.js';
 import { APPROVAL_REQUESTS, type ApprovalRequests } from './application/ports/approval-requests.js';
 import { CONNECTION_STORE, type ConnectionStore } from './application/ports/connection-store.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
+import { OAUTH_RECORD_HISTORY, type OAuthRecordHistory } from './application/ports/oauth-record-history.js';
 import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
 import { TOKEN_VERIFIER, type TokenVerifier } from './application/ports/token-verifier.js';
 import type { OAuthRecordAdapter } from './adapters/outbound/db/drizzle-oauth-record-store.js';
@@ -26,6 +27,7 @@ import { SessionGuard } from './adapters/inbound/http/session.guard.js';
 import {
   NoAppTokens,
   NoApprovalRequests,
+  NoOAuthRecordHistory,
   NotConfiguredConnectionStore,
   NotConfiguredIdentityProvider,
   NotConfiguredSessionStore,
@@ -40,6 +42,8 @@ export interface AuthPorts {
   connectionStore: ConnectionStore;
   /** The OAuth server's storage; without it the server is not mounted. */
   oauthRecords?: OAuthRecordAdapter;
+  /** Cleanup of the OAuth server's storage; set together with oauthRecords. */
+  oauthRecordHistory?: OAuthRecordHistory;
   /** The OAuth server's pending sign-ins; createApp sets it when it mounts the server. */
   approvalRequests?: ApprovalRequests;
   /** The OAuth server's tokens; createApp sets it when it mounts the server. */
@@ -70,6 +74,7 @@ export class AuthModule {
         { provide: CONNECTION_STORE, useValue: ports.connectionStore },
         { provide: APPROVAL_REQUESTS, useValue: ports.approvalRequests ?? new NoApprovalRequests() },
         { provide: APP_TOKENS, useValue: ports.appTokens ?? new NoAppTokens() },
+        { provide: OAUTH_RECORD_HISTORY, useValue: ports.oauthRecordHistory ?? new NoOAuthRecordHistory() },
         {
           provide: ManageConnections,
           inject: [CONNECTION_STORE, APP_TOKENS, CLOCK],
@@ -110,8 +115,9 @@ export class AuthModule {
         },
         {
           provide: CleanUpSessions,
-          inject: [SESSION_STORE, CLOCK],
-          useFactory: (store: SessionStore, clock: Clock) => new CleanUpSessions(store, clock),
+          inject: [SESSION_STORE, CONNECTION_STORE, OAUTH_RECORD_HISTORY, CLOCK],
+          useFactory: (store: SessionStore, connections: ConnectionStore, oauthRecords: OAuthRecordHistory, clock: Clock) =>
+            new CleanUpSessions(store, connections, oauthRecords, clock),
         },
         { provide: APP_GUARD, useClass: SessionGuard },
       ],

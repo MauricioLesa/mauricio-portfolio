@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DrizzleOAuthRecordStore } from '../../../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
+import { DrizzleOAuthRecordHistory, DrizzleOAuthRecordStore } from '../../../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
 import type { Database } from '../../../../src/auth/adapters/outbound/db/drizzle-session-store.js';
 import { applyMigrations } from '../../../../src/platform/db/migrate.js';
 import { MAX_ROWS_PER_DELETE } from '../../../../src/platform/db/migrations/steps.js';
@@ -111,5 +111,28 @@ describe('DrizzleOAuthRecordStore', () => {
 
   it('refuses device-code lookups, which this API does not support', async () => {
     await expect(store('DeviceCode').findByUserCode()).rejects.toThrow('oauth_record_device_flow_unsupported');
+  });
+});
+
+describe('DrizzleOAuthRecordHistory', () => {
+  it('deletes only expired records: never a live one, a consumed one still live, or one without a lifetime', async () => {
+    await store('AccessToken').upsert('expired', { jti: 'expired' }, 60);
+    await store('AuthorizationCode').upsert('consumed', { jti: 'consumed' }, 120);
+    await store('AuthorizationCode').consume('consumed');
+    await store('RefreshToken').upsert('live', { jti: 'live' }, 120);
+    await store('Client').upsert('client', { client_id: 'client' });
+    const history = new DrizzleOAuthRecordHistory(db);
+    expect(await history.deleteExpired(minutesLater(0.99))).toBe(0);
+    expect(await history.deleteExpired(minutesLater(1))).toBe(1);
+    expect((await storedRows()).map((row) => row.kind).sort()).toStrictEqual(['AuthorizationCode', 'Client', 'RefreshToken']);
+    expect(await history.deleteExpired(minutesLater(10 * 24 * 60))).toBe(2);
+    expect((await storedRows()).map((row) => row.kind)).toStrictEqual(['Client']);
+  });
+
+  it('deletes at most one batch per call', async () => {
+    for (let index = 0; index <= MAX_ROWS_PER_DELETE; index += 1) await client.query(`INSERT INTO oauth_records (kind, id_hash, payload, expires_at) VALUES ('AccessToken', 'h${index}', '{}', '2026-01-01T00:00:00Z')`);
+    const history = new DrizzleOAuthRecordHistory(db);
+    expect(await history.deleteExpired(START)).toBe(MAX_ROWS_PER_DELETE);
+    expect(await history.deleteExpired(START)).toBe(1);
   });
 });

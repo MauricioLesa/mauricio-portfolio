@@ -28,7 +28,8 @@ export function authFixture() {
   const completeSignIn = new CompleteSignIn(identityProvider, tokenVerifier, sessions, random, clock);
   const authenticateRequest = new AuthenticateRequest(sessions, clock);
   const signOut = new SignOut(sessions, clock, identityProvider);
-  const cleanUpSessions = new CleanUpSessions(sessions, clock);
+  const oauthRecordHistory = { expiredDeletes: [] as Date[], deleteExpired: async (now: Date) => (oauthRecordHistory.expiredDeletes.push(now), 0) };
+  const cleanUpSessions = new CleanUpSessions(sessions, connections, oauthRecordHistory, clock);
   let codes = 0;
 
   /** Runs login and callback for the admin; returns the new session key. */
@@ -41,5 +42,5 @@ export function authFixture() {
     return result.sessionKey;
   }
 
-  return { clock, random, identityProvider, tokenVerifier, sessions, connections, appTokens, authenticateApp, startSignIn, completeSignIn, authenticateRequest, signOut, cleanUpSessions, signInAdmin };
+  return { clock, random, identityProvider, tokenVerifier, sessions, connections, appTokens, authenticateApp, oauthRecordHistory, startSignIn, completeSignIn, authenticateRequest, signOut, cleanUpSessions, signInAdmin };
 }

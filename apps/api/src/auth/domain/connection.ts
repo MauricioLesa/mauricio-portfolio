@@ -1,5 +1,6 @@
 import type { Uuid } from '../../shared/domain/ids.js';
 import { AGENT_PERMISSIONS, type Permission } from './permissions.js';
+import { HISTORY_RETENTION_MS } from './session.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -54,6 +55,15 @@ export function isLastUsedSaveDue(connection: Connection, now: Date): boolean {
 /** When the connection ends if it is not used again: its absolute end, or the idle timeout after its last use. */
 export function connectionEndsAt(connection: Connection): Date {
   return new Date(Math.min(connection.expiresAt.getTime(), connection.lastUsedAt.getTime() + CONNECTION_IDLE_TIMEOUT_MS));
+}
+
+/**
+ * The cutoffs of connection cleanup, with the sessions' retention: connections that ended at or before `endedBefore`
+ * go. An idle one ended an idle timeout after its last use, so it ended before the cutoff when last used at or before `idleSince`.
+ */
+export function connectionHistoryCutoff(now: Date): { endedBefore: Date; idleSince: Date } {
+  const endedBefore = new Date(now.getTime() - HISTORY_RETENTION_MS);
+  return { endedBefore, idleSince: new Date(endedBefore.getTime() - CONNECTION_IDLE_TIMEOUT_MS) };
 }
 
 /** True when the permission was granted and is still one an agent may hold. */

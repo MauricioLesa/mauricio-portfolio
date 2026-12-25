@@ -41,6 +41,15 @@ export class InMemoryConnectionStore implements ConnectionStore {
     return { grantId };
   }
 
+  async deleteHistory(endedBefore: Date, idleSince: Date): Promise<number> {
+    let deleted = 0;
+    for (const [grantId, c] of this.connections) {
+      const ended = (c.revokedAt !== null && c.revokedAt <= endedBefore) || c.expiresAt <= endedBefore || c.lastUsedAt <= idleSince;
+      if (ended && this.connections.delete(grantId)) deleted += 1;
+    }
+    return deleted;
+  }
+
   async touch(connectionId: Uuid, lastUsedAt: Date): Promise<void> {
     if (this.conflictOnTouch) throw new SessionConflictError();
     this.touches += 1;

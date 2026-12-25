@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SessionConflictError } from '../../../src/auth/application/ports/session-store.js';
+import { auditEntry } from '../../../src/auth/domain/audit-entry.js';
+import { newConnection } from '../../../src/auth/domain/connection.js';
+import type { Uuid } from '../../../src/shared/domain/ids.js';
 import { authFixture } from '../../fakes/auth-fixture.js';
+
+const SESSION_ID = '6f1c2c1e-8a4b-4c55-9d9e-2f6a1b0c3d4e' as Uuid;
 
 const DAY_MINUTES = 24 * 60;
 
@@ -12,12 +17,27 @@ describe('CleanUpSessions', () => {
 
     clock.advanceMinutes(30 * DAY_MINUTES - 1);
     const active = await signInAdmin();
-    expect(await cleanUpSessions.execute()).toStrictEqual({ ran: true, sessions: 0, auditEntries: 0 });
+    expect(await cleanUpSessions.execute()).toStrictEqual({ ran: true, sessions: 0, auditEntries: 0, connections: 0, oauthRecords: 0 });
 
     clock.advanceMinutes(60);
-    expect(await cleanUpSessions.execute()).toStrictEqual({ ran: true, sessions: 1, auditEntries: 2 });
+    expect(await cleanUpSessions.execute()).toStrictEqual({ ran: true, sessions: 1, auditEntries: 2, connections: 0, oauthRecords: 0 });
     expect([...sessions.sessions.keys()]).toStrictEqual([active]);
     expect(sessions.audit.map((entry) => entry.action)).toStrictEqual(['sign_in']);
+  });
+
+  it('deletes a connection 30 days after it ended, never an active one, and asks for expired OAuth records as of now', async () => {
+    const { cleanUpSessions, clock, connections, oauthRecordHistory } = authFixture();
+    const approved = (id: string) => newConnection({ id: id as Uuid, clientId: 'codex', clientName: 'Codex', userSub: 'admin-sub', permissions: ['kanban:read'] }, clock.now());
+    const audit = auditEntry('connection_approved', { id: SESSION_ID, userSub: 'admin-sub' }, 'ok', clock.now());
+    await connections.create({ connection: { ...approved('00000000-0000-4000-8000-000000000001'), revokedAt: clock.now() }, grantId: 'revoked', audit });
+    clock.advanceMinutes(30 * DAY_MINUTES - 1);
+    await connections.create({ connection: approved('00000000-0000-4000-8000-000000000002'), grantId: 'active', audit });
+    expect(await cleanUpSessions.execute()).toMatchObject({ connections: 0 });
+
+    clock.advanceMinutes(60);
+    expect(await cleanUpSessions.execute()).toMatchObject({ connections: 1 });
+    expect([...connections.connections.keys()]).toStrictEqual(['active']);
+    expect(oauthRecordHistory.expiredDeletes.at(-1)).toStrictEqual(clock.now());
   });
 
   it('runs at most once an hour', async () => {

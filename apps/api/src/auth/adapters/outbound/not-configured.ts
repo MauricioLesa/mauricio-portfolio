@@ -1,6 +1,7 @@
 import type { AppToken, AppTokens } from '../../application/ports/app-tokens.js';
 import type { ApprovalRequest, ApprovalRequests } from '../../application/ports/approval-requests.js';
 import type { ConnectionStore } from '../../application/ports/connection-store.js';
+import type { OAuthRecordHistory } from '../../application/ports/oauth-record-history.js';
 import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
 import type { SessionStore } from '../../application/ports/session-store.js';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
@@ -112,6 +113,18 @@ export class NotConfiguredConnectionStore implements ConnectionStore {
 
   async revoke(): Promise<{ grantId: string } | undefined> {
     throw new NotConfiguredError('connection_store');
+  }
+
+  /** No database, so no history to delete. */
+  async deleteHistory(): Promise<number> {
+    return 0;
+  }
+}
+
+/** OAuthRecordHistory while the OAuth server is off: it stored nothing, so nothing is deleted. */
+export class NoOAuthRecordHistory implements OAuthRecordHistory {
+  async deleteExpired(): Promise<number> {
+    return 0;
   }
 }
 

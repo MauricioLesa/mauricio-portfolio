@@ -1,5 +1,6 @@
-import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { Adapter, AdapterPayload } from 'oidc-provider';
+import type { OAuthRecordHistory } from '../../../application/ports/oauth-record-history.js';
 import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
 import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import type { Clock } from '../../../../shared/application/ports/clock.js';
@@ -165,6 +166,28 @@ export class DrizzleOAuthRecordStore implements Adapter {
   /** Not expired by our clock; a record saved without a lifetime never expires. */
   private live(now: Date) {
     return or(isNull(oauthRecords.expiresAt), gt(oauthRecords.expiresAt, now));
+  }
+}
+
+/** Cleanup of `oauth_records`: deletes only records whose lifetime has ended. */
+export class DrizzleOAuthRecordHistory implements OAuthRecordHistory {
+  constructor(private readonly db: Database) {}
+
+  async deleteExpired(now: Date): Promise<number> {
+    // A record without a lifetime never expires, so it is never deleted here.
+    const expired = and(isNotNull(oauthRecords.expiresAt), lte(oauthRecords.expiresAt, now));
+    const batch = await guarded('delete_expired', () =>
+      this.db.select({ kind: oauthRecords.kind, idHash: oauthRecords.idHash }).from(oauthRecords).where(expired).limit(MAX_ROWS_PER_DELETE),
+    );
+    if (batch.length === 0) return 0;
+    // By hash, then by kind and the expiry again, so only the selected expired rows can go.
+    const deleted = await guarded('delete_expired', () =>
+      this.db
+        .delete(oauthRecords)
+        .where(and(expired, inArray(oauthRecords.idHash, batch.map((row) => row.idHash)), inArray(oauthRecords.kind, [...new Set(batch.map((row) => row.kind))])))
+        .returning({ kind: oauthRecords.kind }),
+    );
+    return deleted.length;
   }
 }
 

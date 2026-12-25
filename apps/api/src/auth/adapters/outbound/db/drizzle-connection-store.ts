@@ -1,5 +1,6 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, lte, or } from 'drizzle-orm';
 import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
+import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import { withConflictRetry } from '../../../application/conflict-retry.js';
 import type { ConnectionStore } from '../../../application/ports/connection-store.js';
 import { SessionConflictError } from '../../../application/ports/session-store.js';
@@ -111,5 +112,17 @@ export class DrizzleConnectionStore implements ConnectionStore {
         return { grantId: row.grantId };
       }),
     );
+  }
+
+  async deleteHistory(endedBefore: Date, idleSince: Date): Promise<number> {
+    // One batch per run under DSQL's row limit, as for sessions; the next hourly run takes any rest.
+    const ended = or(lte(connections.revokedAt, endedBefore), lte(connections.expiresAt, endedBefore), lte(connections.lastUsedAt, idleSince));
+    const ids = await guarded('delete_history', () => this.db.select({ id: connections.id }).from(connections).where(ended).limit(MAX_ROWS_PER_DELETE));
+    if (ids.length === 0) return 0;
+    // The condition again, in case the connection was used since it was selected.
+    const deleted = await guarded('delete_history', () =>
+      this.db.delete(connections).where(and(inArray(connections.id, ids.map((row) => row.id)), ended)).returning({ id: connections.id }),
+    );
+    return deleted.length;
   }
 }

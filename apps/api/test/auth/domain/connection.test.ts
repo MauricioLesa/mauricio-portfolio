@@ -3,6 +3,7 @@ import {
   CONNECTION_ABSOLUTE_LIFETIME_MS,
   CONNECTION_IDLE_TIMEOUT_MS,
   connectionEndsAt,
+  connectionHistoryCutoff,
   connectionHolds,
   connectionState,
   isLastUsedSaveDue,
@@ -71,5 +72,13 @@ describe('connectionEndsAt', () => {
     expect(connectionEndsAt(connection())).toStrictEqual(at(CONNECTION_IDLE_TIMEOUT_MS));
     const usedLate = connection({ lastUsedAt: at(CONNECTION_ABSOLUTE_LIFETIME_MS - DAY_MS) });
     expect(connectionEndsAt(usedLate)).toStrictEqual(at(CONNECTION_ABSOLUTE_LIFETIME_MS));
+  });
+});
+
+describe('connectionHistoryCutoff', () => {
+  it('keeps 30 days after the end, counting an idle connection as ended 30 days after its last use', () => {
+    const { endedBefore, idleSince } = connectionHistoryCutoff(at(100 * DAY_MS));
+    expect(endedBefore).toStrictEqual(at(70 * DAY_MS));
+    expect(idleSince).toStrictEqual(at(40 * DAY_MS));
   });
 });
