@@ -3,14 +3,14 @@ export const ROLES = ['admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Permissions a route can require. */
-export const PERMISSIONS = ['placeholder:read', 'placeholder:write', 'kanban:read', 'kanban:write'] as const;
+export const PERMISSIONS = ['placeholder:read', 'placeholder:write', 'kanban:read', 'kanban:write', 'connections:manage'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** The Cognito group that grants the admin role; infra/lib/auth-stack.ts creates it. */
 export const ADMIN_GROUP = 'admin';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  admin: ['placeholder:read', 'placeholder:write', 'kanban:read', 'kanban:write'],
+  admin: ['placeholder:read', 'placeholder:write', 'kanban:read', 'kanban:write', 'connections:manage'],
 };
 
 /** True when the role holds the permission; anything not listed is denied. */
@@ -31,4 +31,9 @@ export function grantablePermissions(requested: readonly string[]): Permission[]
   const granted = new Set(AGENT_PERMISSIONS.filter((permission) => requested.includes(permission)));
   if (granted.has('kanban:write')) granted.add('kanban:read');
   return AGENT_PERMISSIONS.filter((permission) => granted.has(permission));
+}
+
+/** What an approval grants: what the app may be granted, with read always and anything more only if the admin chose it. */
+export function approvedPermissions(requested: readonly string[], chosen: readonly Permission[]): Permission[] {
+  return grantablePermissions(requested).filter((permission) => permission === 'kanban:read' || chosen.includes(permission));
 }
