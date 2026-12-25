@@ -30,10 +30,11 @@ export class AuthenticateApp {
     const now = this.clock.now();
     // Revoking marks the connection first, so a token whose grant is still there is refused here.
     if (connectionState(connection, now) !== 'active') return { ok: false, status: 'unauthenticated', reason: 'connection_ended' };
-    if (isLastUsedSaveDue(connection, now)) await this.saveLastUsed(connection, now);
     if (!token.scopes.includes(request.requires) || !connectionHolds(connection, request.requires)) {
       return { ok: false, status: 'forbidden', reason: 'insufficient_scope' };
     }
+    // Only a request the app may make counts as use, so a refused one does not extend the idle timeout.
+    if (isLastUsedSaveDue(connection, now)) await this.saveLastUsed(connection, now);
     return { ok: true, connection };
   }
 

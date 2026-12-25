@@ -54,4 +54,11 @@ describe('AuthenticateApp', () => {
     fixture.connections.conflictOnTouch = true;
     expect(await fixture.check()).toMatchObject({ ok: true });
   });
+
+  it('does not count a request refused for its permission as use', async () => {
+    const fixture = await connected(['kanban:read']);
+    fixture.clock.advanceMinutes(5);
+    expect(await fixture.check('kanban:write')).toMatchObject({ status: 'forbidden' });
+    expect(fixture.connections.touches).toBe(0);
+  });
 });
