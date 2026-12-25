@@ -6,6 +6,7 @@ import { SIGNED_OUT_PATH } from '../../domain/return-to.js';
 import { CognitoIdentityProvider } from './cognito/cognito-identity-provider.js';
 import { JoseTokenVerifier } from './cognito/jose-token-verifier.js';
 import { SystemClock } from '../../../shared/adapters/system-clock.js';
+import { DrizzleConnectionStore } from './db/drizzle-connection-store.js';
 import { oauthRecordAdapter } from './db/drizzle-oauth-record-store.js';
 import { DrizzleSessionStore } from './db/drizzle-session-store.js';
 
@@ -24,6 +25,7 @@ export function awsAuthPorts(settings: AwsAuthSettings, logger: JsonLogger): Aut
     }),
     tokenVerifier: new JoseTokenVerifier({ issuer: settings.cognitoIssuer, clientId: settings.cognitoClientId }),
     sessionStore: new DrizzleSessionStore(database.db),
+    connectionStore: new DrizzleConnectionStore(database.db),
     oauthRecords: oauthRecordAdapter(database.db, new SystemClock()),
   };
 }

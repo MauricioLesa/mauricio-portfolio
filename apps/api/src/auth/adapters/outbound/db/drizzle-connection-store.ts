@@ -1,0 +1,62 @@
+import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
+import { withConflictRetry } from '../../../application/conflict-retry.js';
+import type { ConnectionStore } from '../../../application/ports/connection-store.js';
+import { SessionConflictError } from '../../../application/ports/session-store.js';
+import type { AuditEntry } from '../../../domain/audit-entry.js';
+import type { Connection } from '../../../domain/connection.js';
+import { auditRow } from './audit-rows.js';
+import type { Database } from './drizzle-session-store.js';
+import { auditEntries, connections } from './schema.js';
+
+/** A store failure that carries only the operation and the SQLSTATE code, never the query or its parameters. */
+export class ConnectionStoreError extends Error {
+  constructor(operation: string, sqlState?: string) {
+    super(`connection_store_${operation}_failed${sqlState === undefined ? '' : `_${sqlState}`}`);
+    this.name = 'ConnectionStoreError';
+  }
+}
+
+/** Runs one write, retrying a DSQL conflict, and turning anything else into a ConnectionStoreError. */
+function guarded(operation: string, run: () => Promise<void>): Promise<void> {
+  return withConflictRetry(async () => {
+    try {
+      await run();
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
+      throw new ConnectionStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
+    }
+  });
+}
+
+/** ConnectionStore over Drizzle: each connection written with its audit row in one transaction. */
+export class DrizzleConnectionStore implements ConnectionStore {
+  constructor(private readonly db: Database) {}
+
+  async create(request: { connection: Connection; grantId: string; audit: AuditEntry }): Promise<void> {
+    const { connection } = request;
+    await guarded('create', () =>
+      this.db.transaction(async (tx) => {
+        await tx.insert(connections).values({
+          id: connection.id,
+          grantId: request.grantId,
+          clientId: connection.clientId,
+          clientName: connection.clientName,
+          userSub: connection.userSub,
+          permissions: connection.permissions.join(' '),
+          createdAt: connection.createdAt,
+          lastUsedAt: connection.lastUsedAt,
+          expiresAt: connection.expiresAt,
+          revokedAt: connection.revokedAt,
+        });
+        await tx.insert(auditEntries).values(auditRow(request.audit));
+      }),
+    );
+  }
+
+  async recordRefusal(audit: AuditEntry): Promise<void> {
+    await guarded('record_refusal', async () => {
+      await this.db.insert(auditEntries).values(auditRow(audit));
+    });
+  }
+}

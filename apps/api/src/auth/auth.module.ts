@@ -5,6 +5,7 @@ import { RANDOM_SOURCE, type RandomSource } from '../shared/application/ports/ra
 import { AuthenticateRequest } from './application/authenticate-request.js';
 import { CleanUpSessions } from './application/clean-up-sessions.js';
 import { CompleteSignIn } from './application/complete-sign-in.js';
+import { CONNECTION_STORE, type ConnectionStore } from './application/ports/connection-store.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
 import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
 import { TOKEN_VERIFIER, type TokenVerifier } from './application/ports/token-verifier.js';
@@ -13,13 +14,19 @@ import { SignOut } from './application/sign-out.js';
 import { StartSignIn } from './application/start-sign-in.js';
 import { AuthController } from './adapters/inbound/http/auth.controller.js';
 import { SessionGuard } from './adapters/inbound/http/session.guard.js';
-import { NotConfiguredIdentityProvider, NotConfiguredSessionStore, NotConfiguredTokenVerifier } from './adapters/outbound/not-configured.js';
+import {
+  NotConfiguredConnectionStore,
+  NotConfiguredIdentityProvider,
+  NotConfiguredSessionStore,
+  NotConfiguredTokenVerifier,
+} from './adapters/outbound/not-configured.js';
 
 /** The adapters behind the auth ports; tests pass fakes. */
 export interface AuthPorts {
   identityProvider: IdentityProvider;
   tokenVerifier: TokenVerifier;
   sessionStore: SessionStore;
+  connectionStore: ConnectionStore;
   /** The OAuth server's storage; without it the server is not mounted. */
   oauthRecords?: OAuthRecordAdapter;
 }
@@ -30,6 +37,7 @@ export function notConfiguredAuthPorts(): AuthPorts {
     identityProvider: new NotConfiguredIdentityProvider(),
     tokenVerifier: new NotConfiguredTokenVerifier(),
     sessionStore: new NotConfiguredSessionStore(),
+    connectionStore: new NotConfiguredConnectionStore(),
   };
 }
 
@@ -44,6 +52,7 @@ export class AuthModule {
         { provide: IDENTITY_PROVIDER, useValue: ports.identityProvider },
         { provide: TOKEN_VERIFIER, useValue: ports.tokenVerifier },
         { provide: SESSION_STORE, useValue: ports.sessionStore },
+        { provide: CONNECTION_STORE, useValue: ports.connectionStore },
         {
           provide: StartSignIn,
           inject: [IDENTITY_PROVIDER, RANDOM_SOURCE, CLOCK],

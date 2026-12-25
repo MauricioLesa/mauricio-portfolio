@@ -1,3 +1,4 @@
+import type { ConnectionStore } from '../../application/ports/connection-store.js';
 import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
 import type { SessionStore } from '../../application/ports/session-store.js';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
@@ -61,5 +62,16 @@ export class NotConfiguredSessionStore implements SessionStore {
   /** No database, so no history to delete. */
   async deleteHistory(): Promise<{ sessions: number; auditEntries: number }> {
     return { sessions: 0, auditEntries: 0 };
+  }
+}
+
+/** ConnectionStore with no database. */
+export class NotConfiguredConnectionStore implements ConnectionStore {
+  async create(): Promise<void> {
+    throw new NotConfiguredError('connection_store');
+  }
+
+  async recordRefusal(): Promise<void> {
+    throw new NotConfiguredError('connection_store');
   }
 }
