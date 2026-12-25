@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { OAuthRecordAdapter } from '../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
+import { NotConfiguredConnectionStore } from '../../src/auth/adapters/outbound/not-configured.js';
 import type { AppConfig } from '../../src/config/config.js';
 import { createApp } from '../../src/create-app.js';
 import { JsonLogger } from '../../src/platform/logging/logger.js';
@@ -33,7 +34,7 @@ export async function startTestApp(config: AppConfig = TEST_CONFIG, oauthRecords
   const sessionStore = new InMemorySessionStore();
   const app: NestExpressApplication = await createApp(config, {
     logger: new JsonLogger('info', recordingLineWriter(logLines)),
-    authPorts: { identityProvider, tokenVerifier, sessionStore, ...(oauthRecords ? { oauthRecords } : {}) },
+    authPorts: { identityProvider, tokenVerifier, sessionStore, connectionStore: new NotConfiguredConnectionStore(), ...(oauthRecords ? { oauthRecords } : {}) },
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();

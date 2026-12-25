@@ -1,15 +1,15 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type { Uuid } from '../../../../shared/domain/ids.js';
 import { SessionConflictError, type SessionStore } from '../../../application/ports/session-store.js';
 import type { AuditEntry } from '../../../domain/audit-entry.js';
-import type { ClientLocation } from '../../../domain/client-location.js';
 import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
 import { MAX_ROWS_PER_DELETE } from '../../../../platform/db/migrations/steps.js';
 import type { Role } from '../../../domain/permissions.js';
 import { ROLES } from '../../../domain/permissions.js';
 import type { Session } from '../../../domain/session.js';
+import { auditRow, locationRow } from './audit-rows.js';
 import { auditEntries, sessions } from './schema.js';
 
 /** Any Drizzle PostgreSQL database: node-postgres against DSQL, PGlite in tests. */
@@ -28,11 +28,6 @@ export function hashKey(sessionKey: string): string {
   return createHash('sha256').update(sessionKey, 'utf8').digest('hex');
 }
 
-/** The location columns of a row. */
-function locationRow(location: ClientLocation) {
-  return { ip: location.ip, country: location.country, region: location.region, city: location.city };
-}
-
 /** Runs one store operation, turning a conflict into SessionConflictError and anything else into a SessionStoreError. */
 async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -42,19 +37,6 @@ async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> 
     if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
     throw new SessionStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
   }
-}
-
-/** An audit row ready to insert. */
-function auditRow(entry: AuditEntry) {
-  return {
-    id: randomUUID(),
-    at: entry.at,
-    actor: entry.actor,
-    sessionId: entry.sessionId,
-    action: entry.action,
-    outcome: entry.outcome,
-    ...locationRow(entry.location),
-  };
 }
 
 /** SessionStore over Drizzle: hashed keys, and every change written with its audit row in one transaction (FR-053, SR-14). */
