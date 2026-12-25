@@ -1,3 +1,4 @@
+import type { ApprovalRequest, ApprovalRequests } from '../../application/ports/approval-requests.js';
 import type { ConnectionStore } from '../../application/ports/connection-store.js';
 import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
 import type { SessionStore } from '../../application/ports/session-store.js';
@@ -62,6 +63,25 @@ export class NotConfiguredSessionStore implements SessionStore {
   /** No database, so no history to delete. */
   async deleteHistory(): Promise<{ sessions: number; auditEntries: number }> {
     return { sessions: 0, auditEntries: 0 };
+  }
+}
+
+/** ApprovalRequests while the OAuth server is off: there is never a request to answer, so the routes answer 404. */
+export class NoApprovalRequests implements ApprovalRequests {
+  async find(): Promise<ApprovalRequest | undefined> {
+    return undefined;
+  }
+
+  async grant(): Promise<string> {
+    throw new NotConfiguredError('approval_requests');
+  }
+
+  async approve(): Promise<string> {
+    throw new NotConfiguredError('approval_requests');
+  }
+
+  async refuse(): Promise<string> {
+    throw new NotConfiguredError('approval_requests');
   }
 }
 

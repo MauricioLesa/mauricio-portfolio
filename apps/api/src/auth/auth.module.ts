@@ -5,6 +5,8 @@ import { RANDOM_SOURCE, type RandomSource } from '../shared/application/ports/ra
 import { AuthenticateRequest } from './application/authenticate-request.js';
 import { CleanUpSessions } from './application/clean-up-sessions.js';
 import { CompleteSignIn } from './application/complete-sign-in.js';
+import { ConnectionApproval } from './application/connection-approval.js';
+import { APPROVAL_REQUESTS, type ApprovalRequests } from './application/ports/approval-requests.js';
 import { CONNECTION_STORE, type ConnectionStore } from './application/ports/connection-store.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
 import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
@@ -13,8 +15,10 @@ import type { OAuthRecordAdapter } from './adapters/outbound/db/drizzle-oauth-re
 import { SignOut } from './application/sign-out.js';
 import { StartSignIn } from './application/start-sign-in.js';
 import { AuthController } from './adapters/inbound/http/auth.controller.js';
+import { ConnectController } from './adapters/inbound/http/connect.controller.js';
 import { SessionGuard } from './adapters/inbound/http/session.guard.js';
 import {
+  NoApprovalRequests,
   NotConfiguredConnectionStore,
   NotConfiguredIdentityProvider,
   NotConfiguredSessionStore,
@@ -29,6 +33,8 @@ export interface AuthPorts {
   connectionStore: ConnectionStore;
   /** The OAuth server's storage; without it the server is not mounted. */
   oauthRecords?: OAuthRecordAdapter;
+  /** The OAuth server's pending sign-ins; createApp sets it when it mounts the server. */
+  approvalRequests?: ApprovalRequests;
 }
 
 /** Until the outbound adapters exist, every port fails closed (see not-configured.ts). */
@@ -47,12 +53,19 @@ export class AuthModule {
   static forRoot(ports: AuthPorts): DynamicModule {
     return {
       module: AuthModule,
-      controllers: [AuthController],
+      controllers: [AuthController, ConnectController],
       providers: [
         { provide: IDENTITY_PROVIDER, useValue: ports.identityProvider },
         { provide: TOKEN_VERIFIER, useValue: ports.tokenVerifier },
         { provide: SESSION_STORE, useValue: ports.sessionStore },
         { provide: CONNECTION_STORE, useValue: ports.connectionStore },
+        { provide: APPROVAL_REQUESTS, useValue: ports.approvalRequests ?? new NoApprovalRequests() },
+        {
+          provide: ConnectionApproval,
+          inject: [APPROVAL_REQUESTS, CONNECTION_STORE, RANDOM_SOURCE, CLOCK],
+          useFactory: (requests: ApprovalRequests, connections: ConnectionStore, random: RandomSource, clock: Clock) =>
+            new ConnectionApproval(requests, connections, random, clock),
+        },
         {
           provide: StartSignIn,
           inject: [IDENTITY_PROVIDER, RANDOM_SOURCE, CLOCK],
