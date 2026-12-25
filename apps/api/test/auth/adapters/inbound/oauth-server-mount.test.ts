@@ -67,3 +67,47 @@ describe('the mounted OAuth server', () => {
     expect(logs).not.toMatch(/7c1d|3e9a|"stack"/);
   });
 });
+
+describe('the site-root metadata addresses', () => {
+  const RESOURCE_METADATA = '/.well-known/oauth-protected-resource/api/mcp/workspace';
+  const SERVER_METADATA = ['/.well-known/oauth-authorization-server/api/auth/oauth', '/.well-known/openid-configuration/api/auth/oauth'];
+  const SPOOFED = { host: 'attacker.example', 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'http' };
+
+  it('answer 404 while the OAuth server is off', async () => {
+    const plain = await startTestApp();
+    for (const path of [RESOURCE_METADATA, ...SERVER_METADATA]) expect((await plain.send(path)).status, path).toBe(404);
+    await plain.app.close();
+  });
+
+  it("describe the MCP endpoint's resource from SITE_ORIGIN", async () => {
+    const response = await send(RESOURCE_METADATA, { headers: SPOOFED });
+    expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await response.json()).toStrictEqual({
+      resource: `${SITE_ORIGIN}/api/mcp/workspace`,
+      authorization_servers: [ISSUER],
+      scopes_supported: ['kanban:read', 'kanban:write'],
+      bearer_methods_supported: ['header'],
+    });
+  });
+
+  it.each(SERVER_METADATA)("answer %s with the server's own metadata", async (path) => {
+    const own = await (await send(DISCOVERY)).json();
+    const metadata = (await (await send(path, { headers: SPOOFED })).json()) as Record<string, unknown>;
+    expect(metadata).toStrictEqual(own);
+    expect(metadata.token_endpoint).toBe(`${ISSUER}/token`);
+  });
+
+  it.each([
+    ['GET', '/.well-known/oauth-protected-resource'],
+    ['GET', `${RESOURCE_METADATA}/other`],
+    ['GET', '/.well-known/oauth-authorization-server'],
+    ['GET', '/.well-known/openid-configuration'],
+    ['POST', RESOURCE_METADATA],
+  ])('leave %s %s alone', async (method, path) => {
+    expect((await send(path, { method })).status).toBe(404);
+  });
+
+  it('are never reached without the origin secret', async () => {
+    expect((await app.send(RESOURCE_METADATA)).status).toBe(403);
+  });
+});
