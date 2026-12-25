@@ -8,6 +8,7 @@ import { CompleteSignIn } from './application/complete-sign-in.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
 import { SESSION_STORE, type SessionStore } from './application/ports/session-store.js';
 import { TOKEN_VERIFIER, type TokenVerifier } from './application/ports/token-verifier.js';
+import type { OAuthRecordAdapter } from './adapters/outbound/db/drizzle-oauth-record-store.js';
 import { SignOut } from './application/sign-out.js';
 import { StartSignIn } from './application/start-sign-in.js';
 import { AuthController } from './adapters/inbound/http/auth.controller.js';
@@ -19,6 +20,8 @@ export interface AuthPorts {
   identityProvider: IdentityProvider;
   tokenVerifier: TokenVerifier;
   sessionStore: SessionStore;
+  /** The OAuth server's storage; without it the server is not mounted. */
+  oauthRecords?: OAuthRecordAdapter;
 }
 
 /** Until the outbound adapters exist, every port fails closed (see not-configured.ts). */
