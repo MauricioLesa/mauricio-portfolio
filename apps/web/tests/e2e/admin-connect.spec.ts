@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { ADMIN_CONNECT_PATH, ADMIN_PATH, LOGIN_URL, loginUrl } from '../../src/shared/admin-auth';
+import { ADMIN_CONNECT_PATH, ADMIN_PATH, LOGIN_URL, SESSION_URL, loginUrl } from '../../src/shared/admin-auth';
 import { CONNECTIONS_URL, connectUrl, revokeUrl } from '../../src/shared/admin-connections';
 import { expectNoA11yViolations } from './helpers/a11y';
 import { CSRF_TOKEN, signedIn } from './helpers/admin';
@@ -98,6 +98,17 @@ test.describe('Approving an app', () => {
 });
 
 test.describe('Connected apps', () => {
+  test('shows no error while a signed-out browser is on its way to sign in', async ({ page }) => {
+    // The session check never answers here, so the page stays where the list has answered 401.
+    await page.route(`**${SESSION_URL}`, () => undefined);
+    await page.route(`**${CONNECTIONS_URL}`, (route) => route.fulfill({ status: 401, json: { error: 'unauthenticated' } }));
+    const listed = page.waitForResponse(`**${CONNECTIONS_URL}`);
+    await page.goto(ADMIN_PATH);
+    await listed;
+    await expect(page.getByText('Loading connected apps…')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  });
+
   const CONNECTION = {
     id: '0b7d3f5e-1c2a-4e8b-9f6d-3a5c7e9b1d2f',
     clientName: 'Codex',

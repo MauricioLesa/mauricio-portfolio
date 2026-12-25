@@ -14,7 +14,16 @@ import {
   revokeUrl,
 } from '@/shared/admin-connections';
 
-type View = { state: 'loading' } | { state: 'ready'; connections: ConnectionView[] } | { state: 'error' };
+type View = { state: 'loading' } | { state: 'ready'; connections: ConnectionView[] } | { state: 'signed-out' } | { state: 'error' };
+
+/** What a list request found: the connections, a signed-out browser, or nothing usable. */
+type Loaded = ConnectionView[] | 'signed-out' | undefined;
+
+/** The view for what a list request found. */
+function viewOf(loaded: Loaded): View {
+  if (loaded === 'signed-out') return { state: 'signed-out' };
+  return loaded ? { state: 'ready', connections: loaded } : { state: 'error' };
+}
 
 /** A date as the admin's browser writes it. */
 function When({ value }: { value: string }) {
@@ -33,8 +42,9 @@ export function ConnectedApps() {
   const [revoking, setRevoking] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Loaded> => {
     const response = await fetch(CONNECTIONS_URL, { cache: 'no-store' });
+    if (response.status === 401) return 'signed-out';
     const body = response.ok ? connectionsResponse.safeParse(await response.json()) : undefined;
     return body?.success ? body.data.connections : undefined;
   }, []);
@@ -42,7 +52,7 @@ export function ConnectedApps() {
   useEffect(() => {
     let cancelled = false;
     load()
-      .then((connections) => !cancelled && setView(connections ? { state: 'ready', connections } : { state: 'error' }))
+      .then((loaded) => !cancelled && setView(viewOf(loaded)))
       .catch(() => !cancelled && setView({ state: 'error' }));
     return () => {
       cancelled = true;
@@ -56,8 +66,7 @@ export function ConnectedApps() {
     try {
       const response = await fetch(revokeUrl(id), { method: 'POST', headers: { [CSRF_HEADER]: readCookie(document.cookie, CSRF_COOKIE) ?? '' } });
       if (!response.ok) throw new Error('revoke failed');
-      const connections = await load();
-      setView(connections ? { state: 'ready', connections } : { state: 'error' });
+      setView(viewOf(await load()));
       setConfirming(undefined);
     } catch {
       setFailed(true);
@@ -67,6 +76,8 @@ export function ConnectedApps() {
   }
 
   if (view.state === 'loading') return <p role="status">Loading connected apps…</p>;
+  // AdminSession sends a signed-out browser to sign in; an error here would only flash before it leaves.
+  if (view.state === 'signed-out') return null;
   if (view.state === 'error') return <p role="alert">Connected apps could not be loaded.</p>;
   if (view.connections.length === 0) return <p>No app is connected.</p>;
 
