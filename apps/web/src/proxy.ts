@@ -1,10 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getProjectSlugs } from '@/server/content';
-import {
-  ADMIN_NONCE_PATHS,
-  CONTENT_SECURITY_POLICY_HEADER,
-  adminContentSecurityPolicy,
-} from '@/shared/security-headers';
+import { CONTENT_SECURITY_POLICY_HEADER, adminContentSecurityPolicy, isAdminNoncePath } from '@/shared/security-headers';
 
 // T030 (real 404s): with Cache Components on, an unknown case-study slug renders at request time
 // and its notFound() comes after streaming has started, so the response was a 200 (a "soft 404")
@@ -65,7 +61,7 @@ function withAdminNonce(request: NextRequest): NextResponse {
 /** Gives the admin pages their nonce policy, and sends unknown case-study slugs to the 404 page. */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (ADMIN_NONCE_PATHS.includes(pathname)) return withAdminNonce(request);
+  if (isAdminNoncePath(pathname)) return withAdminNonce(request);
   const slug = slugOf(pathname);
   if (slug !== null && (await slugSet()).has(slug)) return NextResponse.next();
   return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
@@ -73,6 +69,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // The case-study pages (one segment under PROJECTS_PREFIX; the list page /projects isn't matched)
-  // and ADMIN_NONCE_PATHS. Literals: Next.js reads the matcher statically at build time.
-  matcher: ['/projects/:slug', '/admin', '/admin/signed-out'],
+  // and the admin pages isAdminNoncePath names. Literals: Next.js reads the matcher statically at build time.
+  matcher: ['/projects/:slug', '/admin', '/admin/signed-out', '/admin/connect/:id'],
 };
