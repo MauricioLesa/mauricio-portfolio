@@ -2,10 +2,13 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { CLOCK, type Clock } from '../shared/application/ports/clock.js';
 import { RANDOM_SOURCE, type RandomSource } from '../shared/application/ports/random-source.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AuthenticateApp } from './application/authenticate-app.js';
 import { AuthenticateRequest } from './application/authenticate-request.js';
 import { CleanUpSessions } from './application/clean-up-sessions.js';
 import { CompleteSignIn } from './application/complete-sign-in.js';
 import { ConnectionApproval } from './application/connection-approval.js';
+import { APP_TOKENS, type AppTokens } from './application/ports/app-tokens.js';
 import { APPROVAL_REQUESTS, type ApprovalRequests } from './application/ports/approval-requests.js';
 import { CONNECTION_STORE, type ConnectionStore } from './application/ports/connection-store.js';
 import { IDENTITY_PROVIDER, type IdentityProvider } from './application/ports/identity-provider.js';
@@ -16,8 +19,10 @@ import { SignOut } from './application/sign-out.js';
 import { StartSignIn } from './application/start-sign-in.js';
 import { AuthController } from './adapters/inbound/http/auth.controller.js';
 import { ConnectController } from './adapters/inbound/http/connect.controller.js';
+import { MCP_RESOURCE_PATH } from './adapters/inbound/http/oauth-server.js';
 import { SessionGuard } from './adapters/inbound/http/session.guard.js';
 import {
+  NoAppTokens,
   NoApprovalRequests,
   NotConfiguredConnectionStore,
   NotConfiguredIdentityProvider,
@@ -35,6 +40,8 @@ export interface AuthPorts {
   oauthRecords?: OAuthRecordAdapter;
   /** The OAuth server's pending sign-ins; createApp sets it when it mounts the server. */
   approvalRequests?: ApprovalRequests;
+  /** The OAuth server's tokens; createApp sets it when it mounts the server. */
+  appTokens?: AppTokens;
 }
 
 /** Until the outbound adapters exist, every port fails closed (see not-configured.ts). */
@@ -60,6 +67,13 @@ export class AuthModule {
         { provide: SESSION_STORE, useValue: ports.sessionStore },
         { provide: CONNECTION_STORE, useValue: ports.connectionStore },
         { provide: APPROVAL_REQUESTS, useValue: ports.approvalRequests ?? new NoApprovalRequests() },
+        { provide: APP_TOKENS, useValue: ports.appTokens ?? new NoAppTokens() },
+        {
+          provide: AuthenticateApp,
+          inject: [APP_TOKENS, CONNECTION_STORE, CLOCK, APP_CONFIG],
+          useFactory: (tokens: AppTokens, connections: ConnectionStore, clock: Clock, config: AppConfig) =>
+            new AuthenticateApp(tokens, connections, clock, `${config.siteOrigin}${MCP_RESOURCE_PATH}`),
+        },
         {
           provide: ConnectionApproval,
           inject: [APPROVAL_REQUESTS, CONNECTION_STORE, RANDOM_SOURCE, CLOCK],

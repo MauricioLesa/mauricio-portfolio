@@ -91,4 +91,13 @@ describe('DrizzleConnectionStore', () => {
     expect(await rows('connections')).toHaveLength(0);
     expect(await rows('audit_entries')).toMatchObject([{ action: 'connection_refused', actor: 'admin-sub' }]);
   });
+
+  it('finds a connection by its grant, dropping a stored permission the code no longer knows', async () => {
+    const store = new DrizzleConnectionStore(db);
+    await store.create(approved());
+    expect(await store.findByGrantId('grant-1')).toStrictEqual(connection);
+    await client.query("UPDATE connections SET permissions = 'kanban:read kanban:delete'");
+    expect((await store.findByGrantId('grant-1'))?.permissions).toStrictEqual(['kanban:read']);
+    expect(await store.findByGrantId('grant-2')).toBeUndefined();
+  });
 });

@@ -6,6 +6,7 @@ import { UNKNOWN_LOCATION } from '../../../src/auth/domain/client-location.js';
 import type { Uuid } from '../../../src/shared/domain/ids.js';
 import { FakeClock } from '../../fakes/fake-clock.js';
 import { FakeRandomSource } from '../../fakes/fake-random-source.js';
+import { InMemoryConnectionStore } from '../../fakes/in-memory-connection-store.js';
 
 const REQUEST: ApprovalRequest = {
   id: 'uid-1',
@@ -33,7 +34,7 @@ function store(calls: string[], fails = false): ConnectionStore {
     if (fails) throw new Error('connection_store_create_failed');
     calls.push(name);
   };
-  return { create: () => write('create'), recordRefusal: () => write('recordRefusal') };
+  return Object.assign(new InMemoryConnectionStore(), { create: () => write('create'), recordRefusal: () => write('recordRefusal') });
 }
 
 const approval = (calls: string[], fails = false) => new ConnectionApproval(recordingRequests(calls), store(calls, fails), new FakeRandomSource(), new FakeClock());

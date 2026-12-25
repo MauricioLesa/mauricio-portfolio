@@ -8,6 +8,9 @@ export const CONNECTION_IDLE_TIMEOUT_MS = 30 * DAY_MS;
 /** A connection ends this long after approval, whatever the activity. */
 export const CONNECTION_ABSOLUTE_LIFETIME_MS = 90 * DAY_MS;
 
+/** Last use is saved at most this often, so a busy app does not write on every request. */
+export const LAST_USED_SAVE_INTERVAL_MS = 5 * 60_000;
+
 /** One app, such as an MCP client, that the admin approved to act with the listed permissions. */
 export interface Connection {
   readonly id: Uuid;
@@ -41,6 +44,16 @@ export function connectionState(connection: Connection, now: Date): ConnectionSt
   if (now.getTime() >= connection.expiresAt.getTime()) return 'absolute_expired';
   if (now.getTime() >= connection.lastUsedAt.getTime() + CONNECTION_IDLE_TIMEOUT_MS) return 'idle_expired';
   return 'active';
+}
+
+/** True when last use is at least one save interval old, so this request saves it again. */
+export function isLastUsedSaveDue(connection: Connection, now: Date): boolean {
+  return now.getTime() >= connection.lastUsedAt.getTime() + LAST_USED_SAVE_INTERVAL_MS;
+}
+
+/** When the connection ends if it is not used again: its absolute end, or the idle timeout after its last use. */
+export function connectionEndsAt(connection: Connection): Date {
+  return new Date(Math.min(connection.expiresAt.getTime(), connection.lastUsedAt.getTime() + CONNECTION_IDLE_TIMEOUT_MS));
 }
 
 /** True when the permission was granted and is still one an agent may hold. */

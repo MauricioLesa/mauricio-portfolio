@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CONNECTION_ABSOLUTE_LIFETIME_MS,
   CONNECTION_IDLE_TIMEOUT_MS,
+  connectionEndsAt,
   connectionHolds,
   connectionState,
+  isLastUsedSaveDue,
+  LAST_USED_SAVE_INTERVAL_MS,
   newConnection,
   type Connection,
 } from '../../../src/auth/domain/connection.js';
@@ -53,5 +56,20 @@ describe('connectionHolds', () => {
     expect(connectionHolds(granted, 'kanban:read')).toBe(true);
     expect(connectionHolds(granted, 'kanban:write')).toBe(false);
     expect(connectionHolds(granted, 'placeholder:read')).toBe(false);
+  });
+});
+
+describe('isLastUsedSaveDue', () => {
+  it('is due once the save interval has passed since the last use', () => {
+    expect(isLastUsedSaveDue(connection(), at(LAST_USED_SAVE_INTERVAL_MS - 1))).toBe(false);
+    expect(isLastUsedSaveDue(connection(), at(LAST_USED_SAVE_INTERVAL_MS))).toBe(true);
+  });
+});
+
+describe('connectionEndsAt', () => {
+  it('is the idle end while it comes first, then the absolute end', () => {
+    expect(connectionEndsAt(connection())).toStrictEqual(at(CONNECTION_IDLE_TIMEOUT_MS));
+    const usedLate = connection({ lastUsedAt: at(CONNECTION_ABSOLUTE_LIFETIME_MS - DAY_MS) });
+    expect(connectionEndsAt(usedLate)).toStrictEqual(at(CONNECTION_ABSOLUTE_LIFETIME_MS));
   });
 });

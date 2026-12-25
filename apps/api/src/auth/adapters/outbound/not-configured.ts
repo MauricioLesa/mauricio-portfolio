@@ -1,8 +1,10 @@
+import type { AppToken, AppTokens } from '../../application/ports/app-tokens.js';
 import type { ApprovalRequest, ApprovalRequests } from '../../application/ports/approval-requests.js';
 import type { ConnectionStore } from '../../application/ports/connection-store.js';
 import type { IdentityProvider, SignInTokens } from '../../application/ports/identity-provider.js';
 import type { SessionStore } from '../../application/ports/session-store.js';
 import type { TokenVerifier, VerifiedAccessToken, VerifiedIdToken } from '../../application/ports/token-verifier.js';
+import type { Connection } from '../../domain/connection.js';
 import type { Session } from '../../domain/session.js';
 
 // Stand-ins used when the AWS auth settings are absent (local runs without AWS). The app boots, public
@@ -93,5 +95,25 @@ export class NotConfiguredConnectionStore implements ConnectionStore {
 
   async recordRefusal(): Promise<void> {
     throw new NotConfiguredError('connection_store');
+  }
+
+  /** No database, so no connection: every app token is refused. */
+  async findByGrantId(): Promise<Connection | undefined> {
+    return undefined;
+  }
+
+  async touch(): Promise<void> {
+    throw new NotConfiguredError('connection_store');
+  }
+}
+
+/** AppTokens while the OAuth server is off: no token exists, so every app is refused with 401. */
+export class NoAppTokens implements AppTokens {
+  async find(): Promise<AppToken | undefined> {
+    return undefined;
+  }
+
+  async revokeGrant(): Promise<void> {
+    throw new NotConfiguredError('app_tokens');
   }
 }

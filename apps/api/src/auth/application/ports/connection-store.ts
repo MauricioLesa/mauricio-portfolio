@@ -1,4 +1,5 @@
 import type { AuditEntry } from '../../domain/audit-entry.js';
+import type { Uuid } from '../../../shared/domain/ids.js';
 import type { Connection } from '../../domain/connection.js';
 
 /** Injection token for the ConnectionStore port. */
@@ -10,4 +11,8 @@ export interface ConnectionStore {
   create(request: { connection: Connection; grantId: string; audit: AuditEntry }): Promise<void>;
   /** Writes the audit row of a refused app; a refusal stores nothing else. */
   recordRefusal(audit: AuditEntry): Promise<void>;
+  /** The connection bound to an OAuth grant, whatever its state. */
+  findByGrantId(grantId: string): Promise<Connection | undefined>;
+  /** Writes last use. */
+  touch(connectionId: Uuid, lastUsedAt: Date): Promise<void>;
 }

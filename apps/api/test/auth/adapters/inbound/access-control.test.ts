@@ -58,7 +58,7 @@ describe('access-control matrix', () => {
     }
   });
 
-  it('POST /api/mcp/placeholder: a cookie → 400, no credential → 401, any bearer → 401 until tokens exist', async () => {
+  it('POST /api/mcp/placeholder: a cookie → 400, no credential → 401, a bearer the server never issued → 401', async () => {
     const { sessionKey } = await testApp.signIn();
     const send = (headers: Record<string, string>) => testApp.send('/api/mcp/placeholder', { method: 'POST', headers });
     expect((await send({ cookie: `__Host-session=${sessionKey}` })).status).toBe(400);

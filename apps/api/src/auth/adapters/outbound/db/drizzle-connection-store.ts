@@ -1,9 +1,12 @@
+import { eq } from 'drizzle-orm';
 import { errorCode, SERIALIZATION_FAILURE } from '../../../../platform/db/database-errors.js';
 import { withConflictRetry } from '../../../application/conflict-retry.js';
 import type { ConnectionStore } from '../../../application/ports/connection-store.js';
 import { SessionConflictError } from '../../../application/ports/session-store.js';
 import type { AuditEntry } from '../../../domain/audit-entry.js';
 import type { Connection } from '../../../domain/connection.js';
+import { PERMISSIONS, type Permission } from '../../../domain/permissions.js';
+import type { Uuid } from '../../../../shared/domain/ids.js';
 import { auditRow } from './audit-rows.js';
 import type { Database } from './drizzle-session-store.js';
 import { auditEntries, connections } from './schema.js';
@@ -17,16 +20,32 @@ export class ConnectionStoreError extends Error {
 }
 
 /** Runs one write, retrying a DSQL conflict, and turning anything else into a ConnectionStoreError. */
-function guarded(operation: string, run: () => Promise<void>): Promise<void> {
+function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> {
   return withConflictRetry(async () => {
     try {
-      await run();
+      return await run();
     } catch (error) {
       const code = errorCode(error);
       if (code === SERIALIZATION_FAILURE) throw new SessionConflictError();
       throw new ConnectionStoreError(operation, code !== undefined && /^[0-9A-Z]{5}$/.test(code) ? code : undefined);
     }
   });
+}
+
+/** A stored row as a Connection; a permission the code no longer knows is dropped rather than trusted. */
+function connectionOf(row: typeof connections.$inferSelect): Connection {
+  const known = (permission: string): permission is Permission => (PERMISSIONS as readonly string[]).includes(permission);
+  return {
+    id: row.id as Uuid,
+    clientId: row.clientId,
+    clientName: row.clientName,
+    userSub: row.userSub,
+    permissions: row.permissions.split(' ').filter(known),
+    createdAt: row.createdAt,
+    lastUsedAt: row.lastUsedAt,
+    expiresAt: row.expiresAt,
+    revokedAt: row.revokedAt,
+  };
 }
 
 /** ConnectionStore over Drizzle: each connection written with its audit row in one transaction. */
@@ -57,6 +76,17 @@ export class DrizzleConnectionStore implements ConnectionStore {
   async recordRefusal(audit: AuditEntry): Promise<void> {
     await guarded('record_refusal', async () => {
       await this.db.insert(auditEntries).values(auditRow(audit));
+    });
+  }
+
+  async findByGrantId(grantId: string): Promise<Connection | undefined> {
+    const [row] = await guarded('find', () => this.db.select().from(connections).where(eq(connections.grantId, grantId)).limit(1));
+    return row === undefined ? undefined : connectionOf(row);
+  }
+
+  async touch(connectionId: Uuid, lastUsedAt: Date): Promise<void> {
+    await guarded('touch', async () => {
+      await this.db.update(connections).set({ lastUsedAt }).where(eq(connections.id, connectionId));
     });
   }
 }
