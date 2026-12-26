@@ -32,6 +32,12 @@ if (missingAuth.length > 0 && missingAuth.length < authValues.length) {
 }
 const auth = missingAuth.length === 0 ? (Object.fromEntries(authValues) as unknown as ApiAuthSettings) : undefined;
 
+// The OAuth keys' SSM versions: both or neither; neither leaves the OAuth server off.
+const jwks = parseSecretVersion('oauthJwksVersion', contextOrEnv(app, 'oauthJwksVersion', 'OAUTH_JWKS_VERSION'));
+const cookieKeys = parseSecretVersion('oauthCookieKeysVersion', contextOrEnv(app, 'oauthCookieKeysVersion', 'OAUTH_COOKIE_KEYS_VERSION'));
+if ((jwks === undefined) !== (cookieKeys === undefined)) throw new Error('Set both oauthJwksVersion and oauthCookieKeysVersion, or neither.');
+const oauthKeyVersions = jwks !== undefined && cookieKeys !== undefined ? { jwks, cookieKeys } : undefined;
+
 // Required (FR-067). Its own key: cdk.json's reservedConcurrency is the site's.
 const reservedConcurrency = contextOrEnv(app, 'apiReservedConcurrency', 'API_RESERVED_CONCURRENCY');
 if (reservedConcurrency === undefined) {
@@ -43,6 +49,7 @@ new ApiStack(app, 'ApiStack', {
   siteOrigin: new URL(siteUrl).origin,
   originSecretVersions: { current, previous },
   auth,
+  oauthKeyVersions,
   commit: contextOrEnv(app, 'commit', 'GITHUB_SHA'),
   reservedConcurrency: Number(reservedConcurrency),
   description: 'Mauricio portfolio: the API (NestJS on Lambda with the Web Adapter), reached through the site CloudFront',

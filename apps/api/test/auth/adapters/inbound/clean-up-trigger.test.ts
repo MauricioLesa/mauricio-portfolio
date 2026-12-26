@@ -5,6 +5,8 @@ import { createCleanUpTrigger } from '../../../../src/auth/adapters/inbound/http
 import { CleanUpSessions } from '../../../../src/auth/application/clean-up-sessions.js';
 import { JsonLogger } from '../../../../src/platform/logging/logger.js';
 import { FakeClock } from '../../../fakes/fake-clock.js';
+import { NoOAuthRecordHistory } from '../../../../src/auth/adapters/outbound/not-configured.js';
+import { InMemoryConnectionStore } from '../../../fakes/in-memory-connection-store.js';
 import { InMemorySessionStore } from '../../../fakes/in-memory-session-store.js';
 import { startTestApp } from '../../../fakes/test-app.js';
 
@@ -13,7 +15,7 @@ function triggerWith(deleteHistory: InMemorySessionStore['deleteHistory']) {
   const store = new InMemorySessionStore();
   store.deleteHistory = deleteHistory;
   const logLines: string[] = [];
-  const trigger = createCleanUpTrigger(new CleanUpSessions(store, new FakeClock()), new JsonLogger('info', (line) => logLines.push(line)));
+  const trigger = createCleanUpTrigger(new CleanUpSessions(store, new InMemoryConnectionStore(), new NoOAuthRecordHistory(), new FakeClock()), new JsonLogger('info', (line) => logLines.push(line)));
   const response = new EventEmitter();
   let nextCalled = false;
   trigger({} as IncomingMessage, response as unknown as ServerResponse, () => {

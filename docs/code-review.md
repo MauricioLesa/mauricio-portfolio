@@ -6,7 +6,8 @@ subscription token.
 
 ## How a review works
 
-It runs when a pull request is opened, reopened or marked ready for review. New pushes to an open
+It runs when a pull request into `main` is opened, reopened or marked ready for review. Pull
+requests into an epic branch are not reviewed; the epic's pull request to `main` is. New pushes to an open
 pull request do not start a review, so a pull request is not re-reviewed on every push. Drafts and
 pull requests from forks are skipped; a skipped fork pull request shows the check as passing without
 a review. Because a new push gets no **Claude review** check, a pull request that must pass it

@@ -18,6 +18,7 @@ import {
 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import { originSecretValue } from './api-origin';
+import { oauthKeyEnvironment, type OAuthKeyVersions } from './oauth-keys';
 import { WEB_ADAPTER_LAYER_ARN } from './web-adapter';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -56,6 +57,8 @@ export interface ApiStackProps extends StackProps {
   readonly originSecretVersions: OriginSecretVersions;
   /** Absent until the Cognito stack exists; the API then refuses every sign-in and every protected route. */
   readonly auth?: ApiAuthSettings;
+  /** Absent until the owner stores the OAuth keys; the OAuth server then stays off. */
+  readonly oauthKeyVersions?: OAuthKeyVersions;
   /** The git commit the health route reports. */
   readonly commit?: string;
   /**
@@ -132,6 +135,7 @@ export class ApiStack extends Stack {
             DSQL_ENDPOINT: this.cluster.attrEndpoint,
           }
         : {}),
+      ...oauthKeyEnvironment(props.oauthKeyVersions),
     };
 
     const code = new s3assets.Asset(this, 'ServerCode', {

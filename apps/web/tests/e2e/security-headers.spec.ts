@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
-import { ADMIN_PATH, SESSION_URL, SIGNED_OUT_PATH } from '../../src/shared/admin-auth';
+import { ADMIN_CONNECT_PATH, ADMIN_PATH, SESSION_URL, SIGNED_OUT_PATH } from '../../src/shared/admin-auth';
 import {
   ADMIN_NONCE_PATHS,
   API_CONTENT_SECURITY_POLICY,
@@ -53,7 +53,7 @@ test.describe('Security headers', () => {
   });
 
   test('admin pages carry a fresh nonce on every request, and it is on every inline script', async ({ request }) => {
-    for (const path of ADMIN_NONCE_PATHS) {
+    for (const path of [...ADMIN_NONCE_PATHS, `${ADMIN_CONNECT_PATH}/example-id`]) {
       const nonces: string[] = [];
       for (let attempt = 0; attempt < 2; attempt++) {
         const response = await request.get(path);

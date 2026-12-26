@@ -35,6 +35,8 @@ const VALID_DEPLOY = {
   COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_AbCdEf123',
   COGNITO_CLIENT_ID: '1a2b3c4d5e6f7g8h9i0j1k2l3m',
   COGNITO_REDIRECT_URI: 'https://d111111abcdef8.cloudfront.net/api/auth/callback',
+  OAUTH_JWKS_VERSION: '1',
+  OAUTH_COOKIE_KEYS_VERSION: '2',
 };
 
 const VALID_MIGRATE = {
@@ -87,6 +89,8 @@ const BAD_VALUES: Array<[keyof typeof VALID_DEPLOY, string]> = [
   ['API_ORIGIN_SECRET_VERSION', 'v3'],
   ['API_ORIGIN_SECRET_PREVIOUS_VERSION', '2.5'],
   ['API_RESERVED_CONCURRENCY', '0'],
+  ['OAUTH_JWKS_VERSION', 'v4'],
+  ['OAUTH_COOKIE_KEYS_VERSION', '0'],
   ['API_RESERVED_CONCURRENCY', 'five'],
   ['AWS_API_DEPLOY_ROLE_ARN', 'arn:aws:iam::12345:role/too-short-account'],
   ['AWS_REGION', 'us-east-1'],
@@ -111,6 +115,13 @@ describe('Deploy API settings check', () => {
     const { status, output } = run(DEPLOY_STEP, { ...VALID_DEPLOY, API_RESERVED_CONCURRENCY: value });
     expect(status).toBe(1);
     expect(output).toContain('::error::API_RESERVED_CONCURRENCY has spaces or quotes around it');
+  });
+
+  it('refuses one OAuth key version without the other, and passes neither', () => {
+    const { status, output } = run(DEPLOY_STEP, { ...VALID_DEPLOY, OAUTH_COOKIE_KEYS_VERSION: '' });
+    expect(status).toBe(1);
+    expect(output).toContain('Set both OAUTH_JWKS_VERSION and OAUTH_COOKIE_KEYS_VERSION, or neither');
+    expect(run(DEPLOY_STEP, { ...VALID_DEPLOY, OAUTH_JWKS_VERSION: '', OAUTH_COOKIE_KEYS_VERSION: '' })).toMatchObject({ status: 0 });
   });
 
   it('refuses a partial Cognito set', () => {

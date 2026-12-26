@@ -11,7 +11,7 @@ export const MAX_ECHO_TEXT_LENGTH = 1000;
 const ECHO_BODY = z.strictObject({ text: z.string().max(MAX_ECHO_TEXT_LENGTH) });
 
 /**
- * Mock routes with fixed responses, used to prove the deploy path and the guard. The MCP one refuses every bearer until tokens exist.
+ * Mock routes with fixed responses, used to prove the deploy path and the guard. The MCP one needs a permission no app can hold, so an app token gets 403.
  * `bearerReceived` says whether a Bearer scheme arrived, never its value; with stage 2's credential rule a bearer on
  * `/api/v1/*` is refused before these handlers run (see T068 in tasks.md).
  */

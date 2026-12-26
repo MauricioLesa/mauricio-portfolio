@@ -96,6 +96,9 @@ jobs:
       COGNITO_ISSUER: ${{ vars.COGNITO_ISSUER }}
       COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID }}
       COGNITO_REDIRECT_URI: ${{ vars.COGNITO_REDIRECT_URI }}
+      # The SSM versions of the OAuth server's keys: both or neither; neither leaves the OAuth server off.
+      OAUTH_JWKS_VERSION: ${{ vars.OAUTH_JWKS_VERSION }}
+      OAUTH_COOKIE_KEYS_VERSION: ${{ vars.OAUTH_COOKIE_KEYS_VERSION }}
     steps:
       # Names only, never values.
       - name: Check the deploy environment's secrets and variables
@@ -124,6 +127,16 @@ jobs:
           if [ "$cognito_set" -eq 0 ]; then
             echo "::warning::No COGNITO_* variables: the API deploys with sign-in failing closed (docs/deploy-api.md)."
           fi
+          # Both OAuth key versions or neither (infra/bin/api.ts refuses one alone).
+          oauth_set=0
+          for name in OAUTH_JWKS_VERSION OAUTH_COOKIE_KEYS_VERSION; do
+            value="${!name}"
+            if [ -n "${value//[[:space:]]/}" ]; then oauth_set=$((oauth_set + 1)); fi
+          done
+          if [ "$oauth_set" -eq 1 ]; then
+            echo "::error::Set both OAUTH_JWKS_VERSION and OAUTH_COOKIE_KEYS_VERSION, or neither (docs/deploy-api.md)."
+            exit 1
+          fi
           # Formats (rules shared with the API and infra; apps/api/test/scripts/deploy-workflow-settings.test.ts keeps them in step).
           # check_format NAME REGEX RULE: a set value must match REGEX. Messages name the setting and the rule, never the value.
           invalid=()
@@ -145,6 +158,8 @@ jobs:
           check_format API_ORIGIN_SECRET_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format API_ORIGIN_SECRET_PREVIOUS_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format API_RESERVED_CONCURRENCY '^[1-9][0-9]{0,3}$' 'a whole number from 1'
+          check_format OAUTH_JWKS_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
+          check_format OAUTH_COOKIE_KEYS_VERSION '^[1-9][0-9]{0,5}$' 'an SSM parameter version (a whole number from 1)'
           check_format COGNITO_DOMAIN '^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$' 'an https origin with no path or trailing slash'
           check_format COGNITO_ISSUER "$https_url" "an https URL with no query, fragment or trailing slash"
           check_format COGNITO_CLIENT_ID '^[a-z0-9]{1,128}$' 'lowercase letters and digits only'

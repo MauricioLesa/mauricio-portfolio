@@ -172,6 +172,8 @@ page until then. Steps 1 to 10 run before that merge.
 | `API_ORIGIN_SECRET_VERSION` | repository variable | `1` |
 | `API_ORIGIN_SECRET_PREVIOUS_VERSION` | repository variable, only during a rotation | `1` |
 | `API_RESERVED_CONCURRENCY` | repository variable | `5` |
+| `OAUTH_JWKS_VERSION` | repository variable, optional ([OAuth keys](#the-oauth-servers-keys)) | `1` |
+| `OAUTH_COOKIE_KEYS_VERSION` | repository variable, optional, with the one above | `1` |
 | `AWS_API_MIGRATE_ROLE_ARN` | secret, environment `AWS migrate database` | `arn:aws:iam::<account>:role/github-deploy-api/GithubApiDeployStack-ApiMigrateRole…` |
 | `AWS_REGION` | variable, environment `AWS migrate database` | `us-east-2` |
 | `DSQL_ENDPOINT` | variable, environment `AWS migrate database` | `<cluster id>.dsql.us-east-2.on.aws` |
@@ -230,6 +232,74 @@ Four steps, with no refused request (research R14):
    no site deploy: both read the same variable.
 4. Clear `API_ORIGIN_SECRET_PREVIOUS_VERSION` and run Deploy API again.
 
+## The OAuth server's keys
+
+The OAuth server that agents sign in through (`/api/auth/oauth`) stays off until both keys are set,
+and it also needs the Cognito settings and the database. Like the origin secret, each key is a plain
+String parameter, read by the version you set. Each command prints only the parameter's version.
+
+1. **API bootstrap again** (setup step 4), once: its deploy role can now read the two parameters.
+2. **Signing key.** This needs PowerShell 7.3 or later, because Windows PowerShell 5.1 drops the
+   quotes inside the value (check with `$PSVersionTable.PSVersion`). Node makes a P-256 private key,
+   and the value goes straight to SSM:
+   ```powershell
+   $jwks = node -e "const c = require('node:crypto'); const key = c.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }); process.stdout.write(JSON.stringify({ keys: [{ ...key, kid: c.randomUUID(), alg: 'ES256', use: 'sig' }] }))"
+   aws ssm put-parameter --name /portfolio-api/oauth-jwks --type String --value $jwks --profile dev --region us-east-2
+   Remove-Variable jwks
+   ```
+3. **Cookie key.**
+   ```powershell
+   $bytes = [byte[]]::new(48); [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   aws ssm put-parameter --name /portfolio-api/oauth-cookie-keys --type String --value ([Convert]::ToBase64String($bytes)) --profile dev --region us-east-2
+   Remove-Variable bytes
+   ```
+4. Set the repository variables `OAUTH_JWKS_VERSION` and `OAUTH_COOKIE_KEYS_VERSION` to the two
+   versions, and run Deploy API. The deploy job refuses one without the other.
+
+**Rotating.** Each rotation is a new version and a deploy with the new version number:
+- Cookie keys: put the new key first and keep the newest old one, so cookies already set still verify:
+  ```powershell
+  $old = aws ssm get-parameter --name /portfolio-api/oauth-cookie-keys --query Parameter.Value --output text --profile dev --region us-east-2
+  $bytes = [byte[]]::new(48); [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  aws ssm put-parameter --name /portfolio-api/oauth-cookie-keys --type String --overwrite --value ('{0},{1}' -f [Convert]::ToBase64String($bytes), ($old -split ',')[0]) --profile dev --region us-east-2
+  Remove-Variable old, bytes
+  ```
+- Signing key: run step 2 again with `--overwrite`. Tokens are opaque, so no client holds a
+  signature made with the old key.
+
+To turn the server off, clear both variables and run Deploy API.
+
+## Turning app sign-in on
+
+App sign-in is the OAuth server, the approval page `/admin/connect/<id>`, the connected apps list on
+`/admin`, and app tokens on `/api/mcp/*`. Once its code is on `main`, in this order, from `infra/`
+and signed in with `aws sso login --profile dev`:
+
+1. **API bootstrap again**, so the API's deploy role may read the two key parameters:
+   `npm run bootstrap:api -- --profile dev aws://<account>/us-east-2`.
+   Check: `aws cloudformation describe-stacks --stack-name CDKToolkitApi --query "Stacks[0].StackStatus" --profile dev --region us-east-2`
+   prints `UPDATE_COMPLETE`.
+2. **The two keys**, steps 2 and 3 of [the OAuth server's keys](#the-oauth-servers-keys). Each command prints only
+   the parameter's version; write both down.
+   Check, without printing either value:
+   `aws ssm get-parameters --names /portfolio-api/oauth-jwks /portfolio-api/oauth-cookie-keys --query "Parameters[].[Name,Version]" --output text --profile dev --region us-east-2`
+   lists both names with the versions you wrote down.
+3. **The two variables**: set the repository variables `OAUTH_JWKS_VERSION` and `OAUTH_COOKIE_KEYS_VERSION` to
+   those versions. Check: `gh variable list` shows both.
+4. **Deploy API**, and approve its migrate job. No migration step is new: steps `0012` to `0019` (the
+   `connections` and `oauth_records` tables and the API role's rights on them) are already on `main`, so
+   the job applies them if no earlier run has, and otherwise finds nothing to do.
+   Check: `curl.exe -s https://<site>/api/auth/oauth/jwks` answers a key set with `"kty":"EC"`, and
+   `curl.exe -si -X POST https://<site>/api/mcp/placeholder` answers 401 with a `WWW-Authenticate: Bearer resource_metadata=…` header.
+5. **The site's Deploy**, which routes the `/.well-known/` metadata addresses to the API.
+   Check: `curl.exe -s https://<site>/.well-known/oauth-protected-resource/api/mcp/workspace` answers the
+   resource's metadata, `curl.exe -s https://<site>/.well-known/oauth-authorization-server/api/auth/oauth`
+   answers the server's, with `"issuer":"https://<site>/api/auth/oauth"`, and `/admin` shows "Connected apps"
+   with no app connected.
+
+To turn it off again, clear the two variables and run Deploy API: the approval routes then answer 404
+and every app token 401.
+
 ## Rollback
 
 Revert the change on the branch and run Deploy API again. With the workflow broken, deploy from
@@ -250,8 +320,8 @@ Leave out the four `cognito…` values only to deploy with sign-in failing close
   in as the database role `api`, which can't change the schema, update or delete audit entries.
 - **A new migration:** add a step at the end of `apps/api/src/platform/db/migrations/steps.ts`, one
   statement, safe to run twice, and never edit or reorder an applied one. Run Deploy API.
-- **Retention:** ended sessions and audit entries are deleted 30 days after they end (FR-056), by
-  the API itself at most once an hour.
+- **Retention:** ended sessions, ended app connections and audit entries are deleted 30 days after
+  they end (FR-056), and the OAuth server's records once they expire, by the API itself at most once an hour.
 - **Backups** (FR-057): DSQL keeps the data across three Availability Zones; point-in-time recovery
   is off (stage 2 holds only sessions and their audit log). The cluster has deletion protection and
   is retained if `ApiStack` is deleted. To delete it: turn deletion protection off in the console,

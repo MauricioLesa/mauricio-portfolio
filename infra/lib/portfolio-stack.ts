@@ -60,8 +60,18 @@ export interface ApiOriginSettings {
 /** CloudFront viewer headers the API reads at sign-in (apps/api/src/auth/adapters/inbound/http/client-location-headers.ts). */
 export const API_VIEWER_HEADERS = ['CloudFront-Viewer-Address', 'CloudFront-Viewer-Country', 'CloudFront-Viewer-Country-Region', 'CloudFront-Viewer-City'] as const;
 
+/**
+ * The site-root addresses where MCP clients find the OAuth server (apps/api/src/auth/adapters/inbound/http/oauth-discovery.ts).
+ * Exact paths, so every other /.well-known path stays on the site.
+ */
+export const OAUTH_DISCOVERY_PATHS = [
+  '/.well-known/oauth-protected-resource/api/mcp/workspace',
+  '/.well-known/oauth-authorization-server/api/auth/oauth',
+  '/.well-known/openid-configuration/api/auth/oauth',
+] as const;
+
 /** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
-export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health'] as const;
+export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health', ...OAUTH_DISCOVERY_PATHS] as const;
 
 /** The admin shell's path pattern, never cached (FR-012, SR-04). */
 export const ADMIN_PATH_PATTERN = '/admin*';

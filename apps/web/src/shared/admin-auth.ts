@@ -4,6 +4,8 @@ import { z } from './zod';
 
 export const ADMIN_PATH = '/admin';
 export const SIGNED_OUT_PATH = '/admin/signed-out';
+/** Where the OAuth server sends the admin to approve an app: this path, then the request's id. */
+export const ADMIN_CONNECT_PATH = '/admin/connect';
 /** The `reason` the API's callback adds to SIGNED_OUT_PATH when a sign-in fails. */
 export const SIGN_IN_FAILED_REASON = 'signin_failed';
 export const LOGIN_URL = '/api/auth/login';

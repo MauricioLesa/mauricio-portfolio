@@ -6,7 +6,7 @@
 // and keeps every other directive strict. The admin pages are never cached, so they render per
 // request with a nonce and allow no inline script without one.
 
-import { ADMIN_PATH, SIGNED_OUT_PATH } from './admin-auth';
+import { ADMIN_CONNECT_PATH, ADMIN_PATH, SIGNED_OUT_PATH } from './admin-auth';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -53,6 +53,13 @@ export const PUBLIC_CONTENT_SECURITY_POLICY = [
 
 /** The pages (src/app/admin) that render per request under the admin nonce policy; src/proxy.ts sets it. */
 export const ADMIN_NONCE_PATHS: readonly string[] = [ADMIN_PATH, SIGNED_OUT_PATH];
+
+/** True for ADMIN_NONCE_PATHS and for an approval page, ADMIN_CONNECT_PATH followed by one segment. */
+export function isAdminNoncePath(pathname: string): boolean {
+  if (ADMIN_NONCE_PATHS.includes(pathname)) return true;
+  const id = pathname.startsWith(`${ADMIN_CONNECT_PATH}/`) ? pathname.slice(ADMIN_CONNECT_PATH.length + 1) : '';
+  return id !== '' && !id.includes('/');
+}
 
 /** The admin policy: scripts from the site, or inline only with this request's nonce. */
 export function adminContentSecurityPolicy(nonce: string): string {

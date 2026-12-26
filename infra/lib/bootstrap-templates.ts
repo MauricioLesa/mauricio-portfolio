@@ -12,6 +12,7 @@
 
 import { API_FUNCTION_NAME, API_IAM_PATH, API_NAME_PREFIX, API_PERMISSIONS_BOUNDARY, API_QUALIFIER } from './api-stack';
 import { ORIGIN_SECRET_PARAM } from './api-origin';
+import { OAUTH_COOKIE_KEYS_PARAM, OAUTH_JWKS_PARAM } from './oauth-keys';
 import { API_DEPLOY_ROLE_PATH } from './github-api-deploy-stack';
 import { GITHUB_OIDC_HOST } from './github-deploy-stack';
 import { SITE_PERMISSIONS_BOUNDARY } from './site-boundary';
@@ -38,6 +39,7 @@ const functionArns = sub(`${ARN}:lambda:${HERE}:function:${API_NAME_PREFIX}-*`);
 const logGroupArns = [sub(`${ARN}:logs:${HERE}:log-group:/aws/lambda/${API_NAME_PREFIX}-*`), sub(`${ARN}:logs:${HERE}:log-group:/aws/lambda/${API_NAME_PREFIX}-*:*`)];
 const apiParameterArns = sub(`${ARN}:ssm:${HERE}:parameter/${API_NAME_PREFIX}/*`);
 const originSecretArn = sub(`${ARN}:ssm:${HERE}:parameter${ORIGIN_SECRET_PARAM}`);
+const oauthKeyArns = [OAUTH_JWKS_PARAM, OAUTH_COOKIE_KEYS_PARAM].map((name) => sub(`${ARN}:ssm:${HERE}:parameter${name}`));
 const siteBoundaryArn = sub(`${ARN}:iam::\${AWS::AccountId}:policy/${SITE_PERMISSIONS_BOUNDARY}`);
 /** The bootstrap's own version parameter, `/cdk-bootstrap/<qualifier>/version`. */
 const ownVersionParameterArn = sub(`${ARN}:ssm:${HERE}:parameter\${CdkBootstrapVersion}`);
@@ -179,8 +181,8 @@ export function apiBootstrapTemplate(base: Template): Template {
           { Sid: 'WhoAmI', Effect: 'Allow', Action: 'sts:GetCallerIdentity', Resource: '*' },
         ];
       }
-      // Whichever role CloudFormation resolves parameters with, both can read both.
-      if (statement.Sid === 'ReadVersion') return [{ ...statement, Resource: [...(statement.Resource as unknown[]), originSecretArn] }];
+      // Whichever role CloudFormation resolves parameters with, both can read them: the execution role through ApiParameters.
+      if (statement.Sid === 'ReadVersion') return [{ ...statement, Resource: [...(statement.Resource as unknown[]), originSecretArn, ...oauthKeyArns] }];
       return [statement];
     });
   statements.splice(0, statements.length, ...patched);

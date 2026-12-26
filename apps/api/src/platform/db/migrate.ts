@@ -1,3 +1,4 @@
+import { DUPLICATE_OBJECT, errorCode } from './database-errors.js';
 import { type MigrationContext, type MigrationStep, MIGRATION_STEPS } from './migrations/steps.js';
 
 /** What the runner needs from a connection: node-postgres' Client and PGlite both fit. */
@@ -7,15 +8,6 @@ export interface MigrationClient {
 
 /** `dsql` runs DSQL-only steps and waits for asynchronous index builds; `postgres` is for local tests. */
 export type MigrationDialect = 'dsql' | 'postgres';
-
-/** SQLSTATE of "role already exists": a step that created it before its record was written. */
-const DUPLICATE_OBJECT = '42710';
-
-/** The SQLSTATE of a driver error, if it has one. */
-function sqlState(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' ? code : undefined;
-}
 
 /** A step that failed: names the step and keeps the original error as its cause. */
 export class MigrationStepError extends Error {
@@ -33,7 +25,7 @@ export class MigrationStepError extends Error {
 export function failureMessage(error: unknown): string {
   const step = error instanceof MigrationStepError ? `step ${error.stepId} ` : '';
   const cause = error instanceof MigrationStepError ? error.cause : error;
-  const code = sqlState(cause);
+  const code = errorCode(cause);
   if (code !== undefined) return `${step}failed with code ${code}`;
   return `${step}failed: ${cause instanceof Error ? cause.message : 'unknown error'}`;
 }
@@ -76,7 +68,8 @@ async function runStep(client: MigrationClient, statement: string, dialect: Migr
   try {
     ({ rows } = await client.query<Record<string, unknown>>(statement));
   } catch (error) {
-    if (sqlState(error) === DUPLICATE_OBJECT) return;
+    // A step that created its role before its record was written runs again and finds it there.
+    if (errorCode(error) === DUPLICATE_OBJECT) return;
     throw error;
   }
   // CREATE INDEX ASYNC answers with the build job's ID; the next steps may need the index, so wait for it.

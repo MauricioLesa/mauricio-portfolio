@@ -70,6 +70,14 @@ describe('ApiStack', () => {
     });
   });
 
+  it('reads both OAuth keys from SSM by version, or neither, so the OAuth server stays off', () => {
+    expect(Object.keys(environmentOf(template)).filter((name) => name.startsWith('OAUTH_'))).toEqual([]);
+    expect(environmentOf(synth({ oauthKeyVersions: { jwks: 4, cookieKeys: 7 } }))).toMatchObject({
+      OAUTH_JWKS: '{{resolve:ssm:/portfolio-api/oauth-jwks:4}}',
+      OAUTH_COOKIE_KEYS: '{{resolve:ssm:/portfolio-api/oauth-cookie-keys:7}}',
+    });
+  });
+
   it('sets no auth settings until all of them are given, so the API fails closed', () => {
     expect(Object.keys(environmentOf(template)).filter((name) => /^(COGNITO|DSQL)_/.test(name))).toEqual([]);
   });

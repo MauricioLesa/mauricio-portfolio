@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
-import { type GuardedRequest, SessionGuard } from '../../../../src/auth/adapters/inbound/http/session.guard.js';
+import { bearerToken, type GuardedRequest, SessionGuard } from '../../../../src/auth/adapters/inbound/http/session.guard.js';
 import { ROUTE_ACCESS, type RouteAccess } from '../../../../src/auth/adapters/inbound/http/permission.decorators.js';
 import type { Permission } from '../../../../src/auth/domain/permissions.js';
 import { JsonLogger } from '../../../../src/platform/logging/logger.js';
@@ -13,7 +13,7 @@ import { TEST_CONFIG } from '../../../fakes/test-app.js';
 function guardFor(access: RouteAccess | undefined) {
   const fixture = authFixture();
   const logLines: string[] = [];
-  const guard = new SessionGuard(new Reflector(), fixture.authenticateRequest, TEST_CONFIG, new JsonLogger('info', (line) => logLines.push(line)));
+  const guard = new SessionGuard(new Reflector(), fixture.authenticateRequest, fixture.authenticateApp, TEST_CONFIG, new JsonLogger('info', (line) => logLines.push(line)));
   const handler = () => undefined;
   if (access !== undefined) Reflect.defineMetadata(ROUTE_ACCESS, access, handler);
   const run = (request: Partial<GuardedRequest>) => {
@@ -58,5 +58,16 @@ describe('SessionGuard', () => {
 
   it('accepts a lower-case bearer scheme as a bearer', async () => {
     expect((await guardFor({ kind: 'any_session' }).run({ headers: { authorization: 'bearer x' } })).status).toBe(400);
+  });
+});
+
+describe('bearerToken', () => {
+  it('reads one well-formed token after the Bearer scheme, in any case', () => {
+    expect(bearerToken('Bearer abc-123.x_y~z+/=')).toBe('abc-123.x_y~z+/=');
+    expect(bearerToken('bearer abc')).toBe('abc');
+  });
+
+  it('reads nothing from another scheme, an empty token, or more than one token', () => {
+    for (const header of [undefined, '', 'Basic abc', 'Bearer ', 'Bearer a b', 'Bearer a,b', 'Bearerabc']) expect(bearerToken(header), String(header)).toBeUndefined();
   });
 });

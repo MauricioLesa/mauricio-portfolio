@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { App, aws_cloudfront as cloudfront } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ADMIN_PATH_PATTERN, API_PATH_PATTERNS, API_VIEWER_HEADERS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
+import { ADMIN_PATH_PATTERN, API_PATH_PATTERNS, API_VIEWER_HEADERS, OAUTH_DISCOVERY_PATHS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
+import { AUTHORIZATION_SERVER_METADATA_PATHS, PROTECTED_RESOURCE_METADATA_PATH } from '../../apps/api/src/auth/adapters/inbound/http/oauth-discovery';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 type Statement = { Action?: unknown; Resource?: unknown; NotAction?: unknown };
@@ -432,7 +433,7 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
     apiOrigin = distributionConfigOf(withApi).Origins.find((origin) => origin.DomainName === API_DOMAIN)!;
   });
 
-  it('sends the four API paths to the API origin, ahead of /api/*, on every method over https only', () => {
+  it('sends exactly the API paths to the API origin, ahead of /api/*, on every method over https only', () => {
     const patterns = behaviorsOf(withApi).map((behavior) => behavior.PathPattern);
     expect(patterns.indexOf('/api/*')).toBeGreaterThan(Math.max(...API_PATH_PATTERNS.map((pattern) => patterns.indexOf(pattern))));
     for (const pattern of API_PATH_PATTERNS) {
@@ -442,6 +443,14 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
       expect(behavior.ViewerProtocolPolicy).toBe('https-only');
     }
     expect(behaviorOf(withApi, '/api/*').TargetOriginId).not.toBe(apiOrigin.Id);
+  });
+
+  it('sends only the exact OAuth metadata addresses the API answers, leaving every other /.well-known path on the site', () => {
+    expect([...OAUTH_DISCOVERY_PATHS]).toEqual([PROTECTED_RESOURCE_METADATA_PATH, ...AUTHORIZATION_SERVER_METADATA_PATHS]);
+    const wellKnown = behaviorsOf(withApi).filter((behavior) => behavior.PathPattern.startsWith('/.well-known'));
+    expect(wellKnown.map((behavior) => behavior.PathPattern)).toEqual([...OAUTH_DISCOVERY_PATHS]);
+    expect(wellKnown.every((behavior) => behavior.TargetOriginId === apiOrigin.Id)).toBe(true);
+    expect(behaviorsOf(template).some((behavior) => behavior.PathPattern.startsWith('/.well-known'))).toBe(false);
   });
 
   it('adds the origin secret from SSM by version, with no origin access control', () => {

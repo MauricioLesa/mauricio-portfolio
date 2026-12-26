@@ -1,8 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   ADMIN_PATH,
-  CALLBACK_URL,
-  CSRF_COOKIE,
   LOGIN_URL,
   LOGOUT_URL,
   SESSION_COOKIE,
@@ -13,31 +11,12 @@ import {
 } from '../../src/shared/admin-auth';
 import { ADMIN_CACHE_CONTROL } from '../../src/shared/cache';
 import { expectNoA11yViolations } from './helpers/a11y';
+import { CSRF_TOKEN, signedIn } from './helpers/admin';
 
 // T061, T062: the admin shell against a mocked API. The real API, Cognito and the cookies' flags
 // are covered by the API's tests and the deployed security check (T065).
 
-const SESSION = { user: { email: 'admin@example.com' }, role: 'admin', expiresAt: '2030-01-01T12:00:00.000Z' };
 const COGNITO_LOGOUT = 'https://login.example.auth.us-east-2.amazoncognito.com/logout?client_id=c&logout_uri=x';
-const CSRF_TOKEN = 'csrf-token-from-cookie';
-
-/** Answers the session route as signed in, with the session and CSRF cookies the API would set. */
-async function signedIn(page: Page) {
-  // Set by a response, as the API's callback does: addCookies refuses `__Host-` names on http://localhost.
-  await page.route(`**${CALLBACK_URL}`, (route) =>
-    route.fulfill({
-      headers: {
-        'set-cookie': [
-          `${SESSION_COOKIE}=opaque-session-key; Path=/; Secure; HttpOnly; SameSite=Lax`,
-          `${CSRF_COOKIE}=${CSRF_TOKEN}; Path=/; Secure; SameSite=Lax`,
-        ].join('\n'),
-      },
-      body: 'signed in',
-    }),
-  );
-  await page.goto(CALLBACK_URL);
-  await page.route(`**${SESSION_URL}`, (route) => route.fulfill({ json: SESSION }));
-}
 
 test.describe('Admin', () => {
   test('sends a visitor with no session to sign in, coming back to /admin', async ({ page }) => {
