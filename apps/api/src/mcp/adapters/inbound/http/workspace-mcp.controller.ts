@@ -33,6 +33,10 @@ export class WorkspaceMcpController {
     try {
       const response = await handler.fetch(toWebRequest(request, this.config.siteOrigin), { parsedBody: request.body });
       await sendWebResponse(response, reply);
+    } catch (error) {
+      // Once the headers are out the error filter can no longer answer, so a client that left is only logged.
+      if (!reply.headersSent) throw error;
+      this.logger.warn('mcp_response_aborted', { name: error instanceof Error ? error.name : 'unknown' });
     } finally {
       await handler.close();
     }
