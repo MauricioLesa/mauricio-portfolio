@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@aws-sdk/dsql-signer": "3.1166.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@nestjs/common": "12.7.2",
     "@nestjs/core": "12.7.2",
     "@nestjs/platform-express": "12.7.2",
