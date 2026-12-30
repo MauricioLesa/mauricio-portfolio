@@ -70,8 +70,14 @@ export const OAUTH_DISCOVERY_PATHS = [
   '/.well-known/openid-configuration/api/auth/oauth',
 ] as const;
 
+/** The MCP endpoint's paths, which get their own origin request policy. */
+export const MCP_PATH_PATTERN = '/api/mcp/*';
+
+/** The headers an MCP request needs at the API: the Streamable HTTP ones and the trace context, and no cookie or viewer header. */
+export const MCP_FORWARDED_HEADERS = ['Origin', 'Content-Type', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name', 'traceparent'] as const;
+
 /** The API paths CloudFront sends to the API origin; everything else under /api/ (the assistant's /api/chat) stays on the site. */
-export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', '/api/mcp/*', '/api/health', ...OAUTH_DISCOVERY_PATHS] as const;
+export const API_PATH_PATTERNS = ['/api/v1/*', '/api/auth/*', MCP_PATH_PATTERN, '/api/health', ...OAUTH_DISCOVERY_PATHS] as const;
 
 /** The admin shell's path pattern, never cached (FR-012, SR-04). */
 export const ADMIN_PATH_PATTERN = '/admin*';
@@ -419,6 +425,15 @@ export class PortfolioStack extends Stack {
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
     });
 
+    // MCP clients send a bearer, never a cookie, so the MCP routes get only their own headers. Authorization still
+    // reaches the API through the shared cache policy's key, and the origin secret through the shared origin.
+    const mcpOriginRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'McpOriginRequestPolicy', {
+      comment: 'MCP: the Streamable HTTP and trace headers only, no cookies or query strings',
+      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(...MCP_FORWARDED_HEADERS),
+      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.none(),
+      cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
+    });
+
     const behavior: cloudfront.BehaviorOptions = {
       origin,
       // No redirect: a redirected POST loses its body, so plain http is refused instead.
@@ -428,6 +443,8 @@ export class PortfolioStack extends Stack {
       originRequestPolicy,
       compress: true,
     };
-    return Object.fromEntries(API_PATH_PATTERNS.map((pattern) => [pattern, behavior]));
+    return Object.fromEntries(
+      API_PATH_PATTERNS.map((pattern) => [pattern, pattern === MCP_PATH_PATTERN ? { ...behavior, originRequestPolicy: mcpOriginRequestPolicy } : behavior]),
+    );
   }
 }
