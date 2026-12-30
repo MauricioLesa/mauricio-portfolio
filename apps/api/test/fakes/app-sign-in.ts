@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/pglite';
 import { exportJWK, generateKeyPair } from 'jose';
 import { expect } from 'vitest';
-import { CODEX_CLIENT_ID } from '../../src/auth/adapters/inbound/http/oauth-server.js';
+import { CLAUDE_CLIENT_ID, CLAUDE_REDIRECT_URI, CODEX_CLIENT_ID } from '../../src/auth/adapters/inbound/http/oauth-server.js';
 import { DrizzleConnectionStore } from '../../src/auth/adapters/outbound/db/drizzle-connection-store.js';
 import { oauthRecordAdapter } from '../../src/auth/adapters/outbound/db/drizzle-oauth-record-store.js';
 import type { Database } from '../../src/auth/adapters/outbound/db/drizzle-session-store.js';
@@ -13,6 +13,14 @@ import { SITE_ORIGIN, startTestApp, TEST_CONFIG } from './test-app.js';
 
 export const RESOURCE = `${SITE_ORIGIN}/api/mcp/workspace`;
 export const REDIRECT_URI = 'http://127.0.0.1:53121/callback';
+
+/** A pre-registered client and the redirect it signs in with. */
+export interface TestClient {
+  readonly clientId: string;
+  readonly redirectUri: string;
+}
+export const CODEX: TestClient = { clientId: CODEX_CLIENT_ID, redirectUri: REDIRECT_URI };
+export const CLAUDE: TestClient = { clientId: CLAUDE_CLIENT_ID, redirectUri: CLAUDE_REDIRECT_URI };
 // The PKCE example pair from RFC 7636, appendix B.
 const CODE_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -52,11 +60,16 @@ export async function startAppSignIn(controllers: Type[] = []) {
   }
   type Browser = Awaited<ReturnType<typeof adminBrowser>>;
 
-  /** Starts Codex's sign-in in the browser; returns the interaction's id from the approval page's address. */
-  async function startSignIn(browser: Browser, scope = 'kanban:read kanban:write'): Promise<string> {
-    const params = { client_id: CODEX_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: 'code', scope, resource: RESOURCE, code_challenge: CODE_CHALLENGE, code_challenge_method: 'S256', state: 'state-4d2a' };
+  /** Where the browser is sent when an app starts its sign-in. */
+  async function signInLocation(browser: Browser, scope = 'kanban:read kanban:write', client = CODEX): Promise<string | null> {
+    const params = { client_id: client.clientId, redirect_uri: client.redirectUri, response_type: 'code', scope, resource: RESOURCE, code_challenge: CODE_CHALLENGE, code_challenge_method: 'S256', state: 'state-4d2a' };
     const response = await browser.send(`/api/auth/oauth/auth?${new URLSearchParams(params)}`);
-    return new URL(response.headers.get('location')!).pathname.split('/').pop()!;
+    return response.headers.get('location');
+  }
+
+  /** Starts an app's sign-in, Codex's by default; returns the interaction's id from the approval page's address. */
+  async function startSignIn(browser: Browser, scope = 'kanban:read kanban:write', client = CODEX): Promise<string> {
+    return new URL((await signInLocation(browser, scope, client))!).pathname.split('/').pop()!;
   }
 
   /** Answers the request, follows the browser back to the OAuth server, and returns where the app is sent. */
@@ -67,9 +80,9 @@ export async function startAppSignIn(controllers: Type[] = []) {
     return new URL((await browser.send(new URL(redirectTo).pathname)).headers.get('location')!);
   }
 
-  /** Exchanges the code as Codex would; returns the token endpoint's answer. */
-  async function exchange(landed: URL): Promise<{ access_token?: string; scope?: string }> {
-    const body = new URLSearchParams({ grant_type: 'authorization_code', code: landed.searchParams.get('code')!, code_verifier: CODE_VERIFIER, client_id: CODEX_CLIENT_ID, redirect_uri: REDIRECT_URI });
+  /** Exchanges the code as the app would, Codex by default; returns the token endpoint's answer. */
+  async function exchange(landed: URL, client = CODEX): Promise<{ access_token?: string; scope?: string }> {
+    const body = new URLSearchParams({ grant_type: 'authorization_code', code: landed.searchParams.get('code')!, code_verifier: CODE_VERIFIER, client_id: client.clientId, redirect_uri: client.redirectUri });
     const response = await app.send('/api/auth/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
     return (await response.json()) as { access_token?: string; scope?: string };
   }
@@ -81,5 +94,5 @@ export async function startAppSignIn(controllers: Type[] = []) {
     return token!;
   }
 
-  return { app, client, rows, adminBrowser, startSignIn, answer, exchange, connectApp };
+  return { app, client, rows, adminBrowser, signInLocation, startSignIn, answer, exchange, connectApp };
 }

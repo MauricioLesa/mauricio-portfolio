@@ -15,6 +15,10 @@ export const CONNECT_PATH = '/api/auth/connect';
 export const CLAUDE_CODE_CLIENT_ID = 'https://claude.ai/oauth/claude-code-client-metadata';
 /** The pre-registered public client for Codex. */
 export const CODEX_CLIENT_ID = 'codex';
+/** The pre-registered public client for Claude's custom connector; the admin types this ID in the connector dialog. */
+export const CLAUDE_CLIENT_ID = 'claude';
+/** Where Claude's web, desktop and mobile apps receive the authorization code. */
+export const CLAUDE_REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback';
 
 const MINUTE_SECONDS = 60;
 const ACCESS_TOKEN_SECONDS = 60 * MINUTE_SECONDS;
@@ -50,6 +54,14 @@ export function createOAuthServer(options: OAuthServerOptions) {
         client_name: 'Codex',
         application_type: 'native',
         redirect_uris: ['http://127.0.0.1/callback'],
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+      },
+      {
+        client_id: CLAUDE_CLIENT_ID,
+        client_name: 'Claude',
+        redirect_uris: [CLAUDE_REDIRECT_URI],
         token_endpoint_auth_method: 'none',
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
@@ -107,6 +119,12 @@ export function createOAuthServer(options: OAuthServerOptions) {
     expiresWithSession: async () => false,
     interactions: { url: async (_ctx, interaction) => `${siteOrigin}/admin/connect/${interaction.uid}` },
     findAccount: async (_ctx, sub) => ({ accountId: sub, claims: async () => ({ sub }) }),
+    // Only the grant the approval just produced: a grant the session remembers would let a web client such as
+    // Claude skip the approval page on its next sign-in, which only native clients are always shown by default.
+    loadExistingGrant: async (ctx) => {
+      const grantId = ctx.oidc.result?.consent?.grantId;
+      return grantId ? ctx.oidc.provider.Grant.find(grantId) : undefined;
+    },
     renderError: async (ctx, out) => {
       ctx.type = 'json';
       ctx.body = { error: out.error, error_description: out.error_description };
