@@ -10,7 +10,8 @@ const WHOAMI_OUTPUT = z.object({ appName: z.string(), permissions: z.array(z.enu
 
 /** A fresh MCP server for one request, whose tools act for the connection that made it. */
 export function createWorkspaceServer(connection: Connection): McpServer {
-  const server = new McpServer(WORKSPACE_SERVER_INFO);
+  // The tool list never changes; with listChanged on, a subscriptions/listen stream would stay open until the Lambda times out.
+  const server = new McpServer(WORKSPACE_SERVER_INFO, { capabilities: { tools: { listChanged: false } } });
   server.registerTool(
     'whoami',
     {

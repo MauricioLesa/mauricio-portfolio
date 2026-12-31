@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { sendWebResponse } from '../../../../src/mcp/adapters/inbound/http/web-exchange.js';
+import { type IncomingRequest, sendWebResponse, toWebRequest } from '../../../../src/mcp/adapters/inbound/http/web-exchange.js';
 
 let server: Server | undefined;
 
@@ -50,5 +50,33 @@ describe('sendWebResponse', () => {
     const { outcome, url } = await serve(body);
     await fetch(url).then((response) => response.text()).catch(() => undefined);
     expect(await outcome).toBe('rejected');
+  });
+});
+
+describe('toWebRequest', () => {
+  it('passes the MCP headers and keeps the credentials and the origin secret behind', () => {
+    const request = {
+      method: 'POST',
+      originalUrl: '/api/mcp/workspace',
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-param-region': 'eu',
+        authorization: 'Bearer secret-token',
+        cookie: 'session=secret',
+        'x-origin-secret': 'origin-secret',
+        host: 'api.example.test',
+      },
+    } as unknown as IncomingRequest;
+
+    const headers = Object.fromEntries(toWebRequest(request, 'https://site.example.test').headers);
+
+    expect(headers).toStrictEqual({
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json',
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-param-region': 'eu',
+    });
   });
 });
