@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { App, aws_cloudfront as cloudfront } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ADMIN_PATH_PATTERN, API_PATH_PATTERNS, API_VIEWER_HEADERS, OAUTH_DISCOVERY_PATHS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
+import { ADMIN_PATH_PATTERN, API_PATH_PATTERNS, API_VIEWER_HEADERS, MCP_PATH_PATTERN, OAUTH_DISCOVERY_PATHS, PortfolioStack, type PortfolioStackProps } from '../lib/portfolio-stack';
 import { AUTHORIZATION_SERVER_METADATA_PATHS, PROTECTED_RESOURCE_METADATA_PATH } from '../../apps/api/src/auth/adapters/inbound/http/oauth-discovery';
 
 type Resource = { Type: string; Properties?: Record<string, unknown> };
@@ -493,6 +493,25 @@ describe('PortfolioStack with the API routes (T019, T020)', () => {
         QueryStringsConfig: { QueryStringBehavior: 'all' },
       }),
     });
+  });
+
+  it('gives /api/mcp/* its own policy: the MCP and trace headers only, no cookies or query strings', () => {
+    expect(originRequestPolicyOf(withApi, MCP_PATH_PATTERN)).toMatchObject({
+      HeadersConfig: {
+        HeaderBehavior: 'whitelist',
+        Headers: ['Origin', 'Content-Type', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name', 'traceparent'],
+      },
+      CookiesConfig: { CookieBehavior: 'none' },
+      QueryStringsConfig: { QueryStringBehavior: 'none' },
+    });
+    const mcp = behaviorOf(withApi, MCP_PATH_PATTERN);
+    const other = behaviorOf(withApi, '/api/v1/*');
+    expect(mcp.OriginRequestPolicyId).not.toEqual(other.OriginRequestPolicyId);
+    // Authorization (cache key), the origin secret (origin), the methods and https stay as on the other API paths.
+    expect(mcp.CachePolicyId).toEqual(other.CachePolicyId);
+    expect(mcp.TargetOriginId).toBe(other.TargetOriginId);
+    expect(mcp.AllowedMethods).toEqual(other.AllowedMethods);
+    expect(mcp.ViewerProtocolPolicy).toBe(other.ViewerProtocolPolicy);
   });
 
   it('forwards exactly the viewer headers the API reads, and never X-Forwarded-For', () => {
